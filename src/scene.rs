@@ -581,7 +581,7 @@ pub struct TextItem {
 }
 
 fn default_font_family() -> String {
-    crate::fonts::DEFAULT_FAMILY.to_owned()
+    "Segoe UI".to_owned()
 }
 
 impl Default for TextItem {

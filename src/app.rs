@@ -6,11 +6,9 @@
 //! DESIGN.md). Scenes and their layers are in `scene_ui`.
 
 mod audio_ui;
-mod font_ui;
 mod output_ui;
 mod profile_ui;
 mod scene_ui;
-mod search_combo;
 mod stream_ui;
 mod theme;
 
@@ -410,8 +408,6 @@ pub struct App {
     named: HashSet<PathBuf>,
     /// The Profile menu's dialogs.
     profile_ui: profile_ui::ProfileUi,
-    /// The Font Browser of text layers.
-    font_ui: font_ui::FontUi,
     /// The question open about Start / Stop Streaming.
     confirm: Option<Confirm>,
     /// After a restart for streaming: whether to start the recording and the replay buffer
@@ -430,7 +426,6 @@ impl App {
         crate::platform::encoder::list_hardware_encoders_early();
         // Fonts downloaded or imported for text layers, private to this process, before any text
         // is drawn.
-        crate::fonts::load_installed();
         apply_theme(&cc.egui_ctx);
         let font_warning = apply_language(&cc.egui_ctx, config.language, crate::platform::sys::cjk_font);
         let actions = Arc::new(Mutex::new(Vec::new()));
@@ -507,7 +502,6 @@ impl App {
             upscaler: Default::default(),
             named: HashSet::new(),
             profile_ui: Default::default(),
-            font_ui: Default::default(),
             confirm: None,
             restart_outputs: None,
             telemetry: Telemetry::default(),
@@ -3321,7 +3315,6 @@ impl eframe::App for App {
             .show(ui, |ui| self.preview_area(ui));
         self.properties_window(&ctx);
         self.audio_filters_window(&ctx);
-        self.font_browser_window(&ctx);
         self.stats_window(&ctx);
         self.settings_dialog(&ctx, frame);
         self.profile_dialog(&ctx);
@@ -4323,7 +4316,6 @@ mod tests {
             settings_checked: Instant::now(),
             settings_error: None,
             profile_ui: Default::default(),
-            font_ui: Default::default(),
             camera_ended_shown: false,
             meters: Vec::new(),
             meter_last: Instant::now(),

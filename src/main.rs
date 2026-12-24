@@ -8,7 +8,6 @@ mod camera;
 mod capture;
 mod config;
 mod dsp;
-mod fonts;
 mod media;
 mod mp4;
 mod overlay;

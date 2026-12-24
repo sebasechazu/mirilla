@@ -902,9 +902,6 @@ impl App {
         let mut pick_region = false;
         let mut arrange = None;
         let error = self.scene_ui.overlays.error(id).map(str::to_owned);
-        // The fonts a text layer can have: listed before the window borrows the app.
-        let fonts = matches!(item.kind, LayerKind::Text(_)).then(|| self.font_choices(ctx));
-        let mut browse_fonts = false;
         egui::Window::new(format!("{} · {}", tr!("Propiedades", "Properties"), item.kind.label()))
             .id(egui::Id::unique("layer properties"))
             .open(&mut open)
@@ -991,11 +988,7 @@ impl App {
                                 });
                                 ui.end_row();
                             }
-                            LayerKind::Text(t) => {
-                                if let Some(fonts) = &fonts {
-                                    text_fields(ui, t, fonts, &mut browse_fonts);
-                                }
-                            }
+                            LayerKind::Text(t) => text_fields(ui, t),
                         }
                         if !item.locked {
                             ui.label(tr!("Transformar", "Transform"));
@@ -1028,9 +1021,6 @@ impl App {
         }
         if pick_region {
             self.picking_region = true;
-        }
-        if browse_fonts {
-            self.open_font_browser(id);
         }
         if item != before {
             item.transform = item.transform.clamped();
@@ -1480,57 +1470,14 @@ fn webcam_fields(ui: &mut egui::Ui, w: &mut WebcamItem) {
     }
 }
 
-/// The name of the Font row's search drop-down (`search_combo::SearchIds`).
-const FONT_COMBO: &str = "text font";
-
-/// The Font row: downloaded and imported fonts first, then the system's, with a search; and
-/// Browse Fonts… for the Font Browser (`browse` set when clicked).
-fn font_field(ui: &mut egui::Ui, t: &mut TextItem, fonts: &super::font_ui::FontChoices, browse: &mut bool) {
+/// The Font row: name of a system font (empty uses Segoe UI).
+fn font_field(ui: &mut egui::Ui, t: &mut TextItem) {
     ui.label(tr!("Fuente", "Font"));
-    ui.horizontal(|ui| {
-        let browse_text = tr!("Explorar fuentes…", "Browse Fonts…");
-        let shown = crate::fonts::face_name(&t.font_family);
-        // The search stays as typed while the list is open (and is cleared by a pick).
-        let filter_id = egui::Id::unique(FONT_COMBO).with("filter");
-        let mut filter: String = ui.data_mut(|d| d.get_temp::<String>(filter_id)).unwrap_or_default();
-        let width = fit(ui, 170.0, button_width(ui, browse_text));
-        super::search_combo::search_combo(ui, FONT_COMBO, width, &shown, super::search_combo::SearchBox { filter: &mut filter, hint: tr!("Buscar…", "Search…") }, 340.0, |ui, filter| {
-            let needle = filter.trim().to_lowercase();
-            let hit = |name: &str| needle.is_empty() || name.to_lowercase().contains(&needle);
-            let mut picked = false;
-            let mut pick = |ui: &mut egui::Ui, name: &str| {
-                if super::search_combo::search_row(ui, shown.eq_ignore_ascii_case(name), name).clicked() {
-                    t.font_family = name.to_owned();
-                    picked = true;
-                }
-            };
-            let installed: Vec<&String> = fonts.installed.iter().filter(|f| hit(f)).collect();
-            if !installed.is_empty() {
-                ui.label(RichText::new(tr!("Descargadas e importadas", "Downloaded and imported")).small().color(TEXT_SECONDARY));
-                for name in installed {
-                    pick(ui, name);
-                }
-                ui.separator();
-            }
-            ui.label(RichText::new(tr!("Fuentes del sistema", "System fonts")).small().color(TEXT_SECONDARY));
-            if fonts.system.is_empty() {
-                ui.spinner();
-            }
-            // Enough to scroll through; the search finds the rest.
-            for name in fonts.system.iter().filter(|f| hit(f) && !fonts.installed.iter().any(|i| i.eq_ignore_ascii_case(f))).take(400) {
-                pick(ui, name);
-            }
-            picked
-        });
-        ui.data_mut(|d| d.insert_temp(filter_id, filter));
-        if ui.button(browse_text).clicked() {
-            *browse = true;
-        }
-    });
+    ui.add(egui::TextEdit::singleline(&mut t.font_family).hint_text("Segoe UI").desired_width(220.0));
     ui.end_row();
 }
 
-fn text_fields(ui: &mut egui::Ui, t: &mut TextItem, fonts: &super::font_ui::FontChoices, browse: &mut bool) {
+fn text_fields(ui: &mut egui::Ui, t: &mut TextItem) {
     ui.label(tr!("Texto", "Text"));
     ui.vertical(|ui| {
         let from_file = matches!(t.source, TextSource::File(_));
@@ -1563,7 +1510,7 @@ fn text_fields(ui: &mut egui::Ui, t: &mut TextItem, fonts: &super::font_ui::Font
         }
     });
     ui.end_row();
-    font_field(ui, t, fonts, browse);
+    font_field(ui, t);
     ui.label(tr!("Tamaño de fuente", "Font Size"));
     ui.horizontal(|ui| {
         ui.add(egui::DragValue::new(&mut t.font_size).range(6.0..=512.0).speed(0.5).suffix(" px").max_decimals(0));
@@ -1617,50 +1564,6 @@ mod tests {
 
     /// The Font row as Properties shows it (a window, a scroll area, the grid), with a
     /// downloaded font and enough system fonts that the list scrolls.
-    #[test]
-    fn the_font_search_keeps_its_list_open_until_a_font_is_picked() {
-        use super::super::search_combo::{SearchIds, testing::Driver};
-        let _language = crate::i18n::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        crate::i18n::set(crate::i18n::Language::English);
-        let mut system: Vec<String> = ["Arial", "Comic Sans MS", "Consolas", "Segoe UI"].map(String::from).to_vec();
-        system.extend((0..120).map(|i| format!("Test Font {i:03}")));
-        system.sort();
-        let fonts = super::super::font_ui::FontChoices { installed: vec!["Bebas Neue".into()], system: std::sync::Arc::new(system) };
-        let text = std::cell::RefCell::new(TextItem::default());
-        let browse = std::cell::Cell::new(false);
-        let mut d = Driver::new(|ctx: &egui::Context| {
-            egui::Window::new("Properties · Text").id(egui::Id::unique("test layer properties")).default_pos(pos2(40.0, 40.0)).default_width(340.0).resizable(false).show(ctx, |ui| {
-                egui::ScrollArea::vertical().max_height(560.0).show(ui, |ui| {
-                    egui::Grid::new("layer").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                        ui.label("Name");
-                        ui.label("Text 1");
-                        ui.end_row();
-                        let mut b = browse.get();
-                        font_field(ui, &mut text.borrow_mut(), &fonts, &mut b);
-                        browse.set(b);
-                    });
-                });
-            });
-        });
-        let ids = SearchIds::new(FONT_COMBO);
-        let button = d.text_at("Segoe UI").expect("the Font row shows Segoe UI").center();
-        let label = d.text_at("Font").expect("the Font label").center();
-
-        d.search_box_keeps_the_list_open(ids, button, "Bebas Neue", "cons", "Consolas", "Arial");
-        // A font picked: used, the list closed, the search cleared for next time.
-        let consolas = d.text_at("Consolas").unwrap().center();
-        d.click(consolas);
-        assert_eq!(text.borrow().font_family, "Consolas");
-        assert!(!d.open(ids), "picking a font closes the list");
-        let filter: Option<String> = d.ctx.data(|m| m.get_temp(egui::Id::unique(FONT_COMBO).with("filter")));
-        assert_eq!(filter.as_deref().unwrap_or(""), "", "the search is cleared after a pick");
-        let button = d.text_at("Consolas").expect("the button shows the font picked").center();
-        d.list_closes_cleanly(ids, button, label);
-        assert_eq!(text.borrow().font_family, "Consolas", "closing without a pick changes nothing");
-        assert!(!browse.get());
-        crate::i18n::set(crate::i18n::Language::Spanish);
-    }
-
     #[test]
     fn a_moved_or_resized_box_keeps_a_part_on_the_canvas() {
         let t = Transform::at(0.1, 0.1, 0.5, 0.5);
@@ -1745,60 +1648,4 @@ mod tests {
         assert_eq!(unique_name(&scenes, "Gameplay"), "Gameplay 3");
     }
 
-    #[test]
-    fn searching_inside_the_font_dropdown_keeps_it_open_until_a_font_is_picked() {
-        let _language = crate::i18n::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        crate::i18n::set(crate::i18n::Language::English);
-        let ctx = egui::Context::default();
-        let fonts = super::super::font_ui::FontChoices {
-            installed: vec!["JetBrains Mono".into()],
-            system: vec!["Arial".into(), "Segoe UI".into()].into(),
-        };
-        let mut item = TextItem::default();
-        let pass = |events: Vec<egui::Event>, item: &mut TextItem| -> Vec<(String, egui::Pos2)> {
-            let input = egui::RawInput { events, screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(480.0, 500.0))), ..Default::default() };
-            let mut browse = false;
-            let mut output = ctx.run_ui(input, |ui| {
-                egui::Grid::new("font_test").num_columns(2).show(ui, |ui| font_field(ui, item, &fonts, &mut browse));
-            });
-            output.textures_delta.clear();
-            let mut texts = Vec::new();
-            let mut pending: Vec<egui::Shape> = output.shapes.into_iter().map(|c| c.shape).collect();
-            while let Some(shape) = pending.pop() {
-                match shape {
-                    egui::Shape::Vec(inner) => pending.extend(inner),
-                    egui::Shape::Text(t) => texts.push((t.galley.text().to_owned(), t.visual_bounding_rect().center())),
-                    _ => {}
-                }
-            }
-            texts
-        };
-        let click = |at: egui::Pos2, item: &mut TextItem| {
-            let ev = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
-            pass(vec![egui::Event::PointerMoved(at), ev(true)], item);
-            pass(vec![ev(false)], item);
-            pass(Vec::new(), item)
-        };
-        let find = |texts: &[(String, egui::Pos2)], target: &str| texts.iter().find(|(t, _)| t == target).map(|(_, at)| *at);
-
-        let texts = pass(Vec::new(), &mut item);
-        let combo = find(&texts, "Segoe UI").expect("font combo button");
-        let texts = click(combo, &mut item);
-        let search = find(&texts, "Search…").expect("search box inside open dropdown");
-        assert!(find(&texts, "Arial").is_some());
-        assert!(find(&texts, "JetBrains Mono").is_some());
-
-        // Clicking the search box must keep the dropdown open and allow typing to filter.
-        let texts = click(search, &mut item);
-        assert!(find(&texts, "Arial").is_some(), "clicking Search closed the dropdown");
-        pass(vec![egui::Event::Text("mono".into())], &mut item);
-        let texts = pass(Vec::new(), &mut item);
-        assert!(find(&texts, "Arial").is_none(), "filter did not hide non-matching fonts");
-        let picked = find(&texts, "JetBrains Mono").expect("matching font stayed visible");
-
-        // Picking a font updates the item and closes the dropdown.
-        let texts = click(picked, &mut item);
-        assert_eq!(item.font_family, "JetBrains Mono");
-        assert!(find(&texts, "System fonts").is_none(), "picking a font did not close the dropdown");
-    }
 }
