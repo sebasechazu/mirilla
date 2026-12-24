@@ -760,195 +760,6 @@ impl AppAudioConfig {
     }
 }
 
-/// The Phone Mirroring window's tabs: Easy (an RTMP app on the phone, no ADB), Android Pro
-/// (scrcpy over USB or Wi-Fi) and iOS (AirPlay through UxPlay, or an HDMI capture card).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum PhoneTab {
-    #[default]
-    Easy,
-    AndroidPro,
-    IosAirPlay,
-}
-
-/// Phone Mirroring: the built-in RTMP receiver's port and stream key, the network shown in the
-/// QR code, and the Phone Audio channel.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct PhoneConfig {
-    /// The tab the window opens on.
-    pub tab: PhoneTab,
-    /// The TCP port the receiver listens on (1935, RTMP's own, unless taken).
-    pub port: u16,
-    /// What the phone app's Stream Key must be: only that phone is taken.
-    pub stream_key: String,
-    /// The network adapter (by name) whose address the QR code and URLs show; `None` picks the
-    /// likeliest (USB tethering, then Wi-Fi, then Ethernet).
-    pub interface: Option<String>,
-    /// Add a Phone Mirroring layer to the active scene when the receiver starts without one.
-    pub auto_add: bool,
-    /// Phone Audio's volume, mute, filters, monitoring and tracks.
-    pub volume: f32,
-    pub muted: bool,
-    #[serde(flatten)]
-    pub channel: ChannelSettings,
-    /// New Phone Mirroring layers cut the black bars a phone app adds around the screen.
-    #[serde(default = "yes")]
-    pub auto_crop_black_bars: bool,
-    /// Android Pro: scrcpy and how it mirrors.
-    pub scrcpy: ScrcpyConfig,
-    /// The phone's address over Wi-Fi (`ip:port`) last connected to with adb.
-    pub last_android_wifi: Option<String>,
-    /// iOS: the UxPlay AirPlay receiver.
-    pub uxplay: UxPlayConfig,
-}
-
-fn yes() -> bool {
-    true
-}
-
-/// scrcpy's settings (Android Pro). Only flags scrcpy 2 and later know are ever passed.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ScrcpyConfig {
-    /// A `scrcpy.exe` chosen by hand; `None` looks in RustKam's tools folder, PATH, WinGet, Scoop.
-    pub path: Option<PathBuf>,
-    /// The picture's longer side in pixels (`--max-size`); 0 keeps the phone's own.
-    pub max_size: u32,
-    pub max_fps: u32,
-    /// `--video-bit-rate`, in Mbit/s.
-    pub bitrate_mbps: u32,
-    /// Mirror the phone's sound (Android 11 and later).
-    pub audio: bool,
-    /// Mirror only: no mouse or keyboard control of the phone.
-    pub no_control: bool,
-    pub borderless: bool,
-    /// With control: the phone's screen off while it mirrors, the phone awake, taps shown.
-    pub turn_screen_off: bool,
-    pub stay_awake: bool,
-    pub show_touches: bool,
-    /// The serial (`adb devices`) mirrored last.
-    pub serial: Option<String>,
-    /// Put the mirror's window into the active scene once it opens.
-    pub auto_capture: bool,
-    /// Capture scrcpy's sound as an application channel of the mixer.
-    pub auto_audio: bool,
-}
-
-impl Default for ScrcpyConfig {
-    fn default() -> Self {
-        Self {
-            path: None,
-            max_size: 1080,
-            max_fps: 60,
-            bitrate_mbps: 12,
-            audio: true,
-            no_control: false,
-            borderless: false,
-            turn_screen_off: false,
-            stay_awake: true,
-            show_touches: false,
-            serial: None,
-            auto_capture: true,
-            auto_audio: true,
-        }
-    }
-}
-
-impl ScrcpyConfig {
-    pub const MAX_SIZES: [u32; 4] = [0, 720, 1080, 1440];
-    pub const MAX_FPS: [u32; 3] = [30, 60, 120];
-
-    fn within_range(&mut self) {
-        if !Self::MAX_SIZES.contains(&self.max_size) {
-            self.max_size = 1080;
-        }
-        if !Self::MAX_FPS.contains(&self.max_fps) {
-            self.max_fps = 60;
-        }
-        self.bitrate_mbps = self.bitrate_mbps.clamp(1, 100);
-    }
-}
-
-/// The resolution UxPlay asks the iPhone for (`-s`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum UxPlayResolution {
-    /// UxPlay's own default (1920×1080 at 60).
-    #[default]
-    Auto,
-    P720,
-    P1080,
-    P1440,
-}
-
-impl UxPlayResolution {
-    pub const ALL: [Self; 4] = [Self::Auto, Self::P720, Self::P1080, Self::P1440];
-
-    /// `-s`'s value, `None` for UxPlay's default.
-    pub fn arg(self) -> Option<&'static str> {
-        match self {
-            Self::Auto => None,
-            Self::P720 => Some("1280x720@60"),
-            Self::P1080 => Some("1920x1080@60"),
-            Self::P1440 => Some("2560x1440@60"),
-        }
-    }
-}
-
-/// UxPlay's settings (iOS AirPlay). It is never bundled: found where it is installed.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct UxPlayConfig {
-    /// A `uxplay.exe` (or `uxplay-windows.exe`) chosen by hand.
-    pub path: Option<PathBuf>,
-    /// The name the iPhone lists under Screen Mirroring.
-    pub name: String,
-    pub resolution: UxPlayResolution,
-    /// A new iPhone can take over from the one mirroring (`-nohold`).
-    pub nohold: bool,
-    pub auto_capture: bool,
-    pub auto_audio: bool,
-}
-
-impl Default for UxPlayConfig {
-    fn default() -> Self {
-        Self { path: None, name: "RustKam".into(), resolution: UxPlayResolution::Auto, nohold: true, auto_capture: true, auto_audio: true }
-    }
-}
-
-impl Default for PhoneConfig {
-    fn default() -> Self {
-        Self {
-            tab: PhoneTab::Easy,
-            port: crate::rtmp_ingest::DEFAULT_PORT,
-            stream_key: crate::phone::DEFAULT_KEY.to_owned(),
-            interface: None,
-            auto_add: true,
-            volume: 1.0,
-            muted: false,
-            channel: ChannelSettings::default(),
-            auto_crop_black_bars: true,
-            scrcpy: ScrcpyConfig::default(),
-            last_android_wifi: None,
-            uxplay: UxPlayConfig::default(),
-        }
-    }
-}
-
-impl PhoneConfig {
-    fn within_range(&mut self) {
-        if self.port == 0 {
-            self.port = crate::rtmp_ingest::DEFAULT_PORT;
-        }
-        let key: String = self.stream_key.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')).take(64).collect();
-        self.stream_key = if key.is_empty() { crate::phone::DEFAULT_KEY.to_owned() } else { key };
-        self.volume = if self.volume.is_finite() { self.volume.clamp(0.0, MAX_VOLUME) } else { 1.0 };
-        self.channel = self.channel.clamped();
-        self.scrcpy.within_range();
-        self.uxplay.name = crate::phone::receiver_name(&self.uxplay.name);
-        self.last_android_wifi = self.last_android_wifi.take().filter(|a| crate::phone::parse_endpoint(a, None).is_some());
-    }
-}
-
 /// The size a recording is made after it is saved: its long side's and short side's pixels,
 /// the long side across for a landscape video and down for a vertical one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1100,8 +911,6 @@ pub struct Config {
     pub mic_channel: ChannelSettings,
     /// Applications captured on their own, each its own mixer channel (at most `MAX_APP_AUDIO`).
     pub app_audios: Vec<AppAudioConfig>,
-    /// Phone Mirroring's receiver and its Phone Audio channel.
-    pub phone: PhoneConfig,
     /// The one application of settings from before several could be captured: read, moved into
     /// `app_audios` (`migrate_app_audio`) and not written again.
     #[serde(skip_serializing)]
@@ -1214,7 +1023,6 @@ impl Default for Config {
             system_channel: ChannelSettings::default(),
             mic_channel: ChannelSettings::default(),
             app_audios: Vec::new(),
-            phone: PhoneConfig::default(),
             app_audio: None,
             app_volume: 1.0,
             app_muted: false,
@@ -1493,7 +1301,6 @@ impl Config {
         let untouched = std::iter::once(&self.system_channel)
             .chain(std::iter::once(&self.mic_channel))
             .chain(self.app_audios.iter().map(|a| &a.channel))
-            .chain(std::iter::once(&self.phone.channel))
             .all(|c| c.tracks == TrackMask::default());
         if !untouched {
             return;
@@ -1503,7 +1310,6 @@ impl Config {
         for app in &mut self.app_audios {
             app.channel.tracks = TrackMask(TrackMask::APPLICATIONS);
         }
-        self.phone.channel.tracks = TrackMask(TrackMask::APPLICATIONS);
     }
 
     /// Whether some enabled channel is heard on the monitor.
@@ -1511,7 +1317,6 @@ impl Config {
         (self.system_audio && self.system_channel.monitor != MonitorMode::Off)
             || (self.mic && self.mic_channel.monitor != MonitorMode::Off)
             || self.app_audios.iter().any(|a| a.channel.monitor != MonitorMode::Off)
-            || self.phone.channel.monitor != MonitorMode::Off
     }
 
     /// Settings from before scenes: the source, its region and the webcam become the one scene.
@@ -1580,7 +1385,6 @@ impl Config {
             app.volume = if app.volume.is_finite() { app.volume.clamp(0.0, MAX_VOLUME) } else { 1.0 };
             app.channel = app.channel.clamped();
         }
-        self.phone.within_range();
         if !self.output_dir.is_absolute() {
             self.output_dir = Self::default().output_dir;
         }
@@ -2135,57 +1939,6 @@ mod tests {
         let c: Config = serde_json::from_str(r#"{"fps": 30}"#).unwrap();
         assert_eq!(c.fps, 30);
         assert_eq!(c.quality, Quality::Medium);
-    }
-
-    /// Settings from before Phone Mirroring load with its defaults; its own settings come back
-    /// as saved, and hand edits are brought within limits.
-    #[test]
-    fn phone_mirroring_settings_load_old_saved_and_hand_edited() {
-        let old = Config::parse(r#"{"fps": 60, "mic": false, "app_audios": []}"#).unwrap().within_range();
-        assert_eq!(old.phone, PhoneConfig::default());
-        assert_eq!((old.fps, old.mic), (60, false), "the rest is kept");
-        assert_eq!((old.phone.port, old.phone.stream_key.as_str(), old.phone.auto_add), (1935, "mirror", true));
-
-        let phone = PhoneConfig { tab: PhoneTab::AndroidPro, port: 1940, stream_key: "k3yZ_-".into(), interface: Some("Wi-Fi".into()), auto_add: false, volume: 0.5, muted: true, ..PhoneConfig::default() };
-        let mut c = Config { phone, ..Config::default() };
-        c.phone.channel.monitor = MonitorMode::MonitorAndOutput;
-        let back = Config::parse(&serde_json::to_string(&c).unwrap()).unwrap().within_range();
-        assert_eq!(back.phone, c.phone);
-        assert!(back.monitoring(), "Phone Audio monitored");
-
-        let edited = Config::parse(r#"{"phone": {"port": 0, "stream_key": "my key/1", "volume": 9.0}}"#).unwrap().within_range();
-        assert_eq!((edited.phone.port, edited.phone.stream_key.as_str(), edited.phone.volume), (1935, "mykey1", MAX_VOLUME));
-        let empty = Config::parse(r#"{"phone": {"stream_key": "///"}}"#).unwrap().within_range();
-        assert_eq!(empty.phone.stream_key, "mirror");
-    }
-
-    /// Settings from 1.0.x (no Phone Mirroring) and from 1.1.0's first stage (Easy mode only) load
-    /// with scrcpy's and UxPlay's defaults and black bars cut; Stage 2's come back as saved, and
-    /// hand edits are brought within limits.
-    #[test]
-    fn android_pro_and_ios_settings_load_old_saved_and_hand_edited() {
-        let v100 = Config::parse(r#"{"fps": 60, "scenes": [], "app_audios": [{"exe": "Spotify.exe"}]}"#).unwrap().within_range();
-        assert_eq!(v100.phone, PhoneConfig::default());
-        assert!(v100.phone.auto_crop_black_bars && v100.phone.scrcpy.audio && v100.phone.scrcpy.auto_capture && v100.phone.uxplay.auto_audio);
-        assert_eq!((v100.phone.scrcpy.max_size, v100.phone.scrcpy.max_fps, v100.phone.scrcpy.bitrate_mbps, v100.phone.uxplay.name.as_str()), (1080, 60, 12, "RustKam"));
-
-        let stage1 = Config::parse(r#"{"phone": {"tab": "Easy", "port": 1936, "stream_key": "abc123", "interface": null, "auto_add": false, "volume": 0.8, "muted": false}}"#).unwrap().within_range();
-        assert_eq!((stage1.phone.port, stage1.phone.stream_key.as_str(), stage1.phone.auto_add), (1936, "abc123", false), "Stage 1's own settings kept");
-        assert!(stage1.phone.auto_crop_black_bars);
-        assert_eq!((stage1.phone.scrcpy.clone(), stage1.phone.uxplay.clone(), stage1.phone.last_android_wifi.clone()), (ScrcpyConfig::default(), UxPlayConfig::default(), None));
-
-        let mut c = Config::default();
-        c.phone.tab = PhoneTab::IosAirPlay;
-        c.phone.auto_crop_black_bars = false;
-        c.phone.last_android_wifi = Some("192.168.1.23:5555".into());
-        c.phone.scrcpy = ScrcpyConfig { path: Some(PathBuf::from("C:/tools/scrcpy.exe")), max_size: 1440, max_fps: 120, bitrate_mbps: 24, audio: false, no_control: true, serial: Some("R58N".into()), ..ScrcpyConfig::default() };
-        c.phone.uxplay = UxPlayConfig { name: "Studio".into(), resolution: UxPlayResolution::P720, nohold: false, ..UxPlayConfig::default() };
-        let back = Config::parse(&serde_json::to_string(&c).unwrap()).unwrap().within_range();
-        assert_eq!(back.phone, c.phone);
-
-        let edited = Config::parse(r#"{"phone": {"scrcpy": {"max_size": 999, "max_fps": 75, "bitrate_mbps": 0}, "uxplay": {"name": "  "}, "last_android_wifi": "phone.local:5555"}}"#).unwrap().within_range();
-        assert_eq!((edited.phone.scrcpy.max_size, edited.phone.scrcpy.max_fps, edited.phone.scrcpy.bitrate_mbps), (1080, 60, 1));
-        assert_eq!((edited.phone.uxplay.name.as_str(), edited.phone.last_android_wifi), ("RustKam", None));
     }
 
     #[test]

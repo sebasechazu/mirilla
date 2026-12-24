@@ -8,8 +8,6 @@
 mod audio_ui;
 mod font_ui;
 mod output_ui;
-mod phone_pro_ui;
-mod phone_ui;
 mod profile_ui;
 mod scene_ui;
 mod search_combo;
@@ -421,8 +419,6 @@ pub struct App {
     restart_outputs: Option<(bool, bool)>,
     telemetry: Telemetry,
     scene_ui: SceneUi,
-    /// Phone Mirroring's receiver, its Phone Audio channel and its window.
-    phone: phone_ui::PhoneUi,
     /// Multistreaming, the stream delay, auto-record and the Stats window.
     stream_ui: StreamUi,
 }
@@ -516,7 +512,6 @@ impl App {
             restart_outputs: None,
             telemetry: Telemetry::default(),
             scene_ui: SceneUi::default(),
-            phone: Default::default(),
             stream_ui: StreamUi::default(),
         };
         app.stream_ui.auto_replay_pending = app.config.auto_start_replay_on_launch;
@@ -559,10 +554,6 @@ impl App {
         crate::scene::localize_default_names(&mut app.config.scenes);
         app.load_scene_into_legacy();
         app.pick_saved_source();
-        // A scene with a phone in it: the receiver waits for it from the start.
-        if app.scenes_have_phone() {
-            app.start_phone();
-        }
         app.restart_preview(&cc.egui_ctx);
         app.restart_camera(&cc.egui_ctx);
         app.bind_hotkeys();
@@ -763,9 +754,8 @@ impl App {
                 (c.system_audio, self.system_device().map(str::to_owned), channel_gain(c.system_volume, c.system_muted))
             }
             InputKind::Microphone => (c.mic, connected(&c.mic_device, &self.mic_devices).map(str::to_owned), self.mic_gain()),
-            // Applications start in `start_app_audios`, each with its own volume; the phone's
-            // sound with Phone Mirroring's receiver.
-            InputKind::Application(_) | InputKind::Phone => (false, None, 0.0),
+            // Applications start in `start_app_audios`, each with its own volume.
+            InputKind::Application(_) => (false, None, 0.0),
         }
     }
 
@@ -1172,7 +1162,7 @@ impl App {
     fn stream_meta(&self) -> Option<StreamMeta> {
         let RecState::Active { session, encoding, .. } = &self.rec else { return None };
         let (width, height) = self.output_size(session);
-        let has_audio = self.system.is_some() || self.mic.is_some() || !self.app_inputs.is_empty() || self.phone_input().is_some();
+        let has_audio = self.system.is_some() || self.mic.is_some() || !self.app_inputs.is_empty();
         Some(StreamMeta {
             width,
             height,
@@ -1343,10 +1333,8 @@ impl App {
             .into_iter()
             .flatten()
             .chain(self.app_inputs.iter().map(|(_, i)| i))
-            .chain(self.phone.audio.as_ref())
             .map(|i| i.shared.clone())
             .collect();
-        self.phone.late_audio = false;
         // The tracks recorded: Track 1 alone, or each one a channel is sent to.
         let settings: Vec<audio::ChannelSettings> = inputs.iter().map(|i| i.settings()).collect();
         let tracks = audio::output_tracks(self.config.multi_track_audio, &settings);
@@ -2148,10 +2136,6 @@ impl App {
             });
             ui.menu_button(tr!("Ver", "View"), |ui| {
                 if ui.checkbox(&mut self.stream_ui.stats_open, tr!("Estadísticas", "Stats")).clicked() {
-                    ui.close();
-                }
-                if ui.button(tr!("Duplicación del teléfono (Android y iOS)…", "Phone Mirroring (Android & iOS)…")).clicked() {
-                    self.open_phone_window();
                     ui.close();
                 }
             });
@@ -3277,8 +3261,6 @@ fn settings_page(
 
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.phone_upkeep();
-        self.phone_pro_upkeep(ctx);
         self.poll(ctx);
         self.audio_upkeep();
         self.save_changed_settings();
@@ -3341,7 +3323,6 @@ impl eframe::App for App {
         self.audio_filters_window(&ctx);
         self.font_browser_window(&ctx);
         self.stats_window(&ctx);
-        self.phone_window(&ctx);
         self.settings_dialog(&ctx, frame);
         self.profile_dialog(&ctx);
         self.confirm_dialog(&ctx);
@@ -4382,7 +4363,6 @@ mod tests {
             restart_outputs: None,
             telemetry: Telemetry::default(),
             scene_ui: SceneUi::default(),
-            phone: Default::default(),
             stream_ui: StreamUi::default(),
         }
     }

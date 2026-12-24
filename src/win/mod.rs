@@ -8,5 +8,4 @@ mod duplication;
 pub mod encoder;
 pub mod hotkeys;
 pub mod mf;
-pub mod phone_decode;
 pub mod sys;
