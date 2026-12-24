@@ -117,8 +117,8 @@ El código heredado ya permite agregar, quitar y ordenar las dos cosas (`src/app
 
 Se abren con el engranaje de la pantalla grande. En la ventanita no están: se entra agrandando.
 
-**Propuesta, por definir:** lo de todos los días a la vista, y lo técnico plegado en «Avanzado», como en la maqueta.
-El codificador a la vista ya está **decidido**.
+**Decidido:** lo de todos los días a la vista, con el codificador incluido, y lo técnico plegado en «Avanzado», como en
+la maqueta.
 
 | Página | A la vista | Avanzado |
 | --- | --- | --- |
@@ -154,6 +154,7 @@ Procesador se ve ahí el aviso de que gasta más.
   transmisión, bitrate variable o keyframes a más de 4 segundos), el programa pregunta y, si se acepta, guarda la
   grabación y la sigue en un archivo nuevo (`start_streaming`, `stream_conflict` y `restart_for_stream` en
   `src/app.rs`). Si sirve, no se corta. Empezando por la transmisión tampoco: las dos usan el mismo video.
+  **Decidido:** queda así.
 
 **Por definir:** qué hacer con ocultar el programa de la captura y con buscar versiones nuevas.
 

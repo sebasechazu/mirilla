@@ -59,7 +59,8 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Se sacan los perfiles, prender la repetición al abrir y grabar con los ajustes de la transmisión ([qué se pierde](PRODUCT.md#lo-que-se-saca-y-qué-se-pierde)) | Decidido |
 | 24/12/2026 | El codificador a la vista en Grabación y en Transmisión: Automático, NVIDIA, AMD, Intel o Procesador | Decidido |
 | 24/12/2026 | Esas opciones y el codificador, en la maqueta | Hecho |
-| 24/12/2026 | Qué ajustes quedan a la vista y cuáles van plegados en «Avanzado», como en la maqueta | Por definir |
+| 24/12/2026 | Qué ajustes quedan a la vista y cuáles van plegados en «Avanzado», como en la maqueta | Decidido |
+| 24/12/2026 | Al empezar a transmitir con una grabación en curso que no sirve para transmitir, el programa pregunta, la guarda y sigue en un archivo nuevo | Decidido |
 | 24/12/2026 | Qué hacer con «Ocultar de la captura», que hoy se puede apagar y es la base de la ventanita | Por definir |
 | 24/12/2026 | Con el chat colapsado, una campanita muestra cuántos mensajes nuevos entraron | Decidido |
 | 24/12/2026 | La campanita no suena: hace un movimiento cuando entra un mensaje nuevo | Decidido |
