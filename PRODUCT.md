@@ -118,26 +118,44 @@ El código heredado ya permite agregar, quitar y ordenar las dos cosas (`src/app
 Se abren con el engranaje de la pantalla grande. En la ventanita no están: se entra agrandando.
 
 **Propuesta, por definir:** lo de todos los días a la vista, y lo técnico plegado en «Avanzado», como en la maqueta.
+El codificador a la vista ya está **decidido**.
 
 | Página | A la vista | Avanzado |
 | --- | --- | --- |
 | General | Idioma, bandeja, notificaciones, preguntar antes de empezar o terminar, grabar también al transmitir, seguir grabando al cortar | – |
-| Transmisión | Twitch y YouTube con su clave, reconexión | Bitrate de video y de audio, control de tasa, keyframes, retraso |
-| Grabación | Carpeta, calidad, formato, repetición instantánea | Códec, codificador, placa de video, bitrate propio, nombre del archivo, dividir el archivo |
-| Audio | Audio de la PC, micrófono, quitar el ruido | Por dónde escucharse, varias pistas |
-| Video | Resolución y fps, iguales a la calidad de la pantalla grande | Lienzo, diseño vertical, fps de la vista previa |
+| Transmisión | Twitch y YouTube con su clave, codificador, reconexión | Bitrate de video y de audio, control de tasa, keyframes, retraso |
+| Grabación | Codificador, carpeta, calidad, formato, repetición instantánea | Códec, placa de video, bitrate propio, nombre del archivo, dividir el archivo |
+| Audio | Audio de la PC, micrófono, quitar el ruido | Por dónde escucharse, varias pistas, filtros de cada canal |
+| Video | Resolución (nativa, 1440p, 1080p, 936p, 720p, 480p o personalizada) y fps (24, 30, 60 o 120), iguales a la calidad de la pantalla grande | Lienzo, diseño vertical, fps de la vista previa |
 | Atajos | La lista, con la tecla de cada uno | – |
 
 Mientras se graba o se transmite no se pueden cambiar Transmisión, Grabación ni Video. Hoy el código heredado bloquea
 todas las páginas.
 
-El código heredado tiene más opciones que todavía no están en la maqueta. **Por definir** cuáles se quedan:
+**El codificador** está en Transmisión y en Grabación con el mismo valor, porque las dos comparten uno solo: Automático,
+NVIDIA (NVENC), AMD (AMF), Intel (Quick Sync) o Procesador. La maqueta los muestra todos. El programa lista solo los
+que Windows encuentra en esa PC, más Automático y Procesador (`encoder_rows` en `src/app/output_ui.rs`). Al elegir
+Procesador se ve ahí el aviso de que gasta más.
 
-- **En Ajustes:** ocultar el programa de la captura, buscar versiones nuevas, prender la repetición al abrir, grabar
-  con los ajustes de la transmisión, más resoluciones (1440p, 936p, 480p, nativa y personalizada) y 24 o 120 fps.
-- **Fuera de Ajustes:** la transición entre escenas, los filtros de audio de cada canal (puerta de ruido, compresor,
-  bajar el juego al hablar y desfase), el audio de un solo programa, y los perfiles para guardar, importar y
-  exportar la configuración.
+### Lo que se queda del código heredado
+
+- **Resoluciones y fps:** todas las de hoy. Las fijas solo achican; para agrandar está la personalizada.
+- **Audio de un solo programa:** se suma con el + de Audio en la pantalla grande, hasta 8, cada uno con su volumen.
+- **Filtros de audio por canal:** mezclar a mono, puerta de ruido, compresor, bajar el canal al hablar, desfase,
+  escucharlo y pistas. Quitar el ruido sigue siendo solo del micrófono.
+- **Transición entre escenas:** corte, o fundido de 150, 250, 500 o 1000 ms. Se usa también al cambiar en vivo.
+
+### Lo que se saca, y qué se pierde
+
+- **Perfiles:** ya no se pueden guardar varias configuraciones ni importarlas o exportarlas. Queda una sola.
+- **Prender la repetición al abrir:** hay que prenderla a mano o con su atajo cada vez que se abre el programa.
+- **Grabar con los ajustes de la transmisión:** viene apagado. Servía para empezar a transmitir con una grabación en
+  curso sin reiniciarla. Sin eso, si la grabación no sirve para transmitir (otro códec, bitrate más alto que el de la
+  transmisión, bitrate variable o keyframes a más de 4 segundos), el programa pregunta y, si se acepta, guarda la
+  grabación y la sigue en un archivo nuevo (`start_streaming`, `stream_conflict` y `restart_for_stream` en
+  `src/app.rs`). Si sirve, no se corta. Empezando por la transmisión tampoco: las dos usan el mismo video.
+
+**Por definir:** qué hacer con ocultar el programa de la captura y con buscar versiones nuevas.
 
 ## La tirita
 

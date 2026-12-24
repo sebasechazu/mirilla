@@ -55,6 +55,10 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | En vivo, se cambia de escena desde los controles de la ventanita, sin cortar la transmisión. El botón está solo si hay más de una escena | Decidido |
 | 24/12/2026 | El cambio de escena desde la ventanita, en la maqueta | Hecho |
 | 24/12/2026 | Los [Ajustes](PRODUCT.md#los-ajustes) con sus seis páginas, en la maqueta | Hecho |
+| 24/12/2026 | Se quedan todas las resoluciones y fps, el audio de un solo programa, los filtros de audio por canal y la transición entre escenas | Decidido |
+| 24/12/2026 | Se sacan los perfiles, prender la repetición al abrir y grabar con los ajustes de la transmisión ([qué se pierde](PRODUCT.md#lo-que-se-saca-y-qué-se-pierde)) | Decidido |
+| 24/12/2026 | El codificador a la vista en Grabación y en Transmisión: Automático, NVIDIA, AMD, Intel o Procesador | Decidido |
+| 24/12/2026 | Esas opciones y el codificador, en la maqueta | Hecho |
 | 24/12/2026 | Qué ajustes quedan a la vista y cuáles van plegados en «Avanzado», como en la maqueta | Por definir |
 | 24/12/2026 | Qué hacer con «Ocultar de la captura», que hoy se puede apagar y es la base de la ventanita | Por definir |
 | 24/12/2026 | Con el chat colapsado, una campanita muestra cuántos mensajes nuevos entraron | Decidido |

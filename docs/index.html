@@ -79,6 +79,7 @@ dialog{color:var(--tinta);background:#0b2226;border:2px solid var(--sol);border-
 .ajuste{display:grid;grid-template-columns:minmax(0,9.5rem) minmax(0,1fr);gap:4px 12px;align-items:center;min-height:52px}.ajuste label,.marca{white-space:normal;line-height:1.3}
 .ajuste>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ajuste>div>input[type=text]{flex:1 1 130px}.ajuste button{border-radius:12px;padding:8px 12px}
 .hojas input[type=text],.hojas input[type=number]{font:inherit;font-size:16px;min-height:44px;min-width:0;padding:8px 12px;border-radius:10px;border:1px solid #4f7d7f;background:var(--fondo);color:var(--tinta)}.hojas input[type=number]{width:110px}
+.aviso{color:var(--sol);font-size:15px;line-height:1.3;margin:0 0 8px}.filtro{border-top:1px solid #1d454b}.pistas{gap:4px 16px!important}
 #atajos .ajuste{grid-template-columns:minmax(0,1fr) auto;line-height:1.3;min-height:56px}#atajos .ajuste>div{flex-wrap:nowrap;justify-content:flex-end}.marca{min-height:48px}.marca input{flex:none}.hojas :disabled,.apagada{opacity:.55}.hojas fieldset:disabled :disabled{opacity:1}
 .hojas h3{font-size:17px;margin:14px 0 2px}.hojas details{border-top:1px solid #2f5a60;margin-top:14px}.hojas summary{padding:12px 0;font-weight:600;cursor:pointer}summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #pregunta{padding:20px;width:min(360px,calc(100vw - 32px))}#pregunta p{margin:0 0 16px;font-size:19px;font-weight:600}#pregunta .accion{margin:0;justify-content:flex-end}#pregunta .accion button{flex:1 1 0;font-size:16px;min-height:44px;border-radius:12px}
@@ -120,6 +121,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     <g id="salida" font-family="'Segoe UI',system-ui,Inter,sans-serif">
       <rect width="1920" height="1080" fill="#0f3b40"/>
       <g id="capas"></g>
+      <g id="capas-antes" display="none"></g>
     </g>
   </defs>
 </svg>
@@ -157,6 +159,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
             <section>
               <div class="titulo"><h3>Escena</h3><span class="hueco"></span><button type="button" class="icono" id="e-nombre" aria-label="Cambiar el nombre de la escena" title="Cambiar el nombre de la escena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg></button><button type="button" class="icono" id="e-quitar" aria-label="Quitar la escena" title="Quitar la escena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>
               <div class="escenas" id="escenas"><div id="pestanas"></div><button type="button" class="icono mas" id="e-mas" aria-label="Agregar una escena" title="Agregar una escena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
+              <div class="fila"><span><label for="transicion">Transición</label></span><select id="transicion"><option value="0">Corte</option><option value="150">Fundido 150 ms</option><option value="250" selected>Fundido 250 ms</option><option value="500">Fundido 500 ms</option><option value="1000">Fundido 1000 ms</option></select></div>
             </section>
             <section>
               <div class="con-menu">
@@ -167,9 +170,13 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
               <div class="fila"><span><label for="tamano">Tamaño</label></span><input type="range" id="tamano" min="25" max="300"></div>
             </section>
             <section>
-              <h3>Audio</h3>
+              <div class="con-menu">
+                <div class="titulo"><h3>Audio</h3><button type="button" class="icono mas" id="s-mas" aria-label="Agregar el audio de un programa" title="Agregar el audio de un programa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
+                <div class="menu" id="menu-audio" role="menu" aria-label="Agregar el audio de un programa" hidden></div>
+              </div>
               <div class="fila"><span><label for="v-juego">Juego</label></span><input type="range" id="v-juego" value="65"></div>
               <div class="fila"><span><label for="v-mic">Micrófono</label></span><input type="range" id="v-mic" value="80"><button type="button" id="mic" aria-pressed="false">Silenciar</button></div>
+              <div id="programas"></div>
             </section>
           </div>
         </div>
@@ -502,7 +509,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       }));
       if (!actual.fuentes.length) {
         const b = nuevo("button", { type: "button", className: "primera", textContent: "Agregar una fuente" });
-        b.addEventListener("click", abrirMenu);
+        b.addEventListener("click", () => abrirMenu());
         $("fuentes").append(b);
       }
     }
@@ -516,8 +523,27 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     permitir("f-subir", donde > 0); permitir("f-bajar", !!f && donde < actual.fuentes.length - 1);
   };
 
+  // Al cambiar de escena, la anterior queda encima y se va apagando.
+  let enEscena = null, fundido = 0;
+  const fundir = () => {
+    const dura = +$("transicion").value, antes = $("capas-antes");
+    cancelAnimationFrame(fundido); mostrar("capas-antes", false);
+    if (!dura || menosMovimiento.matches) return;
+    antes.replaceChildren(crear("rect", { width: 1920, height: 1080, fill: "#0f3b40" }), ...$("capas").children);
+    antes.setAttribute("opacity", 1); mostrar("capas-antes", true);
+    let inicio;
+    const cuadro = ahora => {
+      inicio ??= ahora;
+      const t = Math.min((ahora - inicio) / dura, 1);
+      antes.setAttribute("opacity", (1 - t).toFixed(3));
+      if (t < 1) fundido = requestAnimationFrame(cuadro); else mostrar("capas-antes", false);
+    };
+    fundido = requestAnimationFrame(cuadro);
+  };
   // La vista previa y lo que ve el público salen del mismo dibujo.
   const dibujarSalida = () => {
+    if (enEscena && enEscena !== actual) fundir();
+    enEscena = actual;
     dibujarEscenas(); dibujarFuentes();
     const alaVista = actual.fuentes.filter(f => f.se), f = elegida(), acomoda = !!f?.se;
     $("capas").replaceChildren(...[...alaVista].reverse().map(f => crear("use", { href: "#d-" + f.tipo, transform: `translate(${f.x} ${f.y}) scale(${f.t})` })));
@@ -588,12 +614,34 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     if (i < 0 || !l[i + pasos]) return;
     [l[i], l[i + pasos]] = [l[i + pasos], l[i]]; dibujarSalida();
   };
-  const cerrarMenu = volver => { $("menu").hidden = true; $("f-mas").setAttribute("aria-expanded", "false"); if (volver) $("f-mas").focus(); };
-  const abrirMenu = () => {
-    if (!$("menu").hidden) return cerrarMenu(true);
-    if (!puede("f-mas")) return;
-    $("menu").hidden = false; $("f-mas").setAttribute("aria-expanded", "true"); $("menu").firstElementChild.focus();
+  // Un botón con su menú. Las opciones se arman al abrirlo.
+  const menuDe = (boton, menu, opciones, elegir) => {
+    const b = $(boton), m = $(menu);
+    const cerrar = volver => { m.hidden = true; b.setAttribute("aria-expanded", "false"); if (volver) b.focus(); };
+    const abrir = () => {
+      if (!m.hidden) return cerrar(true);
+      if (!puede(boton)) return;
+      m.replaceChildren(...opciones().map(([valor, nombre]) => {
+        const o = nuevo("button", { type: "button", textContent: nombre, tabIndex: -1 });
+        o.setAttribute("role", "menuitem");
+        o.addEventListener("click", () => { cerrar(true); elegir(valor); });
+        return o;
+      }));
+      m.hidden = false; b.setAttribute("aria-expanded", "true"); m.firstElementChild.focus();
+    };
+    b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false");
+    b.addEventListener("click", abrir);
+    m.addEventListener("keydown", e => {
+      const l = [...m.children], i = l.indexOf(document.activeElement);
+      const va = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: l.length - 1 }[e.key];
+      if (va !== undefined) { e.preventDefault(); l[(va + l.length) % l.length].focus(); }
+      if (e.key === "Escape") { e.preventDefault(); cerrar(true); }
+      if (e.key === "Tab") cerrar();
+    });
+    addEventListener("pointerdown", e => { if (!m.hidden && !m.contains(e.target) && !b.contains(e.target) && !e.target.closest(".primera")) cerrar(); });
+    return abrir;
   };
+  const abrirMenu = menuDe("f-mas", "menu", () => Object.entries(TIPOS).map(([tipo, t]) => [tipo, t[0]]), tipo => agregarFuente(tipo));
 
   const dibujarMomento = () => {
     const vivo = enVivo(), d = destinos();
@@ -725,22 +773,6 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   });
   addEventListener("resize", dibujar);
 
-  for (const tipo in TIPOS) {
-    const b = nuevo("button", { type: "button", textContent: TIPOS[tipo][0], tabIndex: -1 });
-    b.setAttribute("role", "menuitem");
-    b.addEventListener("click", () => { cerrarMenu(true); agregarFuente(tipo); });
-    $("menu").append(b);
-  }
-  $("f-mas").setAttribute("aria-haspopup", "menu"); $("f-mas").setAttribute("aria-expanded", "false");
-  $("menu").addEventListener("keydown", e => {
-    const l = [...$("menu").children], i = l.indexOf(document.activeElement);
-    const va = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: l.length - 1 }[e.key];
-    if (va !== undefined) { e.preventDefault(); l[(va + l.length) % l.length].focus(); }
-    if (e.key === "Escape") { e.preventDefault(); cerrarMenu(true); }
-    if (e.key === "Tab") cerrarMenu();
-  });
-  addEventListener("pointerdown", e => { if (!$("menu").hidden && !e.target.closest("#menu,#f-mas,.primera")) cerrarMenu(); });
-  $("f-mas").addEventListener("click", abrirMenu);
   $("f-quitar").addEventListener("click", quitarFuente);
   $("f-subir").addEventListener("click", () => correrFuente(-1));
   $("f-bajar").addEventListener("click", () => correrFuente(1));
@@ -790,7 +822,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   const elegir = (id, nombre, lista, puesta) => renglon(id, nombre, opciones(id, lista, puesta));
   const cantidad = (id, valor, min, max, step = 1) => {
     const c = nuevo("input", { type: "number", id, min, max, step, value: valor });
-    c.addEventListener("change", () => { c.value = Math.max(min, Math.min(max, Math.round(c.value) || valor)); });
+    c.addEventListener("change", () => { c.value = c.value === "" ? valor : Math.max(min, Math.min(max, step < 1 ? +c.value : Math.round(c.value / step) * step)); });
     return c;
   };
   const numero2 = (id, nombre, unidad, ...n) => renglon(id, nombre, cantidad(id, ...n), nuevo("span", { textContent: unidad }));
@@ -827,6 +859,51 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     cumplir.push(["a-dividir-n", () => l.selectedIndex > 0]);
     return renglon("a-dividir", "Dividir el archivo", l, n, u);
   };
+  // Transmitir y grabar comparten el codificador: se elige en cualquiera de las dos páginas.
+  const CODIFICADORES = ["Automático", "NVIDIA (NVENC)", "AMD (AMF)", "Intel (Quick Sync)", "Procesador"];
+  const codificador = id => [elegir(id, "Codificador", CODIFICADORES), nuevo("p", { className: "aviso", textContent: "Con el procesador, el juego puede andar más lento.", hidden: true })];
+  const RESOLUCIONES = ["Nativa", "1440p", "1080p", "936p", "720p", "480p", "Personalizada"], CUADROS = ["24", "30", "60", "120"], LIENZOS = ["", "720×1280", "1080×1920"];
+  const medida = () => {
+    const w = cantidad("a-ancho", 1280, 160, 3840, 2), h = cantidad("a-alto", 720, 120, 2160, 2), r = renglon("a-ancho", "Medida", w, nuevo("span", { textContent: "×" }), h);
+    w.setAttribute("aria-label", "Ancho"); h.setAttribute("aria-label", "Alto"); r.id = "a-medida"; r.hidden = true;
+    return r;
+  };
+
+  // Filtros de audio: un panel por canal, con los números a la vista solo si el filtro está prendido.
+  const FILTROS = [
+    ["puerta", "Puerta de ruido", [["Se cierra a", "dB", -40, -96, 0], ["Se abre a", "dB", -32, -96, 0], ["Ataque", "ms", 25, 0, 1000], ["Retención", "ms", 200, 0, 5000], ["Liberación", "ms", 150, 0, 5000]]],
+    ["compresor", "Compresor", [["Proporción", ": 1", 4, 1, 20, .1], ["Umbral", "dB", -18, -60, 0], ["Ataque", "ms", 6, 0, 1000], ["Liberación", "ms", 60, 0, 5000], ["Ganancia", "dB", 0, -12, 24]]],
+    ["bajar", "Bajar cuando hablo", [["Cuando el micrófono pasa", "dB", -32, -96, 0], ["Bajar", "dB", -10, -30, 0], ["Ataque", "ms", 20, 0, 1000], ["Retención", "ms", 250, 0, 5000], ["Liberación", "ms", 300, 0, 5000]]],
+  ];
+  const canales = new Map();
+  const panelDeCanal = (canal, nombre) => {
+    const k = "f-" + canal + "-", p = nuevo("div", { hidden: true });
+    p.append(marca(k + "mono", "Mezclar a mono"));
+    for (const [id, titulo, numeros] of FILTROS) {
+      if (id === "bajar" && canal === "mic") continue;
+      const m = marca(k + id, titulo), b = nuevo("div", { hidden: true, className: "filtro" });
+      b.append(...numeros.map(([n, unidad, ...v], i) => numero2(k + id + i, n, unidad, ...v)));
+      m.addEventListener("change", () => { b.hidden = !m.firstChild.checked; });
+      p.append(m, b);
+    }
+    const pistas = nuevo("div", { className: "ajuste" }), cuales = nuevo("div", { className: "pistas" });
+    cuales.append(...[1, 2, 3, 4].map(n => { const m = marca(k + "pista" + n, String(n), n === 1); m.firstChild.setAttribute("aria-label", "Pista " + n); return m; }));
+    pistas.append(nuevo("span", { textContent: "Pistas" }), cuales);
+    p.append(numero2(k + "desfase", "Desfase", "ms", 0, -500, 2000), elegir(k + "escuchar", "Escucharlo", ["No", "Solo yo", "Yo y el público"]), pistas);
+    canales.set(canal, { nombre, panel: p });
+    return p;
+  };
+  const verCanal = () => {
+    const l = $("a-canal"), antes = l.value;
+    l.replaceChildren(...[...canales].map(([id, c]) => nuevo("option", { value: id, textContent: c.nombre })));
+    l.value = canales.has(antes) ? antes : "pc";
+    for (const [id, c] of canales) c.panel.hidden = id !== l.value;
+  };
+  const filtros = () => {
+    const c = nuevo("div", { id: "filtros" }); c.append(panelDeCanal("pc", "Audio de la PC"), panelDeCanal("mic", "Micrófono"));
+    return [nuevo("h3", { textContent: "Filtros" }), elegir("a-canal", "Canal", ["Audio de la PC"]), c];
+  };
+
   // Los atajos de hoy, más los que faltan sin tecla. Los de cada escena siguen su nombre.
   const ATAJOS = [["Empezar o terminar de grabar", "Ctrl+Alt+R"], ["Pausar o seguir grabando", "Ctrl+Alt+P"], ["Empezar o terminar de transmitir"], ["Silenciar el micrófono"], ["Pulsar para hablar"], ["Sacar una foto"], ["Agrandar o volver a la ventanita"], ["Abrir los controles"], ["Abrir el chat"], ["Prender la repetición instantánea"], ["Guardar la repetición"]].map(([nombre, tecla = ""]) => ({ nombre, tecla }));
   let esperando = null, rehaciendo = false;
@@ -865,7 +942,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       marca("a-grabar", "Grabar también al transmitir", true),
       marca("a-seguir", "Seguir grabando al cortar la transmisión"),
     ]],
-    ["Transmisión", () => [...clave("Twitch"), ...clave("YouTube"), nuevo("h3", { textContent: "Conexión" }), marca("a-reconectar", "Reconectar si se corta", true)], () => [
+    ["Transmisión", () => [...clave("Twitch"), ...clave("YouTube"), nuevo("h3", { textContent: "Video y conexión" }), ...codificador("t-codificador"), marca("a-reconectar", "Reconectar si se corta", true)], () => [
       numero2("a-bitrate", "Bitrate de video", "kbps", 4500, 500, 25000, 100),
       elegir("a-bitrate-audio", "Bitrate de audio", ["96 kbps", "128 kbps", "160 kbps", "192 kbps"], 2),
       elegir("a-tasa", "Control de tasa", ["Constante (CBR)", "Variable (VBR)"]),
@@ -873,14 +950,14 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       marcaCon("a-retraso", "Retraso", "Activar", "s", 15, 1, 300),
     ]],
     ["Grabación", () => [
+      ...codificador("a-codificador"),
       carpeta(),
       elegir("a-archivo", "Calidad", ["Estándar, archivo chico", "Alta, archivo mediano", "Máxima, archivo grande"], 1),
       elegir("a-formato", "Formato", ["MP4"]),
       numero2("a-repeticion", "Repetición instantánea", "s", 20, 5, 600),
     ], () => [
       elegir("a-codec", "Códec", ["H.264", "HEVC (H.265)", "AV1"]),
-      elegir("a-codificador", "Codificador", ["Automático", "NVIDIA NVENC", "Software"]),
-      elegir("a-placa", "Placa de video", ["Automática", "NVIDIA GeForce", "Intel Graphics"]),
+      elegir("a-placa", "Placa de video", ["Automática", "NVIDIA GeForce", "AMD Radeon", "Intel Graphics"]),
       marcaCon("a-propio", "Bitrate", "Propio", "kbps", 15000, 2000, 80000, 100),
       elegir("a-nombre", "Nombre del archivo", ["2026-12-24 21-30-05", "Jugando 2026-12-24 21-30", "24-12-2026 21-30"]),
       dividir(),
@@ -892,8 +969,9 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     ], () => [
       elegir("a-monitor", "Escucharse por", ["Predeterminado", "Parlantes", "Auriculares"]),
       marca("a-pistas", "Grabar varias pistas de audio"),
+      ...filtros(),
     ]],
-    ["Video", () => [elegir("a-resolucion", "Resolución", ["1080p", "720p"]), elegir("a-fps", "Cuadros por segundo", ["60", "30"])], () => [
+    ["Video", () => [elegir("a-resolucion", "Resolución", RESOLUCIONES, 2), medida(), elegir("a-fps", "Cuadros por segundo", CUADROS, 2)], () => [
       elegir("a-lienzo", "Lienzo", ["Horizontal 16:9", "Vertical 720×1280", "Vertical 1080×1920"]),
       elegir("a-vertical", "Diseño vertical", ["Recortar al centro", "Fondo desenfocado", "Juego arriba, cámara abajo"]),
       elegir("a-previa", "Vista previa, cuadros por segundo", ["5", "10", "15", "30", "60"], 3),
@@ -928,17 +1006,37 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   const parejas = [["a-Twitch", "d-Twitch"], ["a-YouTube", "d-YouTube"], ["a-grabar", "grabar"]];
   const igualar = () => {
     for (const [a, b] of parejas) $(a).checked = $(b).checked;
-    $("a-resolucion").selectedIndex = $("calidad").selectedIndex >> 1; $("a-fps").selectedIndex = $("calidad").selectedIndex & 1;
+    $("a-medida").hidden = $("a-resolucion").value !== "Personalizada";
+    for (const id of ["a-codificador", "t-codificador"]) $(id).closest(".ajuste").nextElementSibling.hidden = $(id).value !== "Procesador";
+    verCanal();
     cumplir.forEach(([id, si]) => { $(id).disabled = !si(); });
   };
-  cumplir.push(["a-seguir", () => $("a-grabar").checked], ["a-vertical", () => $("a-lienzo").selectedIndex > 0], ["a-grabar", () => !enVivo()]);
+  // Calidad de la pantalla grande y la página Video dicen siempre lo mismo. Si lo elegido no es de los
+  // cuatro comunes, Calidad suma una opción más.
+  const comunes = [...$("calidad").options].map(o => o.dataset.valor = o.textContent);
+  const deVideo = () => {
+    const r = $("a-resolucion").value, l = LIENZOS[$("a-lienzo").selectedIndex];
+    const valor = `${l || (r === "Personalizada" ? $("a-ancho").value + "×" + $("a-alto").value : r)} a ${$("a-fps").value} fps`;
+    $("calidad").options[comunes.length]?.remove();
+    if (!comunes.includes(valor)) $("calidad").append(nuevo("option", { textContent: valor }));
+    $("calidad").selectedIndex = comunes.includes(valor) ? comunes.indexOf(valor) : comunes.length;
+  };
+  $("calidad").addEventListener("change", () => {
+    const valor = $("calidad").selectedOptions[0].dataset.valor;
+    if (!valor) return;
+    [$("a-resolucion").value, $("a-fps").value] = valor.replace(" fps", "").split(" a "); $("a-lienzo").selectedIndex = 0;
+    deVideo(); igualar();
+  });
+  cumplir.push(["a-seguir", () => $("a-grabar").checked], ["a-vertical", () => $("a-lienzo").selectedIndex > 0], ["a-grabar", () => !enVivo()], ["a-resolucion", () => !$("a-lienzo").selectedIndex], ["a-ancho", () => !$("a-lienzo").selectedIndex], ["a-alto", () => !$("a-lienzo").selectedIndex]);
   $("hojas").addEventListener("change", e => {
     const par = parejas.find(([a]) => a === e.target.id);
     if (par) { $(par[1]).checked = e.target.checked; $(par[1]).dispatchEvent(new Event("change")); }
-    if (e.target.id === "a-resolucion" || e.target.id === "a-fps") $("calidad").selectedIndex = $("a-resolucion").selectedIndex * 2 + $("a-fps").selectedIndex;
+    if (["a-resolucion", "a-fps", "a-ancho", "a-alto", "a-lienzo"].includes(e.target.id)) deVideo();
+    if (e.target.id === "a-codificador") $("t-codificador").value = e.target.value;
+    if (e.target.id === "t-codificador") $("a-codificador").value = e.target.value;
     igualar();
   });
-  for (const id of ["calidad", ...parejas.map(p => p[1])]) $(id).addEventListener("change", igualar);
+  for (const id of parejas.map(p => p[1])) $(id).addEventListener("change", igualar);
   $("abrir-ajustes").addEventListener("click", () => {
     igualar(); elegirPagina(hoja);
     for (const p of document.querySelectorAll(".fija")) { p.hidden = !enVivo(); p.nextElementSibling.disabled = enVivo(); }
@@ -963,6 +1061,20 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     }
     dibujarAtajos(); a.boton.focus();
   }, true);
+
+  // Audio de un solo programa: suma su volumen, y su canal en los filtros.
+  const PROGRAMAS = ["Discord", "Spotify", "Navegador", "Steam"];
+  const canalDe = nombre => nombre.toLowerCase();
+  const agregarPrograma = nombre => {
+    const id = canalDe(nombre), r = nuevo("div", { className: "fila" }), e = nuevo("span"), q = nuevo("button", { type: "button", className: "icono", textContent: "✕" });
+    e.append(nuevo("label", { textContent: nombre, htmlFor: "v-" + id }));
+    q.setAttribute("aria-label", "Quitar " + nombre); q.title = "Quitar";
+    q.addEventListener("click", () => { r.remove(); canales.get(id).panel.remove(); canales.delete(id); verCanal(); permitir("s-mas", true); $("s-mas").focus(); });
+    r.append(e, nuevo("input", { type: "range", id: "v-" + id, value: 70 }), q);
+    $("programas").append(r); $("filtros").append(panelDeCanal(id, nombre)); verCanal();
+    permitir("s-mas", PROGRAMAS.some(p => !canales.has(canalDe(p))));
+  };
+  menuDe("s-mas", "menu-audio", () => PROGRAMAS.filter(p => !canales.has(canalDe(p))).map(p => [p, p]), agregarPrograma);
 
   let alAceptar = null;
   const preguntar = (texto, si, hacer) => {
