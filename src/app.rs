@@ -7,7 +7,6 @@
 
 mod audio_ui;
 mod output_ui;
-mod profile_ui;
 mod scene_ui;
 mod stream_ui;
 mod theme;
@@ -402,8 +401,6 @@ pub struct App {
     jobs: Vec<JoinHandle<Status>>,
     /// Output files named this run, which may not exist yet.
     named: HashSet<PathBuf>,
-    /// The Profile menu's dialogs.
-    profile_ui: profile_ui::ProfileUi,
     /// The question open about Start / Stop Streaming.
     confirm: Option<Confirm>,
     /// After a restart for streaming: whether to start the recording and the replay buffer
@@ -496,7 +493,6 @@ impl App {
             updating: Updating::No,
             jobs: Vec::new(),
             named: HashSet::new(),
-            profile_ui: Default::default(),
             confirm: None,
             restart_outputs: None,
             telemetry: Telemetry::default(),
@@ -2079,7 +2075,6 @@ impl App {
                     ui.close();
                 }
             });
-            self.profile_menu(ui, frame);
         });
     }
 
@@ -3240,7 +3235,6 @@ impl eframe::App for App {
         self.audio_filters_window(&ctx);
         self.stats_window(&ctx);
         self.settings_dialog(&ctx, frame);
-        self.profile_dialog(&ctx);
         self.confirm_dialog(&ctx);
         self.update_dialog(&ctx);
     }
@@ -4237,7 +4231,6 @@ mod tests {
             saved_settings: String::new(),
             settings_checked: Instant::now(),
             settings_error: None,
-            profile_ui: Default::default(),
             camera_ended_shown: false,
             meters: Vec::new(),
             meter_last: Instant::now(),

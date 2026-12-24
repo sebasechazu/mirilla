@@ -1072,39 +1072,6 @@ impl Config {
 
     /// This copy of the settings as a profile file (`profiles`): stream keys encrypted, as in
     /// settings.json, and without what belongs to this copy of RustKam rather than to a profile
-    /// (the window, the recording to repair, the language, the version skipped, the profile name).
-    pub fn profile_json(&self) -> Result<String, String> {
-        let copy = Self { window: None, last_recording: None, skipped_version: None, language: None, profile: None, ..self.for_disk() };
-        serde_json::to_string_pretty(&copy).map_err(|e| e.to_string())
-    }
-
-    /// The same for another computer or person (Export Profile): no stream key at all.
-    pub fn profile_export_json(&self) -> Result<String, String> {
-        let mut copy = Self { window: None, last_recording: None, skipped_version: None, language: None, profile: None, ..self.clone() };
-        copy.stream.keys_mut().for_each(String::clear);
-        serde_json::to_string_pretty(&copy).map_err(|e| e.to_string())
-    }
-
-    /// A profile file read as the settings to switch to: brought within range, its keys
-    /// decrypted (one that cannot be is left empty, `secrets_lost`), and with this copy's own
-    /// window, recording to repair, language, skipped version and profile name kept from `keep`.
-    /// `None` if it is not a settings file.
-    pub fn from_profile_json(json: &str, keep: &Self) -> Option<Self> {
-        let mut config = Self::parse(json)?.within_range();
-        config.unseal_secrets();
-        config.audio_setup = true;
-        config.preview_fps_upgraded = true;
-        config.migrate_to_scenes();
-        config.language = keep.language;
-        config.window = keep.window;
-        config.last_recording = keep.last_recording.clone();
-        config.last_recording_on_disk = keep.last_recording_on_disk.clone();
-        config.skipped_version = keep.skipped_version.clone();
-        config.profile = keep.profile.clone();
-        Some(config)
-    }
-
-    /// The settings as written to their file: stream keys encrypted (`seal`).
     fn for_disk(&self) -> Self {
         let mut copy = self.clone();
         for key in copy.stream.keys_mut() {
@@ -2341,28 +2308,6 @@ mod tests {
             let old = Config::parse(&json).unwrap();
             assert_eq!(old.stream.service, StreamService::Twitch, "{service}");
         }
-    }
-
-    #[test]
-    fn a_profile_file_keeps_its_keys_encrypted_and_this_copy_s_own_settings() {
-        let mut config = Config::default();
-        config.stream.key = "live_main".into();
-        config.window = Some(WindowPlace { position: None, size: [1.0, 2.0], maximized: true });
-        config.last_recording = Some(PathBuf::from("rec.mp4"));
-        let json = config.profile_json().unwrap();
-        assert!(!json.contains("live_main"));
-        assert!(!json.contains("rec.mp4") && !json.contains("maximized"), "{json}");
-        if cfg!(windows) {
-            assert!(json.contains("dpapi:"));
-        }
-        let keep = Config { language: Some(Language::German), skipped_version: Some("9.9".into()), profile: Some("Mine".into()), ..Config::default() };
-        let back = Config::from_profile_json(&json, &keep).unwrap();
-        assert_eq!(back.stream.key, "live_main");
-        assert_eq!((back.language, back.skipped_version.as_deref(), back.profile.as_deref()), (Some(Language::German), Some("9.9"), Some("Mine")));
-        assert!(back.window.is_none() && back.last_recording.is_none(), "this copy's, from `keep`");
-        let export = config.profile_export_json().unwrap();
-        assert!(!export.contains("live_main") && !export.contains("dpapi:"), "{export}");
-        assert!(Config::from_profile_json("not json", &keep).is_none());
     }
 
     #[test]

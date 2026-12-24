@@ -11,7 +11,6 @@ mod dsp;
 mod media;
 mod mp4;
 mod overlay;
-mod profiles;
 pub mod rtmp;
 mod scene;
 mod hotkeys;
