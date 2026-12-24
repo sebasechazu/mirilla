@@ -69,6 +69,20 @@ select{font:inherit;font-size:16px;min-height:44px;flex:1;min-width:0;padding:8p
 .con-menu{position:relative}
 .menu{position:absolute;z-index:2;top:46px;left:0;width:min(260px,100%);padding:6px;background:#14363b;border:1px solid var(--sol);border-radius:14px;box-shadow:0 8px 24px #0008}
 .menu[hidden]{display:none}.menu button{display:block;width:100%;text-align:left;border-color:transparent;border-radius:10px}.menu button:hover{background:#28606a}
+dialog{color:var(--tinta);background:#0b2226;border:2px solid var(--sol);border-radius:14px;padding:0;overflow:hidden}dialog::backdrop{background:#061a1dcc}
+#ajustes{width:min(860px,calc(100vw - 24px));height:min(640px,calc(100vh - 24px));height:min(640px,calc(100dvh - 24px));max-width:none;max-height:none}
+#ajustes[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr)}
+#ajustes h2{font-size:20px;margin:0}#ajustes .titulo{margin:0;padding:10px 10px 10px 18px;border-bottom:1px solid #2f5a60}
+.paginas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:8px;border-bottom:1px solid #2f5a60}
+.paginas button{border-color:transparent;border-radius:10px;padding:8px 4px}.paginas button[aria-selected=true]{background:#1d454b;border-color:var(--sol);font-weight:600}
+.hojas{overflow-y:auto;padding:14px 18px 20px}.hojas fieldset{border:0;margin:0;padding:0}
+.ajuste{display:grid;grid-template-columns:minmax(0,9.5rem) minmax(0,1fr);gap:4px 12px;align-items:center;min-height:52px}.ajuste label,.marca{white-space:normal;line-height:1.3}
+.ajuste>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ajuste>div>input[type=text]{flex:1 1 130px}.ajuste button{border-radius:12px;padding:8px 12px}
+.hojas input[type=text],.hojas input[type=number]{font:inherit;font-size:16px;min-height:44px;min-width:0;padding:8px 12px;border-radius:10px;border:1px solid #4f7d7f;background:var(--fondo);color:var(--tinta)}.hojas input[type=number]{width:110px}
+.marca{min-height:48px}.marca input{flex:none}.hojas :disabled,.apagada{opacity:.55}.hojas fieldset:disabled :disabled{opacity:1}
+.hojas h3{font-size:17px;margin:14px 0 2px}.hojas details{border-top:1px solid #2f5a60;margin-top:14px}.hojas summary{padding:12px 0;font-weight:600;cursor:pointer}summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#pregunta{padding:20px;width:min(360px,calc(100vw - 32px))}#pregunta p{margin:0 0 16px;font-size:19px;font-weight:600}#pregunta .accion{margin:0;justify-content:flex-end}#pregunta .empezar{font-size:16px;min-height:44px}
+@media(min-width:700px){#ajustes[open]{grid-template-columns:180px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}#ajustes .titulo{grid-column:1/-1}.paginas{display:flex;flex-direction:column;border:0;border-right:1px solid #2f5a60;padding:12px}.paginas button{text-align:left;padding:8px 14px}.hojas{padding:14px 24px 24px}.ajuste{grid-template-columns:minmax(0,13rem) minmax(0,1fr)}}
 .calidad{flex-wrap:wrap}.calidad select{flex:1 1 230px}.calidad button{border-radius:12px;flex:0 1 auto}
 progress{display:block;width:100%;height:6px;margin:8px 0 0;border:0;border-radius:3px;background:#1d454b;overflow:hidden;appearance:none;-webkit-appearance:none}
 progress[hidden]{display:none}progress::-webkit-progress-bar{background:#1d454b}progress::-webkit-progress-value{background:var(--sol)}progress::-moz-progress-bar{background:var(--sol)}
@@ -114,7 +128,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   <div class="lugar" id="lugar">
     <div class="banda preparar">
       <div class="grande" id="grande" tabindex="-1">
-        <header><h1><img src="images/mirilla-icono.svg" width="30" height="30" alt=""><span data-nombre=""></span></h1><span class="aire" id="aire" hidden></span><span class="solo">Solo la ves vos</span></header>
+        <header><h1><img src="images/mirilla-icono.svg" width="30" height="30" alt=""><span data-nombre=""></span></h1><span class="aire" id="aire" hidden></span><span class="solo">Solo la ves vos</span><button type="button" class="icono" id="abrir-ajustes" aria-label="Ajustes" title="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4l.6 2.6 1.8 1 2.5-.8 2 3.4-1.9 1.8v2l1.9 1.8-2 3.4-2.5-.8-1.8 1L14 21h-4l-.6-2.6-1.8-1-2.5.8-2-3.4L5 13v-2L3.1 9.2l2-3.4 2.5.8 1.8-1z"/><circle cx="12" cy="12" r="3"/></svg></button></header>
         <div class="partes">
           <div>
             <svg class="previa" id="previa" viewBox="0 0 1920 1080" role="group" aria-label="Vista previa de lo que se transmite">
@@ -210,6 +224,13 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     <svg id="publico" viewBox="0 0 1920 1080" role="img"><use href="#salida"/></svg>
   </section>
 </main>
+
+<dialog id="ajustes" aria-labelledby="ajustes-titulo">
+  <div class="titulo"><h2 id="ajustes-titulo">Ajustes</h2><span class="hueco"></span><button type="button" class="icono" id="cerrar-ajustes" aria-label="Cerrar" title="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="paginas" id="paginas" role="tablist" aria-label="Páginas de ajustes"></div>
+  <div class="hojas" id="hojas"></div>
+</dialog>
+<dialog id="pregunta" aria-labelledby="pregunta-texto"><p id="pregunta-texto"></p><div class="accion"><button type="button" id="pregunta-no">Cancelar</button><button type="button" class="empezar" id="pregunta-si"></button></div></dialog>
 
 <footer><a href="https://github.com/sebasechazu/mirilla/blob/main/docs/CREDITOS.md">Imagen del juego: Veloren</a></footer>
 
@@ -603,7 +624,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       dejarDeProbar();
       const opcion = $("calidad").options[RECOMENDADA];
       if (!opcion.dataset.lista) { opcion.dataset.lista = "si"; opcion.textContent += " (recomendada)"; }
-      $("calidad").selectedIndex = RECOMENDADA;
+      $("calidad").selectedIndex = RECOMENDADA; $("calidad").dispatchEvent(new Event("change"));
     }, 80);
   };
 
@@ -647,7 +668,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     dibujar();
   };
   const HACER = {
-    terminar: () => ir("preparar"),
+    terminar: () => terminar(),
     pausa: () => { if (graba()) aire.pausa = !aire.pausa; dibujar(); },
     mic: () => { aire.mic = !aire.mic; dibujar(); },
     foto: () => { aire.foto = 2; dibujarAire(); },
@@ -748,13 +769,212 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     const f = elegida(); ubicar(f.x + p[0], f.y + p[1]);
   });
 
-  $("empezar").addEventListener("click", () => ir("vivo"));
+  $("empezar").addEventListener("click", () => $("a-pregunta-inicio").checked ? preguntar("¿Empezar a transmitir?", "Empezar", () => ir("vivo")) : ir("vivo"));
   $("solo").addEventListener("click", () => { document.body.dataset.solo = ""; ir("vivo"); });
   $("volver").addEventListener("click", () => ir("vivo"));
-  $("terminar").addEventListener("click", () => ir("preparar"));
+  $("terminar").addEventListener("click", () => terminar());
   $("probar").addEventListener("click", probar);
   $("mic").addEventListener("click", HACER.mic);
   for (const id of ["d-Twitch", "d-YouTube", "grabar"]) $(id).addEventListener("change", () => { dibujarMomento(); dibujar(); });
+
+  // Ajustes: cada página tiene lo de todos los días y, si hace falta, lo técnico plegado en «Avanzado».
+  // Todo es de ejemplo. Los controles guardan su valor mientras la página está abierta.
+  const cumplir = []; // Controles que dependen de otro.
+  const renglon = (id, nombre, ...control) => {
+    const r = nuevo("div", { className: "ajuste" }), e = nuevo("label", { textContent: nombre, htmlFor: id }), c = nuevo("div");
+    c.append(...control); r.append(e, c); return r;
+  };
+  const opciones = (id, lista, puesta = 0) => {
+    const c = nuevo("select", { id }); c.append(...lista.map(o => nuevo("option", { textContent: o }))); c.selectedIndex = puesta; return c;
+  };
+  const elegir = (id, nombre, lista, puesta) => renglon(id, nombre, opciones(id, lista, puesta));
+  const cantidad = (id, valor, min, max, step = 1) => {
+    const c = nuevo("input", { type: "number", id, min, max, step, value: valor });
+    c.addEventListener("change", () => { c.value = Math.max(min, Math.min(max, Math.round(c.value) || valor)); });
+    return c;
+  };
+  const numero2 = (id, nombre, unidad, ...n) => renglon(id, nombre, cantidad(id, ...n), nuevo("span", { textContent: unidad }));
+  const marca = (id, nombre, puesta = false) => {
+    const e = nuevo("label", { className: "marca" }); e.append(nuevo("input", { type: "checkbox", id, checked: puesta }), nombre); return e;
+  };
+  // Una casilla que habilita una cantidad.
+  const marcaCon = (id, nombre, casilla, unidad, ...n) => {
+    cumplir.push([id + "-n", () => $(id).checked]);
+    const c = cantidad(id + "-n", ...n); c.setAttribute("aria-label", nombre + ", " + unidad);
+    return renglon(id, nombre, marca(id, casilla), c, nuevo("span", { textContent: unidad }));
+  };
+  const clave = donde => {
+    // No se puede escribir: así nadie pone una clave de verdad en la maqueta.
+    const tapada = "•".repeat(16), c = nuevo("input", { type: "text", id: "a-clave-" + donde, value: tapada, readOnly: true, autocomplete: "off" }), b = nuevo("button", { type: "button", textContent: "Mostrar" });
+    b.setAttribute("aria-label", "Mostrar la clave de " + donde); b.setAttribute("aria-pressed", "false");
+    b.addEventListener("click", () => {
+      const ver = c.value === tapada;
+      c.value = ver ? "clave-de-ejemplo" : tapada; b.textContent = ver ? "Ocultar" : "Mostrar"; b.setAttribute("aria-pressed", String(ver));
+    });
+    return [nuevo("h3", { textContent: donde }), marca("a-" + donde, "Transmitir a " + donde, true), renglon(c.id, "Clave", c, b)];
+  };
+  const CARPETAS = ["Videos\\Mirilla", "Documentos\\Mirilla", "D:\\Grabaciones"];
+  const carpeta = () => {
+    const c = nuevo("input", { type: "text", id: "a-carpeta", value: CARPETAS[0], readOnly: true }), b = nuevo("button", { type: "button", textContent: "Cambiar" });
+    b.setAttribute("aria-label", "Cambiar la carpeta");
+    b.addEventListener("click", () => { c.value = CARPETAS[(CARPETAS.indexOf(c.value) + 1) % CARPETAS.length]; });
+    return renglon("a-carpeta", "Carpeta", c, b);
+  };
+  const dividir = () => {
+    const n = cantidad("a-dividir-n", 30, 1, 100000), u = nuevo("span", { textContent: "min" }), l = opciones("a-dividir", ["No", "Por tiempo", "Por tamaño"]);
+    n.setAttribute("aria-label", "Cada cuánto");
+    l.addEventListener("change", () => { n.value = l.selectedIndex === 2 ? 2048 : 30; u.textContent = l.selectedIndex === 2 ? "MB" : "min"; });
+    cumplir.push(["a-dividir-n", () => l.selectedIndex > 0]);
+    return renglon("a-dividir", "Dividir el archivo", l, n, u);
+  };
+  // Los atajos de hoy, más los que faltan sin tecla. Los de cada escena siguen su nombre.
+  const ATAJOS = [["Empezar o terminar de grabar", "Ctrl+Alt+R"], ["Pausar o seguir grabando", "Ctrl+Alt+P"], ["Empezar o terminar de transmitir"], ["Silenciar el micrófono"], ["Pulsar para hablar"], ["Sacar una foto"], ["Agrandar o volver a la ventanita"], ["Abrir los controles"], ["Abrir el chat"], ["Prender la repetición instantánea"], ["Guardar la repetición"]].map(([nombre, tecla = ""]) => ({ nombre, tecla }));
+  let esperando = null;
+  const dibujarAtajos = () => {
+    const filas = [...ATAJOS, ...escenas.slice(0, 6).map(e => { e.atajo ??= { tecla: "" }; e.atajo.nombre = "Escena: " + e.nombre; return e.atajo; })];
+    const donde = filas.indexOf(esperando ?? filas.find(a => a.boton === document.activeElement));
+    $("atajos").replaceChildren(...filas.map(a => {
+      const b = a.boton = nuevo("button", { type: "button", textContent: a === esperando ? "Apretá las teclas…" : a.tecla || "Sin tecla" }), r = nuevo("div", { className: "ajuste" });
+      if (!a.tecla && a !== esperando) b.className = "apagada";
+      b.setAttribute("aria-label", a.nombre + ": " + b.textContent);
+      b.addEventListener("click", () => { esperando = a; dibujarAtajos(); });
+      b.addEventListener("blur", () => { if (esperando === a && b.isConnected) { esperando = null; dibujarAtajos(); } });
+      const c = nuevo("div"); c.append(b);
+      if (a.tecla && a !== esperando) {
+        const q = nuevo("button", { type: "button", className: "icono", textContent: "✕" });
+        q.setAttribute("aria-label", "Quitar la tecla de: " + a.nombre);
+        q.addEventListener("click", () => { a.tecla = ""; dibujarAtajos(); a.boton.focus(); });
+        c.append(q);
+      }
+      r.append(nuevo("span", { textContent: a.nombre }), c);
+      return r;
+    }));
+    if (donde >= 0) filas[donde].boton.focus();
+    return filas;
+  };
+  const PAGINAS = [
+    ["General", () => [
+      elegir("a-idioma", "Idioma", ["Automático", "Español", "English"]),
+      marca("a-bandeja", "Minimizar a la bandeja"),
+      marca("a-avisos", "Mostrar notificaciones"),
+      marca("a-pregunta-inicio", "Preguntar antes de empezar a transmitir"),
+      marca("a-pregunta-fin", "Preguntar antes de terminar la transmisión", true),
+      marca("a-grabar", "Grabar también al transmitir", true),
+      marca("a-seguir", "Seguir grabando al cortar la transmisión"),
+    ]],
+    ["Transmisión", () => [...clave("Twitch"), ...clave("YouTube"), nuevo("h3", { textContent: "Conexión" }), marca("a-reconectar", "Reconectar si se corta", true)], () => [
+      numero2("a-bitrate", "Bitrate de video", "kbps", 4500, 500, 25000, 100),
+      elegir("a-bitrate-audio", "Bitrate de audio", ["96 kbps", "128 kbps", "160 kbps", "192 kbps"], 2),
+      elegir("a-tasa", "Control de tasa", ["Constante (CBR)", "Variable (VBR)"]),
+      numero2("a-keyframes", "Keyframes cada", "s", 2, 1, 4),
+      marcaCon("a-retraso", "Retraso", "Activar", "s", 15, 1, 300),
+    ]],
+    ["Grabación", () => [
+      carpeta(),
+      elegir("a-archivo", "Calidad", ["Estándar, archivo chico", "Alta, archivo mediano", "Máxima, archivo grande"], 1),
+      elegir("a-formato", "Formato", ["MP4"]),
+      numero2("a-repeticion", "Repetición instantánea", "s", 20, 5, 600),
+    ], () => [
+      elegir("a-codec", "Códec", ["H.264", "HEVC (H.265)", "AV1"]),
+      elegir("a-codificador", "Codificador", ["Automático", "NVIDIA NVENC", "Software"]),
+      elegir("a-placa", "Placa de video", ["Automática", "NVIDIA GeForce", "Intel Graphics"]),
+      marcaCon("a-propio", "Bitrate", "Propio", "kbps", 15000, 2000, 80000, 100),
+      elegir("a-nombre", "Nombre del archivo", ["2026-12-24 21-30-05", "Jugando 2026-12-24 21-30", "24-12-2026 21-30"]),
+      dividir(),
+    ]],
+    ["Audio", () => [
+      elegir("a-pc", "Audio de la PC", ["Predeterminado", "Parlantes", "Auriculares", "Desactivado"]),
+      elegir("a-mic", "Micrófono", ["Predeterminado", "Micrófono USB", "Micrófono de la cámara", "Desactivado"]),
+      marca("a-ruido", "Quitar el ruido del micrófono"),
+    ], () => [
+      elegir("a-monitor", "Escucharse por", ["Predeterminado", "Parlantes", "Auriculares"]),
+      marca("a-pistas", "Grabar varias pistas de audio"),
+    ]],
+    ["Video", () => [elegir("a-resolucion", "Resolución", ["1080p", "720p"]), elegir("a-fps", "Cuadros por segundo", ["60", "30"])], () => [
+      elegir("a-lienzo", "Lienzo", ["Horizontal 16:9", "Vertical 720×1280", "Vertical 1080×1920"]),
+      elegir("a-vertical", "Diseño vertical", ["Recortar al centro", "Fondo desenfocado", "Juego arriba, cámara abajo"]),
+      elegir("a-previa", "Vista previa, cuadros por segundo", ["5", "10", "15", "30", "60"], 3),
+    ]],
+    ["Atajos", () => [nuevo("div", { id: "atajos" })]],
+  ];
+  // Lo que no se puede cambiar mientras se graba o se transmite.
+  const FIJAS = ["Transmisión", "Grabación", "Video"];
+  let hoja = 0;
+  const elegirPagina = (i, foco) => {
+    hoja = (i + PAGINAS.length) % PAGINAS.length; esperando = null;
+    [...$("paginas").children].forEach((b, n) => { b.setAttribute("aria-selected", String(n === hoja)); b.tabIndex = n === hoja ? 0 : -1; });
+    [...$("hojas").children].forEach((h, n) => { h.hidden = n !== hoja; });
+    $("hojas").scrollTop = 0;
+    if (PAGINAS[hoja][0] === "Atajos") dibujarAtajos();
+    if (foco) $("paginas").children[hoja].focus();
+  };
+  PAGINAS.forEach(([nombre, comun, avanzado], i) => {
+    const b = nuevo("button", { type: "button", textContent: nombre, id: "pagina-" + i }), h = nuevo("div", { id: "hoja-" + i }), f = nuevo("fieldset");
+    b.setAttribute("role", "tab"); b.setAttribute("aria-controls", h.id); h.setAttribute("role", "tabpanel"); h.setAttribute("aria-labelledby", b.id);
+    b.addEventListener("click", () => elegirPagina(i));
+    if (FIJAS.includes(nombre)) h.append(nuevo("p", { className: "ayuda fija", textContent: "Se puede cambiar al terminar.", hidden: true }));
+    f.append(...comun());
+    if (avanzado) { const d = nuevo("details"); d.append(nuevo("summary", { textContent: "Avanzado" }), ...avanzado()); f.append(d); }
+    h.append(f); $("paginas").append(b); $("hojas").append(h);
+  });
+  $("paginas").addEventListener("keydown", e => {
+    const va = { ArrowDown: hoja + 1, ArrowRight: hoja + 1, ArrowUp: hoja - 1, ArrowLeft: hoja - 1, Home: 0, End: -1 }[e.key];
+    if (va !== undefined) { e.preventDefault(); elegirPagina(va, true); }
+  });
+  // Lo que también está en la pantalla grande vale lo mismo en los dos lados.
+  const parejas = [["a-Twitch", "d-Twitch"], ["a-YouTube", "d-YouTube"], ["a-grabar", "grabar"]];
+  const igualar = () => {
+    for (const [a, b] of parejas) $(a).checked = $(b).checked;
+    $("a-resolucion").selectedIndex = $("calidad").selectedIndex >> 1; $("a-fps").selectedIndex = $("calidad").selectedIndex & 1;
+    cumplir.forEach(([id, si]) => { $(id).disabled = !si(); });
+  };
+  cumplir.push(["a-seguir", () => $("a-grabar").checked], ["a-vertical", () => $("a-lienzo").selectedIndex > 0], ["a-grabar", () => !enVivo()]);
+  $("hojas").addEventListener("change", e => {
+    const par = parejas.find(([a]) => a === e.target.id);
+    if (par) { $(par[1]).checked = e.target.checked; $(par[1]).dispatchEvent(new Event("change")); }
+    if (e.target.id === "a-resolucion" || e.target.id === "a-fps") $("calidad").selectedIndex = $("a-resolucion").selectedIndex * 2 + $("a-fps").selectedIndex;
+    igualar();
+  });
+  for (const id of ["calidad", ...parejas.map(p => p[1])]) $(id).addEventListener("change", igualar);
+  $("abrir-ajustes").addEventListener("click", () => {
+    igualar(); elegirPagina(hoja);
+    for (const p of document.querySelectorAll(".fija")) { p.hidden = !enVivo(); p.nextElementSibling.disabled = enVivo(); }
+    $("ajustes").showModal(); $("paginas").children[hoja].focus();
+  });
+  $("cerrar-ajustes").addEventListener("click", () => $("ajustes").close());
+  $("ajustes").addEventListener("click", e => { if (e.target === $("ajustes")) $("ajustes").close(); });
+  $("ajustes").addEventListener("cancel", e => { if (esperando) e.preventDefault(); });
+  $("ajustes").addEventListener("close", () => { esperando = null; });
+  // Con un atajo esperando teclas, Escape deja de esperar en lugar de cerrar.
+  $("ajustes").addEventListener("keydown", e => {
+    if (!esperando) return;
+    if (e.key === "Tab") return;
+    e.preventDefault(); e.stopPropagation();
+    if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return;
+    const a = esperando; esperando = null;
+    if (e.key !== "Escape") {
+      const tecla = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.code.replace(/^(Key|Digit)/, "") || e.key].filter(Boolean).join("+");
+      // Una combinación es de un solo atajo: el que la tenía la pierde.
+      for (const b of [...ATAJOS, ...escenas.map(x => x.atajo).filter(Boolean)]) if (b.tecla === tecla) b.tecla = "";
+      a.tecla = tecla;
+    }
+    dibujarAtajos(); a.boton.focus();
+  });
+
+  let alAceptar = null;
+  const preguntar = (texto, si, hacer) => {
+    alAceptar = hacer; $("pregunta-texto").textContent = texto; $("pregunta-si").textContent = si; $("pregunta").showModal();
+  };
+  $("pregunta-no").addEventListener("click", () => $("pregunta").close());
+  $("pregunta-si").addEventListener("click", () => { $("pregunta").close(); alAceptar(); });
+  const terminar = () => {
+    // Si se eligió seguir grabando, se corta solo la transmisión.
+    const fin = () => {
+      if (solo() || !graba() || !$("a-seguir").checked) return ir("preparar");
+      document.body.dataset.solo = ""; aire.vivo = 0; dibujarMomento(); dibujar();
+    };
+    if (!solo() && $("a-pregunta-fin").checked) preguntar("¿Terminar la transmisión?", "Terminar", fin); else fin();
+  };
 
   // La campanita se balancea poco más de medio segundo. Si el sistema pide menos movimiento, solo cambia el número.
   let balanceo = 0;

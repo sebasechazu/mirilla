@@ -113,6 +113,32 @@ Mostrar en la ventanita la página de chat de cada plataforma no gasta cupo ni l
 
 El código heredado ya permite agregar, quitar y ordenar las dos cosas (`src/app/scene_ui.rs`).
 
+## Los ajustes
+
+Se abren con el engranaje de la pantalla grande. En la ventanita no están: se entra agrandando.
+
+**Propuesta, por definir:** lo de todos los días a la vista, y lo técnico plegado en «Avanzado», como en la maqueta.
+
+| Página | A la vista | Avanzado |
+| --- | --- | --- |
+| General | Idioma, bandeja, notificaciones, preguntar antes de empezar o terminar, grabar también al transmitir, seguir grabando al cortar | – |
+| Transmisión | Twitch y YouTube con su clave, reconexión | Bitrate de video y de audio, control de tasa, keyframes, retraso |
+| Grabación | Carpeta, calidad, formato, repetición instantánea | Códec, codificador, placa de video, bitrate propio, nombre del archivo, dividir el archivo |
+| Audio | Audio de la PC, micrófono, quitar el ruido | Por dónde escucharse, varias pistas |
+| Video | Resolución y fps, iguales a la calidad de la pantalla grande | Lienzo, diseño vertical, fps de la vista previa |
+| Atajos | La lista, con la tecla de cada uno | – |
+
+Mientras se graba o se transmite no se pueden cambiar Transmisión, Grabación ni Video. Hoy el código heredado bloquea
+todas las páginas.
+
+El código heredado tiene más opciones que todavía no están en la maqueta. **Por definir** cuáles se quedan:
+
+- **En Ajustes:** ocultar el programa de la captura, buscar versiones nuevas, prender la repetición al abrir, grabar
+  con los ajustes de la transmisión, más resoluciones (1440p, 936p, 480p, nativa y personalizada) y 24 o 120 fps.
+- **Fuera de Ajustes:** la transición entre escenas, los filtros de audio de cada canal (puerta de ruido, compresor,
+  bajar el juego al hablar y desfase), el audio de un solo programa, y los perfiles para guardar, importar y
+  exportar la configuración.
+
 ## La tirita
 
 La ventanita es una tirita de una sola línea que abre lo que se le pide, y nada más. Así tapa lo menos posible.
