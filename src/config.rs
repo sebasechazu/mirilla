@@ -856,9 +856,6 @@ pub struct Config {
     /// Ask before Stop Streaming ends the live (and a TikTok room): a stray click or hotkey
     /// would otherwise cut it.
     pub confirm_stream_stop: bool,
-    /// Recordings and the replay buffer use the stream's encoder settings (bitrate, CBR,
-    /// keyframe interval), so a stream can join them at any time without restarting them.
-    pub record_with_stream_settings: bool,
     /// Start recording when a stream starts (unless recording already).
     pub auto_record_when_streaming: bool,
     /// A recording started by a stream goes on when the stream stops; off, it stops with it.
@@ -941,7 +938,6 @@ impl Default for Config {
             last_recording_on_disk: None,
             confirm_stream_start: false,
             confirm_stream_stop: true,
-            record_with_stream_settings: false,
             auto_record_when_streaming: false,
             keep_recording_when_stream_stops: false,
             scenes: Vec::new(),
@@ -2037,9 +2033,8 @@ mod tests {
         let old: Config = Config::parse(r#"{"fps": 30}"#).unwrap();
         assert!(!old.confirm_stream_start);
         assert!(old.confirm_stream_stop, "settings from before the option ask before cutting a live");
-        assert!(!old.record_with_stream_settings);
-        let c = Config::parse(r#"{"confirm_stream_start": true, "confirm_stream_stop": false, "record_with_stream_settings": true}"#).unwrap();
-        assert!(c.confirm_stream_start && !c.confirm_stream_stop && c.record_with_stream_settings);
+        let c = Config::parse(r#"{"confirm_stream_start": true, "confirm_stream_stop": false}"#).unwrap();
+        assert!(c.confirm_stream_start && !c.confirm_stream_stop);
         let json = serde_json::to_string(&Config::default()).unwrap();
         assert!(!json.contains("secrets_lost") && !json.contains("secrets_in_plain_text"), "flags for this run only");
     }

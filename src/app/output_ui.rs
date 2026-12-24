@@ -227,7 +227,7 @@ pub(super) fn actual_output(c: &Config, source: Option<(u32, u32)>) -> Option<(u
 /// captured now). With the stream's encoder settings, the stream's bitrate is used instead.
 pub(super) fn recording_bitrate_row(ui: &mut egui::Ui, c: &mut Config, source: Option<(u32, u32)>) {
     ui.label(tr!("Bitrate de grabación", "Recording Bitrate"));
-    ui.add_enabled_ui(!c.record_with_stream_settings, |ui| {
+    ui.add_enabled_ui(true, |ui| {
         ui.horizontal(|ui| {
             let mut custom = c.recording_bitrate_kbps.is_some();
             if ui.checkbox(&mut custom, tr!("Bitrate personalizado", "Custom bitrate")).changed() {

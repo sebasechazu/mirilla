@@ -1280,7 +1280,7 @@ impl App {
         let tracks = audio::output_tracks(self.config.multi_track_audio, &settings);
         // The stream's encoder settings for a stream, and for recordings if asked: a stream can
         // then join the session at any time.
-        let stream_settings = for_stream || self.config.record_with_stream_settings;
+        let stream_settings = for_stream;
         let record = RecordConfig {
             quality: self.config.quality,
             resolution: self.config.resolution,
@@ -1875,7 +1875,6 @@ impl App {
         c.notifications = new.notifications;
         c.confirm_stream_start = new.confirm_stream_start;
         c.confirm_stream_stop = new.confirm_stream_stop;
-        c.record_with_stream_settings = new.record_with_stream_settings;
         c.auto_record_when_streaming = new.auto_record_when_streaming;
         c.keep_recording_when_stream_stops = new.keep_recording_when_stream_stops;
         c.check_updates = new.check_updates;
@@ -3037,10 +3036,6 @@ fn settings_page(
                 output_ui::encoder_rows(ui, c);
                 let scene = c.scenes.get(c.active_scene).map(|s| s.name.clone()).unwrap_or_default();
                 output_ui::file_rows(ui, c, &scene);
-                ui.label("");
-                ui.checkbox(&mut c.record_with_stream_settings, tr!("Grabar con los ajustes de la transmisión", "Record with the stream's encoder settings"))
-                    .on_hover_text(tr!("Así una transmisión puede unirse a una grabación en curso sin reiniciarla.", "A stream can then join a running recording without restarting it."));
-                ui.end_row();
             });
             ui.add_space(8.0);
             group_title(ui, tr!("Búfer de repetición", "Replay Buffer"));
