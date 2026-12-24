@@ -203,6 +203,9 @@ pub(super) fn settings_page(
                         ui.add(egui::DragValue::new(&mut c.stream.keyframe_interval_secs).range(1..=4).suffix(" s"));
                         ui.end_row();
                         stream_ui::delay_settings(ui, &mut c.stream);
+                        ui.label(tr!("Calidad adaptable", "Adaptive bitrate"));
+                        ui.checkbox(&mut c.adaptive_bitrate, tr!("Bajar la calidad si la conexión no alcanza (también afecta la grabación)", "Lower bitrate during congestion (also affects recording)"));
+                        ui.end_row();
                     });
                     ui.add_space(8.0);
                     stream_ui::multistream_settings(ui, &mut c.stream, *show_stream_key);
@@ -250,6 +253,10 @@ pub(super) fn settings_page(
                         output_ui::recording_bitrate_row(ui, c, source);
                         let scene = c.scenes.get(c.active_scene).map(|s| s.name.clone()).unwrap_or_default();
                         output_ui::file_rows(ui, c, &scene);
+                        ui.label(tr!("Prioridad", "Priority"));
+                        ui.checkbox(&mut c.high_priority_recording, tr!("Prioridad alta al grabar o transmitir", "Higher priority while recording or streaming"))
+                            .on_hover_text(tr!("Evita perder cuadros cuando el juego usa toda la placa; desactívalo si le saca fps al juego.", "Reduces dropped frames when a game saturates the GPU; turn off if it lowers game FPS."));
+                        ui.end_row();
                     });
                 });
         }
