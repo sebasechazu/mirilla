@@ -29,7 +29,7 @@ transmisión. Va a tener:
 
 - **Estado:** si estás grabando o en vivo, hace cuánto, y si se pierden cuadros.
 - **Controles:** detener, pausar, silenciar el micrófono y sacar una captura.
-- **Chat:** los últimos mensajes, con la opción de esconderlo.
+- **Chat:** los últimos mensajes de Twitch y YouTube, con la opción de esconderlo.
 
 ## En qué estado está
 
