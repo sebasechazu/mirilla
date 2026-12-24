@@ -40,7 +40,8 @@ transmisión. Va a tener:
 
 - **Estado:** si estás grabando o en vivo, hace cuánto, y si se pierden cuadros.
 - **Lugar:** encima del juego, si está en «ventana sin bordes». Si no se va a ver, Mirilla te avisa.
-- **Controles:** terminar, pausar, silenciar el micrófono, sacar una foto y volver a la pantalla grande.
+- **Controles:** terminar, pausar, silenciar el micrófono, sacar una foto, cambiar de escena y volver a la
+  pantalla grande.
 - **Chat:** los últimos mensajes de Twitch, solo para leer. El de YouTube llega más
   adelante. Si lo colapsás, una campanita muestra cuántos mensajes nuevos entraron.
 - **Tamaño:** es una tirita de una línea. Al tocar el tiempo se abren los controles, y al tocar la campanita, el chat.

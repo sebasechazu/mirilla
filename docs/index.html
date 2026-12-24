@@ -55,10 +55,24 @@ input{accent-color:var(--sol)}input[type=checkbox]{width:22px;height:22px;margin
 input[type=range]{flex:1;min-width:0;height:44px;margin:0}
 select{font:inherit;font-size:16px;min-height:44px;flex:1;min-width:0;padding:8px 12px;border-radius:10px;border:1px solid #4f7d7f;background:#0f3b40;color:var(--tinta)}
 .fila>span:first-child{flex:0 0 88px}
+.titulo{display:flex;align-items:center;gap:4px;margin:-6px 0 6px}.grande .titulo h3{margin:0 6px 0 0}.hueco{flex:1}
+.icono{display:inline-grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border-radius:12px;border-color:transparent}
+.icono svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.icono:hover{background:#1d454b}.icono[aria-disabled=true]{opacity:.35;cursor:default}
+.mas{border-color:#4f7d7f}
+.escenas{display:flex;flex-wrap:wrap;gap:8px;max-height:156px;overflow-y:auto;padding:4px;margin:-4px}
+#pestanas{display:contents}#pestanas button,.nombre{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nombre{font:inherit;font-size:16px;font-weight:600;width:150px;min-height:44px;padding:8px 16px;border-radius:22px;border:1px solid var(--sol);background:var(--fondo);color:var(--tinta)}
+#fuentes{position:relative;max-height:268px;overflow-y:auto;padding:4px;margin:-4px -4px 0}
+.fuente{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.primera{width:100%;min-height:96px;border:2px dashed #4f7d7f;border-radius:12px;color:var(--suave)}
+.con-menu{position:relative}
+.menu{position:absolute;z-index:2;top:46px;left:0;width:min(260px,100%);padding:6px;background:#14363b;border:1px solid var(--sol);border-radius:14px;box-shadow:0 8px 24px #0008}
+.menu[hidden]{display:none}.menu button{display:block;width:100%;text-align:left;border-color:transparent;border-radius:10px}.menu button:hover{background:#28606a}
 .calidad{flex-wrap:wrap}.calidad select{flex:1 1 230px}.calidad button{border-radius:12px;flex:0 1 auto}
 progress{display:block;width:100%;height:6px;margin:8px 0 0;border:0;border-radius:3px;background:#1d454b;overflow:hidden;appearance:none;-webkit-appearance:none}
 progress[hidden]{display:none}progress::-webkit-progress-bar{background:#1d454b}progress::-webkit-progress-value{background:var(--sol)}progress::-moz-progress-bar{background:var(--sol)}
-.ayuda{color:var(--suave);font-size:15px;margin:8px 0 0}
+.ayuda{min-height:23px;color:var(--suave);font-size:15px;margin:8px 0 0}
 input:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:2px}
 footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}footer a{color:var(--suave)}
 .partes>div+div{border-top:1px solid #2f5a60;margin-top:14px;padding-top:14px}
@@ -70,18 +84,28 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
 <!-- Lo que se transmite. Se dibuja una vez y se usa en la vista previa y en lo que ve el público. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
+    <!-- El dibujo de cada tipo de fuente. -->
+    <image id="d-juego" href="images/veloren-hunt-for-treasures.jpg" width="1920" height="1080"/>
+    <g id="d-camara"><svg width="480" height="360" viewBox="0 0 480 360">
+      <rect width="480" height="360" fill="#28606a"/><path d="M0 0H480V120Q240 40 0 200Z" fill="#33727b"/>
+      <path d="M70 360Q80 256 190 240H290Q400 256 410 360Z" fill="#0a2b2f"/><path d="M206 200H274V252Q240 278 206 252Z" fill="#0d3439"/>
+      <ellipse cx="240" cy="150" rx="66" ry="80" fill="#0d3439"/>
+      <path d="M168 150A72 84 0 0 1 312 150" fill="none" stroke="#ffd35c" stroke-width="12"/><rect x="154" y="132" width="26" height="54" rx="12" fill="#ffd35c"/><rect x="300" y="132" width="26" height="54" rx="12" fill="#ffd35c"/>
+      <rect x="3" y="3" width="474" height="354" fill="none" stroke="#ffd35c" stroke-width="6"/>
+    </svg></g>
+    <g id="d-alertas"><rect width="540" height="120" rx="20" fill="#0a2b2f" fill-opacity=".92"/><path d="M60 38c10-16 36-8 30 14c-4 14-20 24-30 32c-10-8-26-18-30-32c-6-22 20-30 30-14z" fill="#e5484d"/><text x="118" y="54" font-size="32" fill="#b9d0cc">Nuevo seguidor</text><text x="118" y="95" font-size="36" font-weight="700" fill="#f4f8f5">meli_juega</text></g>
+    <g id="d-texto"><rect width="640" height="96" rx="16" fill="#ffd35c"/><text x="320" y="64" font-size="46" font-weight="700" fill="#1b2a22" text-anchor="middle">Arrancamos en un rato</text></g>
+    <g id="d-pantalla">
+      <rect width="1920" height="1080" fill="#28606a"/><path d="M0 800Q480 520 960 760T1920 620V1080H0Z" fill="#1d454b"/>
+      <g fill="#f4f8f5"><rect x="90" y="90" width="90" height="90" rx="16"/><rect x="90" y="250" width="90" height="90" rx="16" opacity=".7"/><rect x="90" y="410" width="90" height="90" rx="16" opacity=".5"/></g>
+      <rect x="560" y="190" width="960" height="600" rx="20" fill="#f4f8f5"/><path d="M560 250V210a20 20 0 0 1 20-20H1500a20 20 0 0 1 20 20V250Z" fill="#b9d0cc"/>
+      <g fill="#b9d0cc"><rect x="620" y="320" width="520" height="34" rx="8"/><rect x="620" y="400" width="820" height="24" rx="8"/><rect x="620" y="450" width="820" height="24" rx="8"/><rect x="620" y="500" width="600" height="24" rx="8"/></g>
+      <rect y="1000" width="1920" height="80" fill="#0a2b2f"/><g fill="#ffd35c"><rect x="830" y="1018" width="44" height="44" rx="8"/><rect x="900" y="1018" width="44" height="44" rx="8"/><rect x="970" y="1018" width="44" height="44" rx="8"/></g>
+    </g>
+    <g id="d-imagen"><rect width="480" height="320" rx="18" fill="#ffd35c"/><circle cx="350" cy="96" r="42" fill="#f4f8f5"/><path d="M0 302L150 130L260 250L330 190L480 302a18 18 0 0 1-18 18H18a18 18 0 0 1-18-18Z" fill="#28606a"/></g>
     <g id="salida" font-family="'Segoe UI',system-ui,Inter,sans-serif">
       <rect width="1920" height="1080" fill="#0f3b40"/>
-      <image id="s-juego" href="images/veloren-hunt-for-treasures.jpg" width="1920" height="1080"/>
-      <g id="s-camara"><svg width="480" height="360" viewBox="0 0 480 360">
-        <rect width="480" height="360" fill="#28606a"/><path d="M0 0H480V120Q240 40 0 200Z" fill="#33727b"/>
-        <path d="M70 360Q80 256 190 240H290Q400 256 410 360Z" fill="#0a2b2f"/><path d="M206 200H274V252Q240 278 206 252Z" fill="#0d3439"/>
-        <ellipse cx="240" cy="150" rx="66" ry="80" fill="#0d3439"/>
-        <path d="M168 150A72 84 0 0 1 312 150" fill="none" stroke="#ffd35c" stroke-width="12"/><rect x="154" y="132" width="26" height="54" rx="12" fill="#ffd35c"/><rect x="300" y="132" width="26" height="54" rx="12" fill="#ffd35c"/>
-        <rect x="3" y="3" width="474" height="354" fill="none" stroke="#ffd35c" stroke-width="6"/>
-      </svg></g>
-      <g id="s-alertas"><rect width="540" height="120" rx="20" fill="#0a2b2f" fill-opacity=".92"/><path d="M60 38c10-16 36-8 30 14c-4 14-20 24-30 32c-10-8-26-18-30-32c-6-22 20-30 30-14z" fill="#e5484d"/><text x="118" y="54" font-size="32" fill="#b9d0cc">Nuevo seguidor</text><text x="118" y="95" font-size="36" font-weight="700" fill="#f4f8f5">meli_juega</text></g>
-      <g id="s-texto"><rect width="640" height="96" rx="16" fill="#ffd35c"/><text x="320" y="64" font-size="46" font-weight="700" fill="#1b2a22" text-anchor="middle">Arrancamos en un rato</text></g>
+      <g id="capas"></g>
     </g>
   </defs>
 </svg>
@@ -117,13 +141,16 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
           </div>
           <div>
             <section>
-              <h3>Escena</h3>
-              <div class="accion" id="escenas" style="margin:0"><button type="button" data-e="jugando">Jugando</button><button type="button" data-e="charla">Charla</button></div>
+              <div class="titulo"><h3>Escena</h3><span class="hueco"></span><button type="button" class="icono" id="e-nombre" aria-label="Cambiar el nombre de la escena" title="Cambiar el nombre de la escena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg></button><button type="button" class="icono" id="e-quitar" aria-label="Quitar la escena" title="Quitar la escena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>
+              <div class="escenas" id="escenas"><div id="pestanas"></div><button type="button" class="icono mas" id="e-mas" aria-label="Agregar una escena" title="Agregar una escena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
             </section>
             <section>
-              <h3>Fuentes</h3>
-              <div id="fuentes"></div>
-              <div class="fila"><span><label for="tamano">Tamaño</label></span><input type="range" id="tamano" min="50" max="250"></div>
+              <div class="con-menu">
+                <div class="titulo"><h3>Fuentes</h3><button type="button" class="icono mas" id="f-mas" aria-label="Agregar una fuente" title="Agregar una fuente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span class="hueco"></span><button type="button" class="icono" id="f-subir" aria-label="Subir la fuente" title="Subir la fuente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6l6 6"/></svg></button><button type="button" class="icono" id="f-bajar" aria-label="Bajar la fuente" title="Bajar la fuente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6l6-6"/></svg></button><button type="button" class="icono" id="f-quitar" aria-label="Quitar la fuente" title="Quitar la fuente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>
+                <div class="menu" id="menu" role="menu" aria-label="Agregar una fuente" hidden></div>
+                <div id="fuentes"></div>
+              </div>
+              <div class="fila"><span><label for="tamano">Tamaño</label></span><input type="range" id="tamano" min="25" max="300"></div>
             </section>
             <section>
               <h3>Audio</h3>
@@ -154,25 +181,21 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
           </g>
         </g>
         <g id="p-controles">
-          <rect x="1" y="1" width="418" height="140" rx="16" fill="#0b2226" fill-opacity=".94" stroke="#ffd35c" stroke-width="2"/>
-          <g transform="translate(0 -138)">
-            <g fill="#1d454b"><rect x="24" y="152" width="68" height="88" rx="10"/><rect x="100" y="152" width="68" height="88" rx="10"/><rect x="176" y="152" width="68" height="88" rx="10"/><rect x="252" y="152" width="68" height="88" rx="10"/><rect x="328" y="152" width="68" height="88" rx="10"/></g>
-            <g fill="#f4f8f5">
-              <rect x="46" y="170" width="24" height="24" rx="3"/>
-              <g id="pausa"><rect x="123" y="170" width="8" height="24" rx="2"/><rect x="137" y="170" width="8" height="24" rx="2"/></g>
-              <path id="seguir" d="M125 169l20 13l-20 13z" display="none"/>
-              <rect x="203" y="166" width="14" height="20" rx="7"/>
+          <rect id="marco-controles" x="1" y="1" width="418" rx="16" fill="#0b2226" fill-opacity=".94" stroke="#ffd35c" stroke-width="2"/>
+          <g id="c-base">
+            <g transform="translate(0 -138)" font-size="13" fill="#f4f8f5" text-anchor="middle">
+              <g id="b-terminar"><rect y="152" height="88" rx="10" fill="#1d454b"/><g transform="translate(-58 0)"><rect x="46" y="170" width="24" height="24" rx="3"/></g><text y="225">Terminar</text></g>
+              <g id="b-pausa"><rect y="152" height="88" rx="10" fill="#1d454b"/><g transform="translate(-134 0)"><g id="pausa"><rect x="123" y="170" width="8" height="24" rx="2"/><rect x="137" y="170" width="8" height="24" rx="2"/></g><path id="seguir" d="M125 169l20 13l-20 13z" display="none"/></g><text id="pausa-texto" y="225">Pausar</text></g>
+              <g id="b-mic"><rect y="152" height="88" rx="10" fill="#1d454b"/><g transform="translate(-210 0)"><rect x="203" y="166" width="14" height="20" rx="7"/><path d="M197 180a13 13 0 0 0 26 0M210 193v5" fill="none" stroke="#f4f8f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path id="mic-raya" d="M195 199L225 165" stroke="#ffd35c" stroke-width="3" stroke-linecap="round" display="none"/></g><text y="225">Mic</text></g>
+              <g id="b-foto"><rect y="152" height="88" rx="10" fill="#1d454b"/><g transform="translate(-286 0)"><g fill="none" stroke="#f4f8f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M270 175h7l3-5h12l3 5h7v20h-32z"/><circle cx="286" cy="184" r="5.5"/></g></g><text y="225">Foto</text></g>
+              <g id="b-escena"><rect y="152" height="88" rx="10" fill="#1d454b"/><g transform="translate(0 0)"><g fill="none" stroke="#f4f8f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="-13" y="176" width="20" height="17" rx="3"/><path d="M-7 169h17a3 3 0 0 1 3 3v14"/></g></g><text y="225">Escena</text></g>
+              <g id="b-agrandar"><rect y="152" height="88" rx="10" fill="#1d454b"/><g transform="translate(-362 0)"><path d="M365 169h11v11M376 169l-11 11M359 197h-11v-11M348 197l11-11" fill="none" stroke="#f4f8f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g><text y="225">Agrandar</text></g>
             </g>
-            <g fill="none" stroke="#f4f8f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M197 180a13 13 0 0 0 26 0M210 193v5"/><path id="mic-raya" d="M195 199L225 165" stroke="#ffd35c" stroke-width="3" display="none"/>
-              <path d="M270 175h7l3-5h12l3 5h7v20h-32z"/><circle cx="286" cy="184" r="5.5"/>
-              <path d="M365 169h11v11M376 169l-11 11M359 197h-11v-11M348 197l11-11"/>
-            </g>
-            <g font-size="13" fill="#f4f8f5" text-anchor="middle"><text x="58" y="225">Terminar</text><text id="pausa-texto" x="134" y="225">Pausar</text><text x="210" y="225">Mic</text><text x="286" y="225">Foto</text><text x="362" y="225">Agrandar</text></g>
+            <circle id="rec-punto" cx="31" cy="121" r="6"/>
+            <text id="rec" x="44" y="126" font-size="16" font-weight="700" fill="#f4f8f5"></text>
+            <text id="datos" x="396" y="126" font-size="15" fill="#b9d0cc" text-anchor="end"></text>
           </g>
-          <circle id="rec-punto" cx="31" cy="121" r="6"/>
-          <text id="rec" x="44" y="126" font-size="16" font-weight="700" fill="#f4f8f5"></text>
-          <text id="datos" x="396" y="126" font-size="15" fill="#b9d0cc" text-anchor="end"></text>
+          <g id="lista"></g>
         </g>
         <g id="p-chat" role="group" aria-label="Chat">
           <rect id="marco-chat" x="1" y="1" width="418" rx="16" fill="#0b2226" fill-opacity=".94" stroke="#ffd35c" stroke-width="2"/>
@@ -213,20 +236,31 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   const VISIBLES = 4, CADA = 3500;
   const $ = id => document.getElementById(id);
   // Qué partes están abiertas. Arranca todo cerrado, con la tirita sola.
-  const estado = { controles: false, chat: false };
+  const estado = { controles: false, chat: false, lista: false };
   // Dónde está la tirita, de 0 a 1 en cada sentido.
   const lugar = { x: 1, y: 0 };
   let ultimo = VISIBLES, nuevos = 0, tomada = null, arrastrada = false, movida = false;
 
-  // Fuentes: nombre, ancho y alto en la transmisión. El juego ocupa todo y no se mueve.
-  const FUENTES = { juego: ["Juego"], camara: ["Cámara", 480, 360], alertas: ["Alertas", 540, 120], texto: ["Texto", 640, 96] };
-  const AYUDA = { camara: "Arrastrá la cámara en la vista previa para moverla.", alertas: "Arrastrá las alertas en la vista previa para moverlas.", texto: "Arrastrá el texto en la vista previa para moverlo." };
-  // Cada escena guarda qué se ve y dónde: [se ve, x, y, tamaño].
-  const ESCENAS = {
-    jugando: { juego: [true], camara: [true, 1400, 680, 1], alertas: [true, 690, 40, 1], texto: [false, 60, 940, 1] },
-    charla: { juego: [false], camara: [true, 420, 60, 2.25], alertas: [false, 690, 40, 1], texto: [true, 640, 940, 1] },
+  // Tipos de fuente: cómo se llama en el menú y en la lista, y su ancho y alto en la transmisión.
+  const TIPOS = {
+    pantalla: ["Pantalla", "Pantalla", 1920, 1080],
+    juego: ["Ventana o juego", "Juego", 1920, 1080],
+    camara: ["Cámara", "Cámara", 480, 360],
+    imagen: ["Imagen", "Imagen", 480, 320],
+    texto: ["Texto", "Texto", 640, 96],
+    alertas: ["Alerta o página web", "Alertas", 540, 120],
   };
-  let escena = "jugando", elegida = "camara";
+  let numero = 0;
+  const fuente = (tipo, x, y, t = 1, se = true) => ({ id: ++numero, tipo, nombre: TIPOS[tipo][1], x, y, t, se });
+  // Cada escena tiene sus fuentes. La primera de la lista es la que va adelante de todo.
+  const crearEscena = (nombre, fuentes) => ({ id: ++numero, nombre, fuentes, elegida: fuentes.find(f => f.tipo === "camara")?.id });
+  const escenas = [
+    crearEscena("Jugando", [fuente("texto", 60, 940, 1, false), fuente("alertas", 690, 40), fuente("camara", 1400, 680), fuente("juego", 0, 0)]),
+    crearEscena("Charla", [fuente("texto", 640, 940), fuente("camara", 420, 60, 2.25)]),
+  ];
+  let actual = escenas[0];
+  const elegida = () => actual.fuentes.find(f => f.id === actual.elegida);
+  const LIMITE = { escenas: 32, fuentes: 64 };
   // Lo que pasa después de empezar. Los tiempos se cuentan en segundos.
   const aire = { vivo: 0, rec: 0, pausa: false, mic: true, foto: 0 };
   // Al solo grabar no hay transmisión: la ventanita va sin el estado de en vivo ni el chat.
@@ -236,8 +270,17 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   // Una señal por cada cosa que anda mal. Van del lado de los controles, que es donde se arregla.
   const senales = () => ({ "t-mic": !aire.mic, "t-pausa": aire.pausa });
   const mitad = () => 144 + 30 * Object.values(senales()).filter(Boolean).length;
-  const ALTO = 44, CONTROLES = 142, SEPARA = 8, PANEL = 420, MENSAJE = 59;
+  const ALTO = 44, SEPARA = 8, PANEL = 420, MENSAJE = 59;
   const ancho = () => mitad() + (solo() ? 0 : 90);
+  // La lista de escenas va dentro de los controles, en dos columnas. Si no entran todas, pasa de a cinco.
+  const CELDAS = 6, CELDA = 52;
+  let pagina = 0;
+  const lista = () => controles() && estado.lista && escenas.length > 1;
+  // La última página se completa con las anteriores.
+  const primera = () => Math.min(pagina * (CELDAS - 1), escenas.length - CELDAS + 1);
+  const enLista = () => escenas.length <= CELDAS ? escenas : escenas.slice(primera(), primera() + CELDAS - 1);
+  const altoLista = () => lista() ? Math.ceil((enLista().length + (escenas.length > CELDAS)) / 2) * CELDA + 2 : 0;
+  const alturaControles = () => 142 + altoLista();
   const enVivo = () => document.body.dataset.momento !== "preparar";
   const destinos = () => ["Twitch", "YouTube"].filter(d => $("d-" + d).checked);
   const reloj = t => [t / 3600, t / 60 % 60, t % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":");
@@ -281,6 +324,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     }
     $("mensajes").replaceChildren(...filas);
     $("marco-chat").setAttribute("height", alturaChat() - 2);
+    dibujarControles();
 
     const mal = [!aire.mic && "micrófono silenciado", aire.pausa && "grabación en pausa"].filter(Boolean).map(t => ", " + t).join("");
     const c = document.querySelector("[data-toque=controles]"), v = document.querySelector("[data-toque=chat]");
@@ -289,6 +333,45 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     v.setAttribute("aria-expanded", String(chat()));
     v.setAttribute("aria-label", "Chat" + (nuevos ? `, ${nuevos} ${nuevos === 1 ? "mensaje nuevo" : "mensajes nuevos"}` : ""));
     dibujarAire();
+  };
+  // El botón de escena está solo si hay más de una. Los demás se corren para que el ancho no cambie.
+  let firmaLista = "";
+  const dibujarControles = () => {
+    const varias = escenas.length > 1, ids = Object.keys(ETIQUETAS).filter(id => id !== "escena" || varias);
+    const largo = varias ? 61 : 68, paso = varias ? 66.2 : 76, inicio = varias ? 44.5 : 58;
+    mostrar("b-escena", varias);
+    ids.forEach((id, i) => {
+      const x = inicio + i * paso, r = $("b-" + id).firstElementChild, t = document.querySelector(`[data-toque=${id}]`);
+      $("b-" + id).setAttribute("transform", `translate(${x} 0)`);
+      for (const e of [r, t]) e.setAttribute("width", largo);
+      r.setAttribute("x", -largo / 2); t.setAttribute("x", x - largo / 2);
+    });
+    $("b-escena").firstElementChild.setAttribute("fill", lista() ? "#28606a" : "#1d454b");
+    const e = document.querySelector("[data-toque=escena]");
+    if (varias) e.removeAttribute("display"); else e.setAttribute("display", "none");
+    e.setAttribute("aria-expanded", String(lista())); e.setAttribute("aria-label", "Cambiar de escena. Ahora: " + actual.nombre);
+    // La lista crece para el lado contrario a la tirita, así los botones no se mueven.
+    $("c-base").setAttribute("transform", `translate(0 ${forma.abajo ? 0 : altoLista()})`);
+    $("lista").setAttribute("transform", `translate(0 ${forma.abajo ? 138 : 14})`);
+    $("marco-controles").setAttribute("height", alturaControles() - 2);
+    mostrar("lista", lista());
+    const firma = lista() ? pagina + ":" + actual.id + ":" + JSON.stringify(enLista().map(e => [e.id, e.nombre])) : "";
+    if (firma === firmaLista) return;
+    firmaLista = firma;
+    const celdas = lista() ? enLista().map(e => [e.nombre, e === actual, () => elegirEscena(e)]) : [];
+    if (lista() && escenas.length > CELDAS) celdas.push(["Más…", false, () => { pagina = (pagina + 1) % Math.ceil(escenas.length / (CELDAS - 1)); dibujar(); $("lista").querySelector(".tocar").focus({ preventScroll: true }); }]);
+    $("lista").replaceChildren(...celdas.flatMap(([nombre, es, hacer], i) => {
+      const x = 14 + i % 2 * 199, y = Math.floor(i / 2) * CELDA, t = boton({ x, y, width: 193, height: 46, rx: 10 }, hacer);
+      t.setAttribute("aria-label", nombre); if (es) t.setAttribute("aria-current", "true");
+      return [
+        crear("rect", { x, y, width: 193, height: 46, rx: 10, fill: es ? "#ffd35c" : "#1d454b" }),
+        crear("text", { x: x + 96.5, y: y + 29, "font-size": 17, "font-weight": es ? 700 : 400, fill: es ? "#1b2a22" : "#f4f8f5", "text-anchor": "middle" }, nombre.length > 18 ? nombre.slice(0, 17).trim() + "…" : nombre),
+        t];
+    }));
+  };
+  const elegirEscena = e => {
+    actual = e; estado.lista = false; dibujarSalida(); dibujar();
+    document.querySelector("[data-toque=escena]").focus({ preventScroll: true });
   };
   // En pantallas chicas la ventanita no se achica con el juego: tiene que poder tocarse.
   const escala = () => { const w = $("escena").clientWidth; return Math.max(w / 1920, Math.min(320, w - 24) / 420, .1); };
@@ -306,9 +389,9 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     if (!arrastrada) {
       forma.abajo = lugar.y <= .5;
       const hay = (forma.abajo ? e.clientHeight - m - t.y - ALTO * k : t.y - m) / k - SEPARA;
-      forma.entran = Math.max(1, Math.min(VISIBLES, Math.floor((hay - (controles() ? CONTROLES + SEPARA : 0) - 12) / MENSAJE)));
+      forma.entran = Math.max(1, Math.min(VISIBLES, Math.floor((hay - (controles() ? alturaControles() + SEPARA : 0) - 12) / MENSAJE)));
     }
-    if (controles()) partes.push(["p-controles", CONTROLES]);
+    if (controles()) partes.push(["p-controles", alturaControles()]);
     if (chat()) partes.push(["p-chat", alturaChat()]);
     // Cada parte se alinea con el lado más cercano, sin salirse de la pantalla.
     const px = Math.max(m, Math.min(e.clientWidth - m - PANEL * k, lugar.x > .5 ? t.x + (ancho() - PANEL) * k : t.x));
@@ -349,33 +432,146 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     for (const t of document.querySelectorAll("[data-toque=pausa]")) t.setAttribute("aria-label", aire.pausa ? "Seguir grabando" : "Pausar la grabación");
   };
 
+  const tope = f => Math.min(1920 / TIPOS[f.tipo][2], 1080 / TIPOS[f.tipo][3]);
+  const llena = f => f.t >= 1 && TIPOS[f.tipo][2] === 1920;
+  const permitir = (id, si) => $(id).setAttribute("aria-disabled", String(!si));
+  const puede = id => $(id).getAttribute("aria-disabled") !== "true";
+  const nuevo = (etiqueta, datos) => Object.assign(document.createElement(etiqueta), datos);
+  // Deja a la vista lo elegido cuando la lista no entra entera, sin mover la página.
+  const asomar = (lista, e) => {
+    if (!e) return;
+    const a = lista.getBoundingClientRect(), b = e.getBoundingClientRect();
+    if (b.top < a.top) lista.scrollTop -= a.top - b.top + 6; else if (b.bottom > a.bottom) lista.scrollTop += b.bottom - a.bottom + 6;
+  };
+
+  // Las listas se rehacen solo si cambia lo que hay en ellas, así no se pierde el foco.
+  const pestanas = new Map();
+  let firmaEscenas = "", firmaFuentes = "";
+  const dibujarEscenas = () => {
+    const firma = escenas.map(e => e.id).join(), cambio = firma !== firmaEscenas;
+    if (cambio) {
+      firmaEscenas = firma; pestanas.clear();
+      for (const e of escenas) {
+        const b = nuevo("button", { type: "button" });
+        b.addEventListener("click", () => { actual = e; dibujarSalida(); });
+        b.addEventListener("dblclick", renombrar);
+        pestanas.set(e.id, b);
+      }
+      $("pestanas").replaceChildren(...pestanas.values());
+    }
+    for (const e of escenas) {
+      const b = pestanas.get(e.id);
+      b.textContent = b.title = e.nombre; b.setAttribute("aria-pressed", String(e === actual));
+    }
+    if (cambio) asomar($("escenas"), pestanas.get(actual.id));
+    permitir("e-quitar", escenas.length > 1); permitir("e-mas", escenas.length < LIMITE.escenas);
+  };
+  const dibujarFuentes = () => {
+    const firma = actual.id + ":" + actual.fuentes.map(f => f.id).join(), f = elegida(), donde = actual.fuentes.indexOf(f), cambio = firma !== firmaFuentes;
+    if (cambio) {
+      firmaFuentes = firma;
+      $("fuentes").replaceChildren(...actual.fuentes.map(f => {
+        const fila = nuevo("div", { className: "fila" }), etiqueta = nuevo("label"), marca = nuevo("input", { type: "checkbox" });
+        const boton = nuevo("button", { type: "button", className: "fuente", textContent: f.nombre, title: f.nombre });
+        fila.dataset.id = f.id; marca.setAttribute("aria-label", "Se ve: " + f.nombre);
+        boton.addEventListener("click", () => { actual.elegida = f.id; dibujarSalida(); });
+        marca.addEventListener("change", () => { f.se = marca.checked; actual.elegida = f.id; dibujarSalida(); });
+        etiqueta.append(marca, "Se ve"); fila.append(boton, etiqueta);
+        return fila;
+      }));
+      if (!actual.fuentes.length) {
+        const b = nuevo("button", { type: "button", className: "primera", textContent: "Agregar una fuente" });
+        b.addEventListener("click", abrirMenu);
+        $("fuentes").append(b);
+      }
+    }
+    for (const fila of $("fuentes").querySelectorAll(".fila")) {
+      const g = actual.fuentes.find(g => g.id === +fila.dataset.id);
+      fila.querySelector("button").setAttribute("aria-pressed", String(g === f));
+      fila.querySelector("input").checked = g.se;
+      if (cambio && g === f) asomar($("fuentes"), fila);
+    }
+    permitir("f-mas", actual.fuentes.length < LIMITE.fuentes); permitir("f-quitar", !!f);
+    permitir("f-subir", donde > 0); permitir("f-bajar", !!f && donde < actual.fuentes.length - 1);
+  };
+
   // La vista previa y lo que ve el público salen del mismo dibujo.
   const dibujarSalida = () => {
-    const actual = ESCENAS[escena];
-    for (const f in FUENTES) {
-      const [se, x, y, t] = actual[f];
-      mostrar("s-" + f, se);
-      if (f !== "juego") $("s-" + f).setAttribute("transform", `translate(${x} ${y}) scale(${t})`);
-      $("ve-" + f).checked = se;
-      $("f-" + f).setAttribute("aria-pressed", String(f === elegida));
+    dibujarEscenas(); dibujarFuentes();
+    const alaVista = actual.fuentes.filter(f => f.se), f = elegida(), acomoda = !!f?.se;
+    $("capas").replaceChildren(...[...alaVista].reverse().map(f => crear("use", { href: "#d-" + f.tipo, transform: `translate(${f.x} ${f.y}) scale(${f.t})` })));
+    mostrar("mover", acomoda);
+    $("tamano").disabled = !acomoda;
+    if (acomoda) {
+      const [, , ancho, alto] = TIPOS[f.tipo];
+      for (const [a, v] of Object.entries({ x: f.x, y: f.y, width: ancho * f.t, height: alto * f.t })) $("mover").setAttribute(a, v);
+      $("mover").setAttribute("aria-label", `Mover: ${f.nombre}. Usá las flechas`);
+      // A pantalla llena no hay para dónde moverla: se deja pasar el toque.
+      $("mover").style.pointerEvents = llena(f) ? "none" : "";
+      $("tamano").max = Math.floor(tope(f) * 100); $("tamano").value = f.t * 100;
     }
-    const [nombre, ancho, alto] = FUENTES[elegida], [se, x, y, t] = actual[elegida], movible = se && elegida !== "juego";
-    mostrar("mover", movible);
-    $("tamano").disabled = !movible;
-    if (movible) {
-      for (const [a, v] of Object.entries({ x, y, width: ancho * t, height: alto * t })) $("mover").setAttribute(a, v);
-      $("mover").setAttribute("aria-label", `Mover: ${nombre}. Usá las flechas`);
-      $("tamano").value = t * 100;
-    }
-    $("ayuda").textContent = elegida === "juego" ? "Para ver la ventanita encima, poné el juego en «ventana sin bordes»." : se ? AYUDA[elegida] : `${nombre}: marcá «Se ve» para acomodar.`;
-    for (const b of document.querySelectorAll("#escenas button")) b.setAttribute("aria-pressed", String(b.dataset.e === escena));
+    $("ayuda").textContent = !f ? "" : !f.se ? `${f.nombre}: marcá «Se ve» para acomodar.` : f.tipo === "juego" ? "Para ver la ventanita encima, poné el juego en «ventana sin bordes»." : llena(f) ? "" : `Arrastrá «${f.nombre}» en la vista previa para moverla.`;
+    $("publico").setAttribute("aria-label", alaVista.length ? alaVista.map(f => f.nombre).join(", ") : "Escena vacía");
   };
   const ubicar = (x, y) => {
-    const f = ESCENAS[escena][elegida], [, ancho, alto] = FUENTES[elegida];
-    f[3] = Math.min(f[3], 1920 / ancho, 1080 / alto);
-    f[1] = Math.round(Math.max(0, Math.min(1920 - ancho * f[3], x)));
-    f[2] = Math.round(Math.max(0, Math.min(1080 - alto * f[3], y)));
+    const f = elegida(), [, , ancho, alto] = TIPOS[f.tipo];
+    f.t = Math.min(f.t, tope(f));
+    f.x = Math.round(Math.max(0, Math.min(1920 - ancho * f.t, x)));
+    f.y = Math.round(Math.max(0, Math.min(1080 - alto * f.t, y)));
     dibujarSalida();
+  };
+
+  // Un nombre que no se repita: Cámara, Cámara 2, Cámara 3.
+  const libre = (base, usados, n = 1) => { let v = n > 1 ? `${base} ${n}` : base; while (usados.includes(v)) v = `${base} ${++n}`; return v; };
+  const renombrar = () => {
+    const e = actual, b = pestanas.get(e.id), campo = nuevo("input", { className: "nombre", value: e.nombre, maxLength: 24 });
+    if (!b.isConnected) return;
+    campo.setAttribute("aria-label", "Nombre de la escena");
+    let listo = false;
+    // Se cambia solo esta pestaña, para que un clic en otra parte no se pierda.
+    const terminar = (guardar, seguir) => {
+      if (listo) return;
+      listo = true;
+      if (guardar) e.nombre = campo.value.trim() || e.nombre;
+      campo.replaceWith(b); dibujarSalida();
+      if (seguir) b.focus();
+    };
+    campo.addEventListener("blur", () => terminar(true));
+    campo.addEventListener("keydown", t => { if (t.key === "Enter" || t.key === "Escape") { t.preventDefault(); terminar(t.key === "Enter", true); } });
+    b.replaceWith(campo); campo.focus(); campo.select(); asomar($("escenas"), campo);
+  };
+  const agregarEscena = () => {
+    if (!puede("e-mas")) return;
+    actual = crearEscena(libre("Escena", escenas.map(e => e.nombre), escenas.length + 1), []);
+    escenas.push(actual); dibujarSalida(); renombrar();
+  };
+  const quitarEscena = () => {
+    if (!puede("e-quitar")) return;
+    const i = escenas.indexOf(actual);
+    escenas.splice(i, 1); actual = escenas[Math.max(0, i - 1)]; dibujarSalida();
+  };
+  const agregarFuente = tipo => {
+    if (!puede("f-mas")) return;
+    const [, base, ancho, alto] = TIPOS[tipo], iguales = actual.fuentes.filter(f => f.tipo === tipo).length, corre = ancho === 1920 ? 0 : iguales * 60 % 360;
+    const f = fuente(tipo, (1920 - ancho) / 2 + corre, (1080 - alto) / 2 + corre);
+    f.nombre = libre(base, actual.fuentes.map(f => f.nombre));
+    actual.fuentes.unshift(f); actual.elegida = f.id; dibujarSalida();
+  };
+  const quitarFuente = () => {
+    if (!puede("f-quitar")) return;
+    const i = actual.fuentes.indexOf(elegida());
+    actual.fuentes.splice(i, 1); actual.elegida = actual.fuentes[Math.min(i, actual.fuentes.length - 1)]?.id; dibujarSalida();
+  };
+  const correrFuente = pasos => {
+    const i = actual.fuentes.indexOf(elegida()), l = actual.fuentes;
+    if (i < 0 || !l[i + pasos]) return;
+    [l[i], l[i + pasos]] = [l[i + pasos], l[i]]; dibujarSalida();
+  };
+  const cerrarMenu = volver => { $("menu").hidden = true; $("f-mas").setAttribute("aria-expanded", "false"); if (volver) $("f-mas").focus(); };
+  const abrirMenu = () => {
+    if (!$("menu").hidden) return cerrarMenu(true);
+    if (!puede("f-mas")) return;
+    $("menu").hidden = false; $("f-mas").setAttribute("aria-expanded", "true"); $("menu").firstElementChild.focus();
   };
 
   const dibujarMomento = () => {
@@ -387,7 +583,6 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     for (const id of ["d-Twitch", "d-YouTube", "calidad", "grabar"]) $(id).disabled = vivo;
     $("probar").hidden = vivo;
     $("publico-titulo").textContent = solo() ? "Lo que queda grabado" : "Lo que ve tu público";
-    $("publico").setAttribute("aria-label", "El juego con la cámara y las alertas, sin la ventanita");
   };
 
   // La prueba de la PC es de ejemplo: siempre recomienda la misma opción, y se puede cambiar.
@@ -422,7 +617,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     document.body.dataset.momento = momento;
     if (momento === "preparar") delete document.body.dataset.solo;
     if (momento === "preparar") Object.assign(aire, { vivo: 0, rec: 0, pausa: false, foto: 0 });
-    if (antes === "preparar") { dejarDeProbar(); nuevos = 0; Object.assign(estado, { controles: false, chat: false }); }
+    if (antes === "preparar") { dejarDeProbar(); nuevos = 0; Object.assign(estado, { controles: false, chat: false, lista: false }); }
     dibujarMomento(); dibujar(); dibujarSalida();
     scrollTo({ top: 0, behavior: "instant" });
     $(achica ? "escena" : "grande").focus({ preventScroll: true });
@@ -447,7 +642,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   };
   // Abre o cierra una sola parte. La otra queda como estaba.
   const abrir = parte => {
-    estado[parte] = !estado[parte];
+    estado[parte] = !estado[parte]; estado.lista = false;
     if (estado.chat) nuevos = 0;
     dibujar();
   };
@@ -456,25 +651,34 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     pausa: () => { if (graba()) aire.pausa = !aire.pausa; dibujar(); },
     mic: () => { aire.mic = !aire.mic; dibujar(); },
     foto: () => { aire.foto = 2; dibujarAire(); },
+    escena: () => {
+      estado.lista = !estado.lista;
+      pagina = escenas.length > CELDAS ? Math.floor(escenas.indexOf(actual) / (CELDAS - 1)) : 0;
+      dibujar();
+    },
     agrandar: () => ir("agrandada"),
     controles: () => abrir("controles"),
     chat: () => abrir("chat"),
   };
 
   // Zonas para tocar, un poco más grandes que el dibujo para acertarles con el dedo.
-  const ETIQUETAS = { terminar: "Terminar", pausa: "", mic: "", foto: "Sacar una foto", agrandar: "Volver a la pantalla grande" };
+  const ETIQUETAS = { terminar: "Terminar", pausa: "", mic: "", foto: "Sacar una foto", escena: "", agrandar: "Volver a la pantalla grande" };
+  const boton = (medidas, hacer) => {
+    const t = crear("rect", { class: "tocar", fill: "#fff", "fill-opacity": 0, role: "button", tabindex: 0, ...medidas });
+    t.addEventListener("click", hacer);
+    t.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); hacer(); } });
+    return t;
+  };
   const toque = (que, donde, medidas, etiqueta) => {
-    const t = crear("rect", { class: "tocar", fill: "#fff", "fill-opacity": 0, role: "button", tabindex: 0, "data-toque": que, ...medidas });
+    const t = boton({ "data-toque": que, ...medidas }, HACER[que]);
     if (etiqueta) t.setAttribute("aria-label", etiqueta);
-    t.addEventListener("click", HACER[que]);
-    t.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); HACER[que](); } });
     $(donde).append(t);
   };
   toque("controles", "tira", { x: 0, y: -10, height: 64, rx: 16 });
   // Con el teclado se pasa primero por los controles y después por el chat, como se ven.
   $("tira").append($("t-chat"));
   toque("chat", "t-chat", { x: 0, y: -10, width: 90, height: 64, rx: 16 });
-  Object.keys(ETIQUETAS).forEach((que, i) => toque(que, "p-controles", { x: 24 + i * 76, y: 14, width: 68, height: 88, rx: 10 }, ETIQUETAS[que]));
+  for (const que in ETIQUETAS) toque(que, "c-base", { y: 14, height: 88, rx: 10 }, ETIQUETAS[que]);
 
   // La ventanita se arrastra desde cualquier parte. Hasta moverla un poco, cuenta como un toque.
   $("ventana").addEventListener("pointerdown", e => {
@@ -500,23 +704,40 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   });
   addEventListener("resize", dibujar);
 
-  for (const f in FUENTES) {
-    const fila = document.createElement("div"), boton = document.createElement("button"), etiqueta = document.createElement("label"), marca = document.createElement("input");
-    fila.className = "fila"; boton.className = "fuente"; boton.type = "button"; boton.id = "f-" + f; boton.textContent = FUENTES[f][0];
-    marca.type = "checkbox"; marca.id = "ve-" + f; marca.setAttribute("aria-label", "Se ve: " + FUENTES[f][0]);
-    etiqueta.append(marca, "Se ve"); fila.append(boton, etiqueta); $("fuentes").append(fila);
-    boton.addEventListener("click", () => { elegida = f; dibujarSalida(); });
-    marca.addEventListener("change", () => { ESCENAS[escena][f][0] = marca.checked; elegida = f; dibujarSalida(); });
+  for (const tipo in TIPOS) {
+    const b = nuevo("button", { type: "button", textContent: TIPOS[tipo][0], tabIndex: -1 });
+    b.setAttribute("role", "menuitem");
+    b.addEventListener("click", () => { cerrarMenu(true); agregarFuente(tipo); });
+    $("menu").append(b);
   }
-  for (const b of document.querySelectorAll("#escenas button")) b.addEventListener("click", () => { escena = b.dataset.e; dibujarSalida(); });
-  $("tamano").addEventListener("input", e => {
-    const f = ESCENAS[escena][elegida]; f[3] = e.target.value / 100; ubicar(f[1], f[2]);
+  $("f-mas").setAttribute("aria-haspopup", "menu"); $("f-mas").setAttribute("aria-expanded", "false");
+  $("menu").addEventListener("keydown", e => {
+    const l = [...$("menu").children], i = l.indexOf(document.activeElement);
+    const va = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: l.length - 1 }[e.key];
+    if (va !== undefined) { e.preventDefault(); l[(va + l.length) % l.length].focus(); }
+    if (e.key === "Escape") { e.preventDefault(); cerrarMenu(true); }
+    if (e.key === "Tab") cerrarMenu();
   });
+  addEventListener("pointerdown", e => { if (!$("menu").hidden && !e.target.closest("#menu,#f-mas,.primera")) cerrarMenu(); });
+  $("f-mas").addEventListener("click", abrirMenu);
+  $("f-quitar").addEventListener("click", quitarFuente);
+  $("f-subir").addEventListener("click", () => correrFuente(-1));
+  $("f-bajar").addEventListener("click", () => correrFuente(1));
+  $("e-mas").addEventListener("click", agregarEscena);
+  $("e-quitar").addEventListener("click", quitarEscena);
+  $("e-nombre").addEventListener("click", renombrar);
+  $("tamano").addEventListener("input", e => { const f = elegida(); f.t = e.target.value / 100; ubicar(f.x, f.y); });
   let agarre = null;
   const punto = e => { const r = $("previa").getBoundingClientRect(); return [(e.clientX - r.left) * 1920 / r.width, (e.clientY - r.top) * 1920 / r.width]; };
   $("mover").addEventListener("pointerdown", e => {
-    const f = ESCENAS[escena][elegida], [x, y] = punto(e);
-    agarre = [x - f[1], y - f[2]]; $("mover").setPointerCapture(e.pointerId);
+    const f = elegida(), [x, y] = punto(e);
+    agarre = [x - f.x, y - f.y]; $("mover").setPointerCapture(e.pointerId);
+  });
+  // Tocar algo en la vista previa lo elige. Lo que ya está elegido se arrastra.
+  $("previa").addEventListener("click", e => {
+    if (e.target === $("mover")) return;
+    const [x, y] = punto(e), f = actual.fuentes.find(f => f.se && x >= f.x && y >= f.y && x <= f.x + TIPOS[f.tipo][2] * f.t && y <= f.y + TIPOS[f.tipo][3] * f.t);
+    if (f) { actual.elegida = f.id; dibujarSalida(); }
   });
   $("mover").addEventListener("pointermove", e => { if (agarre) { const [x, y] = punto(e); ubicar(x - agarre[0], y - agarre[1]); } });
   for (const fin of ["pointerup", "pointercancel"]) $("mover").addEventListener(fin, () => { agarre = null; });
@@ -524,7 +745,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     const p = { ArrowLeft: [-40, 0], ArrowRight: [40, 0], ArrowUp: [0, -40], ArrowDown: [0, 40] }[e.key];
     if (!p) return;
     e.preventDefault();
-    const f = ESCENAS[escena][elegida]; ubicar(f[1] + p[0], f[2] + p[1]);
+    const f = elegida(); ubicar(f.x + p[0], f.y + p[1]);
   });
 
   $("empezar").addEventListener("click", () => ir("vivo"));

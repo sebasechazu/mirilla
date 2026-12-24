@@ -103,13 +103,23 @@ Mostrar en la ventanita la página de chat de cada plataforma no gasta cupo ni l
   GitHub y se agregarían recién al compilar. Aun así, quien abra el ejecutable las puede encontrar.
 - El permiso de cada usuario se guarda cifrado en su propia computadora y nunca va al repositorio.
 
+## Las escenas y las fuentes
+
+- Una **escena** es lo que ve el público en un momento, como «Jugando» o «Charla». Cada una tiene sus propias fuentes.
+- Una **fuente** es cada cosa que se muestra: pantalla, ventana o juego, cámara, imagen, texto, y alerta o página web.
+  Puede haber varias a la vez, y la de más arriba en la lista tapa a las de abajo.
+- Las escenas y las fuentes se agregan con un + en la pantalla grande. Ahí también se quitan, se renombran las escenas
+  y se ordenan las fuentes.
+
+El código heredado ya permite agregar, quitar y ordenar las dos cosas (`src/app/scene_ui.rs`).
+
 ## La tirita
 
 La ventanita es una tirita de una sola línea que abre lo que se le pide, y nada más. Así tapa lo menos posible.
 
 | Zona | Qué muestra | Qué abre |
 | --- | --- | --- |
-| Izquierda | El punto rojo y el tiempo | Los controles: terminar, pausar, micrófono, foto y agrandar |
+| Izquierda | El punto rojo y el tiempo | Los controles: terminar, pausar, micrófono, foto, escena y agrandar |
 | Derecha | La campanita y los mensajes nuevos | El chat |
 
 - Tocar una zona abre su parte, y tocarla de nuevo la cierra. Pueden estar las dos abiertas, pero un toque nunca
@@ -120,6 +130,8 @@ La ventanita es una tirita de una sola línea que abre lo que se le pide, y nada
 - Si algo anda mal, aparece una señal al lado del tiempo: micrófono silenciado, grabación en pausa, cuadros
   perdidos o poco disco. Tocarla abre los controles.
 - Al solo grabar no está la zona del chat.
+- El botón de escena está solo si hay más de una. Muestra las escenas por nombre, con la actual marcada, y elegir una
+  la cambia sin cortar la transmisión ni la grabación.
 - Arrastrarla la mueve, y no cuenta como un toque.
 - Al empezar se ve la tirita sola, con todo cerrado.
 
@@ -181,11 +193,12 @@ El programa ya tiene atajos que andan con el juego adelante, y se cambian en Aju
 | Pausar | Está: `Ctrl+Alt+P` |
 | Silenciar el micrófono | Está, sin tecla asignada |
 | Sacar una foto | Está, sin tecla asignada |
+| Cambiar de escena | Está para las primeras seis, sin tecla asignada |
 | Agrandar y volver a la ventanita | Falta |
 | Abrir y colapsar el chat | Falta |
 | Abrir y colapsar los controles | Falta |
 
-También hay para cambiar de escena, pulsar para hablar y la repetición instantánea. **Por definir:** las teclas de
+También hay para pulsar para hablar y la repetición instantánea. **Por definir:** las teclas de
 cada uno.
 
 ### El clic y el foco

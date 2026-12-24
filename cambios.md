@@ -51,6 +51,9 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Tocar la señal de que algo anda mal abre los controles | Decidido |
 | 24/12/2026 | Al empezar se ve la tirita sola, con todo cerrado, como en la maqueta | Decidido |
 | 24/12/2026 | La tirita y sus dos zonas, en la maqueta | Hecho |
+| 24/12/2026 | Agregar, quitar y renombrar escenas, y agregar, quitar y ordenar fuentes, en la maqueta | Hecho |
+| 24/12/2026 | En vivo, se cambia de escena desde los controles de la ventanita, sin cortar la transmisión. El botón está solo si hay más de una escena | Decidido |
+| 24/12/2026 | El cambio de escena desde la ventanita, en la maqueta | Hecho |
 | 24/12/2026 | Con el chat colapsado, una campanita muestra cuántos mensajes nuevos entraron | Decidido |
 | 24/12/2026 | La campanita no suena: hace un movimiento cuando entra un mensaje nuevo | Decidido |
 | 24/12/2026 | El chat arranca por Twitch. El de YouTube se suma después ([por qué](PRODUCT.md#cómo-se-conecta)). Transmitir a YouTube no cambia | Decidido |
