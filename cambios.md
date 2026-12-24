@@ -34,9 +34,9 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Mirilla avisa si la ventanita no se puede ver sobre el juego | Decidido |
 | 24/12/2026 | Tocar la ventanita no saca al juego de foco | Decidido |
 | 24/12/2026 | Hay atajos de teclado para todos los controles de la ventanita ([cuáles hay y cuáles faltan](PRODUCT.md#los-atajos-de-teclado)) | Decidido |
-| 24/12/2026 | Los atajos usan Ctrl+Alt más R (grabar), P (pausar), T (transmitir), V (agrandar), C (chat), M (micrófono), F (foto) y 1, 2, 3 (escenas). Se cambian en Ajustes | Decidido |
+| 24/12/2026 | Los atajos usan Ctrl+Alt más R (grabar), P (pausar), T (transmitir), V (agrandar), C (chat), M (micrófono) y F (foto). Se cambian en Ajustes | Decidido |
+| 24/12/2026 | Las escenas usan Ctrl+Shift+1, 2 y 3, para no tapar &#124;, @ y # en el teclado de España ([por qué](PRODUCT.md#los-atajos-de-teclado)) | Decidido |
 | 24/12/2026 | Esas teclas, andando en la maqueta | Hecho |
-| 24/12/2026 | Qué hacer con Ctrl+Alt+1, 2 y 3 en el teclado de España, donde escriben &#124;, @ y # ([por qué](PRODUCT.md#los-atajos-de-teclado)) | Por definir |
 | 24/12/2026 | Antes de publicar, probar la ventanita con juegos que tengan anti-trampas | Decidido |
 | 24/12/2026 | La recomendación, en la maqueta | Hecho |
 | 24/12/2026 | La ventanita se mueve arrastrándola, como en la maqueta | Decidido |
@@ -63,7 +63,7 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Esas opciones y el codificador, en la maqueta | Hecho |
 | 24/12/2026 | Qué ajustes quedan a la vista y cuáles van plegados en «Avanzado», como en la maqueta | Decidido |
 | 24/12/2026 | Al empezar a transmitir con una grabación en curso que no sirve para transmitir, el programa pregunta, la guarda y sigue en un archivo nuevo | Decidido |
-| 24/12/2026 | Si «Ocultar de la captura» se puede apagar, como hoy. Es la base de la ventanita | Por definir |
+| 24/12/2026 | Ocultarse de la captura queda siempre prendido, sin opción para apagarlo ([qué cambia](PRODUCT.md#ocultarse-de-la-captura)) | Decidido |
 | 24/12/2026 | Con el chat colapsado, una campanita muestra cuántos mensajes nuevos entraron | Decidido |
 | 24/12/2026 | La campanita no suena: hace un movimiento cuando entra un mensaje nuevo | Decidido |
 | 24/12/2026 | El chat arranca por Twitch. El de YouTube se suma después ([por qué](PRODUCT.md#cómo-se-conecta)). Transmitir a YouTube no cambia | Decidido |

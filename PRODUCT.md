@@ -170,7 +170,13 @@ Qué hay que cambiar cuando se toque el programa:
 - **`installer/`:** nombre, carpeta y un código de actualización propio (`UpgradeCode`), para no reemplazar a RustKam.
 - Hasta entonces, no crear etiquetas `v*`: publicarían una versión con el nombre de RustKam.
 
-**Por definir:** si ocultar el programa de la captura se puede apagar, como hoy.
+### Ocultarse de la captura
+
+**Decidido:** queda siempre prendido, sin opción para apagarlo, así la configuración nunca se ve por error.
+
+- Hoy viene prendido y se puede apagar en Ajustes (`hide_from_capture` en `src/config.rs`).
+- Hoy oculta la ventana solo mientras Mirilla graba o transmite (`apply_capture_visibility` en `src/app.rs`).
+- **Qué se pierde:** quien quiera grabar un tutorial de Mirilla no va a poder mostrarla grabando o transmitiendo.
 
 ## La tirita
 
@@ -253,18 +259,19 @@ ver cómo detectarlo.
 
 ### Los atajos de teclado
 
-**Decidido:** andan con el juego adelante, y cada uno se cambia en Ajustes. Todos con `Ctrl+Alt` más:
+**Decidido:** andan con el juego adelante, y cada uno se cambia en Ajustes. Las escenas van con
+`Ctrl+Shift`, y todo lo demás con `Ctrl+Alt`.
 
 | Tecla | Qué hace | En el programa hoy |
 | --- | --- | --- |
-| `R` | Empezar o terminar de grabar | Está, con esa tecla |
-| `P` | Pausar o seguir grabando | Está, con esa tecla |
-| `T` | Empezar o terminar de transmitir | Está, sin tecla |
-| `V` | Agrandar o volver a la ventanita | Falta |
-| `C` | Abrir o cerrar el chat | Falta |
-| `M` | Silenciar el micrófono | Está, sin tecla |
-| `F` | Sacar una foto | Está, sin tecla |
-| `1`, `2`, `3` | Cambiar a esa escena, por su lugar en la lista | Está para las primeras seis, sin tecla |
+| `Ctrl+Alt+R` | Empezar o terminar de grabar | Está, con esa tecla |
+| `Ctrl+Alt+P` | Pausar o seguir grabando | Está, con esa tecla |
+| `Ctrl+Alt+T` | Empezar o terminar de transmitir | Está, sin tecla |
+| `Ctrl+Alt+V` | Agrandar o volver a la ventanita | Falta |
+| `Ctrl+Alt+C` | Abrir o cerrar el chat | Falta |
+| `Ctrl+Alt+M` | Silenciar el micrófono | Está, sin tecla |
+| `Ctrl+Alt+F` | Sacar una foto | Está, sin tecla |
+| `Ctrl+Shift+1`, `2`, `3` | Cambiar a esa escena, por su lugar en la lista | Está para las primeras seis, sin tecla |
 
 Quedan sin tecla abrir o cerrar los controles (falta en el programa), pulsar para hablar, prender la repetición,
 guardarla y las escenas 4 a 6.
@@ -273,9 +280,10 @@ guardarla y las escenas 4 a 6.
 
 - **AltGr:** en Windows, [`Ctrl+Alt` equivale a AltGr](https://devblogs.microsoft.com/oldnewthing/20040329-00/?p=40003),
   y un atajo puede tapar un símbolo mientras Mirilla está abierta. Según los teclados que publica Microsoft, en el
-  [latinoamericano](https://learn.microsoft.com/en-us/globalization/keyboards/kbdla) ninguna de estas teclas tiene
-  símbolo. En el de [España](https://learn.microsoft.com/en-us/globalization/keyboards/kbdsp), `1`, `2` y `3` son `|`, `@`
-  y `#`. Falta probarlo, y mirar los de otros idiomas. **Por definir:** qué hacer con esas tres en el de España.
+  [latinoamericano](https://learn.microsoft.com/en-us/globalization/keyboards/kbdla) ninguna de estas letras tiene
+  símbolo, y en el de [España](https://learn.microsoft.com/en-us/globalization/keyboards/kbdsp) tampoco. En el de España sí
+  lo tienen `1`, `2` y `3` (`|`, `@` y `#`): por eso las escenas van con `Ctrl+Shift`. Falta probarlo, y mirar los
+  teclados de otros idiomas.
 - **Otro programa ya usa la combinación:** Windows
   [no deja registrarla](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-registerhotkey). Hoy ese atajo no
   anda y los demás sí. El programa lo avisa con un texto en su ventana y no vuelve a probar solo hasta que se cierran

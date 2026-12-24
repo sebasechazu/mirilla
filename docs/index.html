@@ -907,7 +907,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
 
   // Las teclas de fábrica. Las tres primeras escenas llevan su número, por el lugar que ocupan.
   const ATAJOS = [["Empezar o terminar de grabar", "R", "grabar"], ["Pausar o seguir grabando", "P", "pausa"], ["Empezar o terminar de transmitir", "T", "transmitir"], ["Agrandar o volver a la ventanita", "V", "agrandar"], ["Abrir o cerrar el chat", "C", "chat"], ["Silenciar el micrófono", "M", "mic"], ["Sacar una foto", "F", "foto"], ["Abrir o cerrar los controles", "", "controles"], ["Pulsar para hablar"], ["Prender la repetición instantánea"], ["Guardar la repetición"]].map(([nombre, letra, hace]) => ({ nombre, hace, tecla: letra ? "Ctrl+Alt+" + letra : "" }));
-  const DE_ESCENA = [1, 2, 3, 4, 5, 6].map(n => ({ escena: n - 1, tecla: n < 4 ? "Ctrl+Alt+" + n : "" }));
+  const DE_ESCENA = [1, 2, 3, 4, 5, 6].map(n => ({ escena: n - 1, tecla: n < 4 ? "Ctrl+Shift+" + n : "" }));
   let esperando = null, rehaciendo = false;
   const dibujarAtajos = () => {
     const filas = [...ATAJOS.slice(0, 7), ...DE_ESCENA.slice(0, escenas.length).map(a => { a.nombre = "Escena: " + escenas[a.escena].nombre; return a; }), ...ATAJOS.slice(7)];
