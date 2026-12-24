@@ -291,10 +291,10 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   const elegida = () => actual.fuentes.find(f => f.id === actual.elegida);
   const LIMITE = { escenas: 32, fuentes: 64 };
   // Lo que pasa después de empezar. Los tiempos se cuentan en segundos.
-  const aire = { vivo: 0, rec: 0, pausa: false, mic: true, foto: 0 };
+  const aire = { vivo: 0, rec: 0, pausa: false, mic: true, foto: 0, graba: false, aparte: false };
   // Al solo grabar no hay transmisión: la ventanita va sin el estado de en vivo ni el chat.
   const solo = () => "solo" in document.body.dataset;
-  const graba = () => solo() || $("grabar").checked;
+  const graba = () => solo() || aire.graba;
   const controles = () => estado.controles, chat = () => !solo() && estado.chat;
   // Una señal por cada cosa que anda mal. Van del lado de los controles, que es donde se arregla.
   const senales = () => ({ "t-mic": !aire.mic, "t-pausa": aire.pausa });
@@ -687,7 +687,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     document.body.dataset.momento = momento;
     if (momento === "preparar") delete document.body.dataset.solo;
     if (momento === "preparar") Object.assign(aire, { vivo: 0, rec: 0, pausa: false, foto: 0 });
-    if (antes === "preparar") { dejarDeProbar(); nuevos = 0; Object.assign(estado, { controles: false, chat: false, lista: false }); }
+    if (antes === "preparar") { aire.graba = solo() || $("grabar").checked; aire.aparte = false; dejarDeProbar(); nuevos = 0; Object.assign(estado, { controles: false, chat: false, lista: false }); }
     dibujarMomento(); dibujar(); dibujarSalida();
     scrollTo({ top: 0, behavior: "instant" });
     $(achica ? "escena" : "grande").focus({ preventScroll: true });
@@ -905,11 +905,12 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     return [nuevo("h3", { textContent: "Filtros" }), elegir("a-canal", "Canal", ["Audio de la PC"]), c];
   };
 
-  // Los atajos de hoy, más los que faltan sin tecla. Los de cada escena siguen su nombre.
-  const ATAJOS = [["Empezar o terminar de grabar", "Ctrl+Alt+R"], ["Pausar o seguir grabando", "Ctrl+Alt+P"], ["Empezar o terminar de transmitir"], ["Silenciar el micrófono"], ["Pulsar para hablar"], ["Sacar una foto"], ["Agrandar o volver a la ventanita"], ["Abrir los controles"], ["Abrir el chat"], ["Prender la repetición instantánea"], ["Guardar la repetición"]].map(([nombre, tecla = ""]) => ({ nombre, tecla }));
+  // Las teclas de fábrica. Las tres primeras escenas llevan su número, por el lugar que ocupan.
+  const ATAJOS = [["Empezar o terminar de grabar", "R", "grabar"], ["Pausar o seguir grabando", "P", "pausa"], ["Empezar o terminar de transmitir", "T", "transmitir"], ["Agrandar o volver a la ventanita", "V", "agrandar"], ["Abrir o cerrar el chat", "C", "chat"], ["Silenciar el micrófono", "M", "mic"], ["Sacar una foto", "F", "foto"], ["Abrir o cerrar los controles", "", "controles"], ["Pulsar para hablar"], ["Prender la repetición instantánea"], ["Guardar la repetición"]].map(([nombre, letra, hace]) => ({ nombre, hace, tecla: letra ? "Ctrl+Alt+" + letra : "" }));
+  const DE_ESCENA = [1, 2, 3, 4, 5, 6].map(n => ({ escena: n - 1, tecla: n < 4 ? "Ctrl+Alt+" + n : "" }));
   let esperando = null, rehaciendo = false;
   const dibujarAtajos = () => {
-    const filas = [...ATAJOS, ...escenas.slice(0, 6).map(e => { e.atajo ??= { tecla: "" }; e.atajo.nombre = "Escena: " + e.nombre; return e.atajo; })];
+    const filas = [...ATAJOS.slice(0, 7), ...DE_ESCENA.slice(0, escenas.length).map(a => { a.nombre = "Escena: " + escenas[a.escena].nombre; return a; }), ...ATAJOS.slice(7)];
     const donde = filas.indexOf(esperando ?? filas.find(a => a.boton === document.activeElement));
     // Al rehacer la lista, el botón que tenía el foco lo pierde: eso no cuenta como irse.
     rehaciendo = true;
@@ -942,6 +943,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       marca("a-pregunta-fin", "Preguntar antes de terminar la transmisión", true),
       marca("a-grabar", "Grabar también al transmitir", true),
       marca("a-seguir", "Seguir grabando al cortar la transmisión"),
+      marca("a-versiones", "Buscar versiones nuevas al abrir"),
     ]],
     ["Transmisión", () => [...clave("Twitch"), ...clave("YouTube"), nuevo("h3", { textContent: "Video y conexión" }), ...codificador("t-codificador"), marca("a-reconectar", "Reconectar si se corta", true)], () => [
       numero2("a-bitrate", "Bitrate de video", "kbps", 4500, 500, 25000, 100),
@@ -1047,6 +1049,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   $("ajustes").addEventListener("click", e => { if (e.target === $("ajustes")) $("ajustes").close(); });
   $("ajustes").addEventListener("cancel", e => { if (esperando) e.preventDefault(); });
   $("ajustes").addEventListener("close", () => { esperando = null; });
+  const combinacion = e => [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.code.replace(/^(Key|Digit)/, "") || e.key].filter(Boolean).join("+");
   // Con un atajo esperando teclas, Escape deja de esperar en lugar de cerrar.
   addEventListener("keydown", e => {
     if (!esperando) return;
@@ -1055,9 +1058,9 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return;
     const a = esperando; esperando = null;
     if (e.key !== "Escape") {
-      const tecla = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.code.replace(/^(Key|Digit)/, "") || e.key].filter(Boolean).join("+");
+      const tecla = combinacion(e);
       // Una combinación es de un solo atajo: el que la tenía la pierde.
-      for (const b of [...ATAJOS, ...escenas.map(x => x.atajo).filter(Boolean)]) if (b.tecla === tecla) b.tecla = "";
+      for (const b of [...ATAJOS, ...DE_ESCENA]) if (b.tecla === tecla) b.tecla = "";
       a.tecla = tecla;
     }
     dibujarAtajos(); a.boton.focus();
@@ -1084,13 +1087,46 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   $("pregunta-no").addEventListener("click", () => $("pregunta").close());
   $("pregunta-si").addEventListener("click", () => { $("pregunta").close(); alAceptar(); });
   const terminar = () => {
-    // Si se eligió seguir grabando, se corta solo la transmisión.
+    // Si se eligió seguir grabando, o la grabación empezó aparte, se corta solo la transmisión.
     const fin = () => {
-      if (solo() || !graba() || !$("a-seguir").checked) return ir("preparar");
+      if (solo() || !graba() || !($("a-seguir").checked || aire.aparte)) return ir("preparar");
       document.body.dataset.solo = ""; aire.vivo = 0; dibujarMomento(); dibujar();
     };
     if (!solo() && $("a-pregunta-fin").checked) preguntar("¿Terminar la transmisión?", "Terminar", fin); else fin();
   };
+
+  // Los atajos hacen lo mismo que los botones, y nada si el botón no está en ese momento.
+  const HACEN = {
+    grabar: () => {
+      if (!enVivo()) return $("solo").click();
+      if (solo()) return terminar();
+      aire.graba = aire.aparte = !aire.graba; aire.pausa = false; aire.rec = 0; dibujar();
+    },
+    transmitir: () => {
+      if (!enVivo()) return $("empezar").click();
+      if (!solo()) return terminar();
+      if (!destinos().length) return;
+      // La grabación en curso se guarda y sigue en un archivo nuevo.
+      preguntar("La grabación sigue en otro archivo. ¿Empezar a transmitir?", "Empezar", () => {
+        delete document.body.dataset.solo; Object.assign(aire, { vivo: 0, rec: 0, pausa: false, graba: true, aparte: true }); dibujarMomento(); dibujar();
+      });
+    },
+    agrandar: () => { if (enVivo()) ir(document.body.dataset.momento === "vivo" ? "agrandada" : "vivo"); },
+    chat: () => { if (document.body.dataset.momento === "vivo" && !solo()) abrir("chat"); },
+    controles: () => { if (document.body.dataset.momento === "vivo") abrir("controles"); },
+    pausa: () => { if (enVivo()) HACER.pausa(); },
+    foto: () => { if (enVivo()) HACER.foto(); },
+    mic: HACER.mic,
+  };
+  addEventListener("keydown", e => {
+    const a = [...ATAJOS, ...DE_ESCENA].find(a => a.tecla && a.tecla === combinacion(e));
+    if (!a || !(a.hace || escenas[a.escena])) return;
+    if (document.querySelector("dialog[open]") || e.target.closest?.("input:not([type=checkbox],[type=range]),select,textarea")) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (a.hace) return HACEN[a.hace]();
+    actual = escenas[a.escena]; estado.lista = false; dibujarSalida(); dibujar();
+  });
 
   // La campanita se balancea poco más de medio segundo. Si el sistema pide menos movimiento, solo cambia el número.
   let balanceo = 0;

@@ -122,7 +122,7 @@ la maqueta.
 
 | Página | A la vista | Avanzado |
 | --- | --- | --- |
-| General | Idioma, bandeja, notificaciones, preguntar antes de empezar o terminar, grabar también al transmitir, seguir grabando al cortar | – |
+| General | Idioma, bandeja, notificaciones, preguntar antes de empezar o terminar, grabar también al transmitir, seguir grabando al cortar, buscar versiones nuevas al abrir | – |
 | Transmisión | Twitch y YouTube con su clave, codificador, reconexión | Bitrate de video y de audio, control de tasa, keyframes, retraso |
 | Grabación | Codificador, carpeta, calidad, formato, repetición instantánea | Códec, placa de video, bitrate propio, nombre del archivo, dividir el archivo |
 | Audio | Audio de la PC, micrófono, quitar el ruido | Por dónde escucharse, varias pistas, filtros de cada canal |
@@ -156,7 +156,21 @@ Procesador se ve ahí el aviso de que gasta más.
   `src/app.rs`). Si sirve, no se corta. Empezando por la transmisión tampoco: las dos usan el mismo video.
   **Decidido:** queda así.
 
-**Por definir:** qué hacer con ocultar el programa de la captura y con buscar versiones nuevas.
+### Las versiones nuevas
+
+**Decidido:** Mirilla busca sus versiones en su propio GitHub, nunca las de RustKam. Viene apagado y nunca instala sin
+preguntar. El código heredado ya viene apagado e instala solo si se lo piden, pero mira el GitHub de RustKam.
+
+Qué hay que cambiar cuando se toque el programa:
+
+- **`src/update.rs`:** las tres direcciones (`LATEST`, `DOWNLOADS` y `download_page`), el nombre del instalador que acepta,
+  la carpeta donde busca si está instalado, el archivo temporal y sus pruebas.
+- **`.github/workflows/release.yml`:** el nombre del ejecutable, del instalador y del zip, los títulos y la dirección de las
+  licencias. Los nombres tienen que ser los mismos que espera `src/update.rs`.
+- **`installer/`:** nombre, carpeta y un código de actualización propio (`UpgradeCode`), para no reemplazar a RustKam.
+- Hasta entonces, no crear etiquetas `v*`: publicarían una versión con el nombre de RustKam.
+
+**Por definir:** si ocultar el programa de la captura se puede apagar, como hoy.
 
 ## La tirita
 
@@ -229,34 +243,44 @@ ver cómo detectarlo.
 
 ### Si Windows no logra ocultarla
 
-**Decidido:** el público nunca tiene que ver la ventanita, así que si no se puede ocultar, no aparece.
+**Decidido:** lo que el público nunca tiene que ver es la configuración.
 
-- **Antes de achicarse:** Mirilla comprueba que Windows la oculta. Si no, avisa antes de empezar, y todo se maneja con
-  los atajos de teclado.
-- **Ya en vivo:** si deja de estar oculta, se esconde enseguida.
-- **La pantalla grande:** el mismo cuidado. En vivo tampoco debe salir.
-
-**Por definir:** las teclas. Hoy terminar la transmisión y silenciar el micrófono no tienen ninguna de fábrica, y sin la
-ventanita harían falta.
+- **La ventanita, con el chat y los controles, se muestra igual:** no tiene nada sensible. Mirilla avisa antes de
+  empezar que el público la puede ver.
+- **Ajustes y la pantalla grande no se abren** en vivo ni grabando, porque ahí están las claves y las fuentes. Agrandar
+  avisa, y no la abre hasta terminar.
+- Mirilla lo comprueba antes de achicarse. Si se logra ocultar, que es lo normal, todo sigue como en la maqueta.
 
 ### Los atajos de teclado
 
-El programa ya tiene atajos que andan con el juego adelante, y se cambian en Ajustes.
+**Decidido:** andan con el juego adelante, y cada uno se cambia en Ajustes. Todos con `Ctrl+Alt` más:
 
-| Control de la ventanita | Hoy |
-| --- | --- |
-| Terminar la grabación | Está: `Ctrl+Alt+R`, el mismo que empieza |
-| Terminar la transmisión | Está, sin tecla asignada |
-| Pausar | Está: `Ctrl+Alt+P` |
-| Silenciar el micrófono | Está, sin tecla asignada |
-| Sacar una foto | Está, sin tecla asignada |
-| Cambiar de escena | Está para las primeras seis, sin tecla asignada |
-| Agrandar y volver a la ventanita | Falta |
-| Abrir y colapsar el chat | Falta |
-| Abrir y colapsar los controles | Falta |
+| Tecla | Qué hace | En el programa hoy |
+| --- | --- | --- |
+| `R` | Empezar o terminar de grabar | Está, con esa tecla |
+| `P` | Pausar o seguir grabando | Está, con esa tecla |
+| `T` | Empezar o terminar de transmitir | Está, sin tecla |
+| `V` | Agrandar o volver a la ventanita | Falta |
+| `C` | Abrir o cerrar el chat | Falta |
+| `M` | Silenciar el micrófono | Está, sin tecla |
+| `F` | Sacar una foto | Está, sin tecla |
+| `1`, `2`, `3` | Cambiar a esa escena, por su lugar en la lista | Está para las primeras seis, sin tecla |
 
-También hay para pulsar para hablar y la repetición instantánea. **Por definir:** las teclas de
-cada uno.
+Quedan sin tecla abrir o cerrar los controles (falta en el programa), pulsar para hablar, prender la repetición,
+guardarla y las escenas 4 a 6.
+
+**Para probar en el programa:**
+
+- **AltGr:** en Windows, [`Ctrl+Alt` equivale a AltGr](https://devblogs.microsoft.com/oldnewthing/20040329-00/?p=40003),
+  y un atajo puede tapar un símbolo mientras Mirilla está abierta. Según los teclados que publica Microsoft, en el
+  [latinoamericano](https://learn.microsoft.com/en-us/globalization/keyboards/kbdla) ninguna de estas teclas tiene
+  símbolo. En el de [España](https://learn.microsoft.com/en-us/globalization/keyboards/kbdsp), `1`, `2` y `3` son `|`, `@`
+  y `#`. Falta probarlo, y mirar los de otros idiomas. **Por definir:** qué hacer con esas tres en el de España.
+- **Otro programa ya usa la combinación:** Windows
+  [no deja registrarla](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-registerhotkey). Hoy ese atajo no
+  anda y los demás sí. El programa lo avisa con un texto en su ventana y no vuelve a probar solo hasta que se cierran
+  los Ajustes o se abre de nuevo (`bind_hotkeys` en `src/app.rs`, `bind` en `src/win/hotkeys.rs`). Con la ventanita ese
+  texto no se ve: conviene avisarlo antes de empezar.
 
 ### El clic y el foco
 
@@ -324,7 +348,7 @@ El programa todavía no empezó a cambiar.
   funciona desde Windows 10 versión 2004, y por eso ese es el mínimo. En uno anterior saldría un recuadro
   sin contenido en su lugar. Microsoft no lo garantiza como protección.
 - Si Windows no logra ocultar la ventana principal, hoy el programa no avisa. Mirilla
-  [va a hacerlo](#si-windows-no-logra-ocultarla), como ya hace el código heredado con sus avisos chicos (`src/win/sys.rs`).
+  [va a hacerlo](#si-windows-no-logra-ocultarla). El código heredado ya lo comprueba en sus avisos chicos (`src/win/sys.rs`).
 - El instalador y el programa todavía no revisan la versión de Windows.
 - Hoy se puede ocultar la ventana principal, solo mientras se graba o se transmite. Esa ventana mide
   como mínimo 900×620, demasiado para flotar sobre un juego.
