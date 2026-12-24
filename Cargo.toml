@@ -33,19 +33,6 @@ windows = { version = "0.62.2", features = ["Data_Xml_Dom", "Foundation", "UI_No
 windows-capture = "2.0.1"
 windows-future = "0.3.2"
 
-[target.'cfg(target_os = "linux")'.dependencies]
-# The desktop portals (D-Bus), driven with pollster.
-ashpd = { version = "0.14.0", default-features = false, features = ["async-io", "camera", "documents", "global_shortcuts", "notification", "open_uri", "screencast"] }
-eframe = { version = "0.38.0", default-features = false, features = ["clipboard", "glow", "default_fonts", "wayland", "x11"] }
-futures-util = { version = "0.3.34", default-features = false }
-gstreamer = "0.25.4"
-gstreamer-app = "0.25.2"
-gstreamer-video = "0.25.4"
-libc = "0.2"
-pollster = "0.4.0"
-# StatusNotifierItem over D-Bus, without GTK.
-tray-icon = { version = "0.28.0", default-features = false, features = ["ksni"] }
-
 [lints.rust]
 # Set by cargo-fuzz for the fuzz target in fuzz/, which builds src/mp4.rs.
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
