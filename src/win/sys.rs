@@ -74,12 +74,72 @@ pub fn set_taskbar_button(window: isize, visible: bool) {
     }
 }
 
-/// Keeps the window out of screen captures (ours and other programs').
-pub fn exclude_from_capture(window: isize, exclude: bool) {
+/// Keeps the window out of screen captures (ours and other programs'). Returns whether Windows
+/// accepted the change (always checked when hiding the floating bar or main window).
+pub fn exclude_from_capture(window: isize, exclude: bool) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE};
     let affinity = if exclude { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
-    // Fails before Windows 10 2004; the window then simply stays capturable.
-    let _ = unsafe { SetWindowDisplayAffinity(HWND(window as *mut _), affinity) };
+    unsafe { SetWindowDisplayAffinity(HWND(window as *mut _), affinity) }.is_ok()
+}
+
+/// Toggles `WS_EX_NOACTIVATE` so clicking the floating overlay does not steal focus from the game.
+pub fn set_no_activate(window: isize, no_activate: bool) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GWL_EXSTYLE, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE,
+    };
+    let hwnd = HWND(window as *mut _);
+    let style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) };
+    let flag = WS_EX_NOACTIVATE.0 as isize;
+    let next = if no_activate { style | flag } else { style & !flag };
+    if next != style {
+        unsafe {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+            let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        }
+    }
+}
+
+/// Whether another window is running in exclusive fullscreen (Direct3D via
+/// `SHQueryUserNotificationState`, with a foreground-window-vs-monitor fallback for OpenGL/Vulkan).
+pub fn exclusive_fullscreen_running(own_window: Option<isize>) -> bool {
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+    use windows::Win32::UI::Shell::{QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState};
+    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowRect};
+    if let Ok(state) = unsafe { SHQueryUserNotificationState() }
+        && state == QUNS_RUNNING_D3D_FULL_SCREEN
+    {
+        return true;
+    }
+    let hwnd = unsafe { GetForegroundWindow() };
+    if hwnd.0.is_null() || own_window.is_some_and(|w| hwnd.0 as isize == w) {
+        return false;
+    }
+    let mut class_buf = [0u16; 64];
+    let len = unsafe { GetClassNameW(hwnd, &mut class_buf) } as usize;
+    let class = String::from_utf16_lossy(&class_buf[..len]);
+    if matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd") {
+        return false;
+    }
+    let mut win_rect = windows::Win32::Foundation::RECT::default();
+    if unsafe { GetWindowRect(hwnd, &mut win_rect) }.is_err() {
+        return false;
+    }
+    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if !unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
+        return false;
+    }
+    let m = info.rcMonitor;
+    win_rect.left <= m.left && win_rect.top <= m.top && win_rect.right >= m.right && win_rect.bottom >= m.bottom
+}
+
+/// Top and bottom coordinates (in physical pixels) of the monitor holding `window`.
+pub fn monitor_vertical_bounds(window: isize) -> Option<(i32, i32)> {
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+    let monitor = unsafe { MonitorFromWindow(HWND(window as *mut _), MONITOR_DEFAULTTONEAREST) };
+    let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool().then_some((info.rcWork.top, info.rcWork.bottom))
 }
 
 /// CPU time used by this process so far, in 100 ns units.
