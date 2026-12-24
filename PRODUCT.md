@@ -103,22 +103,35 @@ Mostrar en la ventanita la página de chat de cada plataforma no gasta cupo ni l
   GitHub y se agregarían recién al compilar. Aun así, quien abra el ejecutable las puede encontrar.
 - El permiso de cada usuario se guarda cifrado en su propia computadora y nunca va al repositorio.
 
-## La ventanita colapsada
+## La tirita
 
-Los controles y el chat se colapsan por separado. Con todo colapsado queda lo más chica posible, para tapar poco.
+La ventanita es una tirita de una sola línea que abre lo que se le pide, y nada más. Así tapa lo menos posible.
 
-**Propuesta, por definir:** que quede una sola línea con el punto rojo, el tiempo, la campanita con su número y la
-flecha para volver a abrir. Al solo grabar va sin campanita. Si algo anda mal, aparece una señal para que
-achicarla no esconda un problema: micrófono silenciado, grabación en pausa, cuadros perdidos o poco disco.
+| Zona | Qué muestra | Qué abre |
+| --- | --- | --- |
+| Izquierda | El punto rojo y el tiempo | Los controles: terminar, pausar, micrófono, foto y agrandar |
+| Derecha | La campanita y los mensajes nuevos | El chat |
+
+- Tocar una zona abre su parte, y tocarla de nuevo la cierra. Pueden estar las dos abiertas, pero un toque nunca
+  abre las dos.
+- La tirita está siempre a la vista y no cambia de lugar. Las partes se abren hacia abajo o, si está en la mitad de
+  abajo de la pantalla, hacia arriba.
+- La zona abierta queda marcada. Con el chat abierto la campanita no cuenta.
+- Si algo anda mal, aparece una señal al lado del tiempo: micrófono silenciado, grabación en pausa, cuadros
+  perdidos o poco disco. Tocarla abre los controles.
+- Al solo grabar no está la zona del chat.
+- Arrastrarla la mueve, y no cuenta como un toque.
+
+**Por definir:** que al empezar se vea la tirita sola, con todo cerrado, como en la maqueta.
 
 Lo que tapa en la maqueta, sobre una pantalla de 1920×1080:
 
 | | Al transmitir | Al solo grabar |
 | --- | --- | --- |
-| Todo abierto | 11,5 % | 5,4 % |
-| Sin controles | 9,2 % | – |
-| Sin chat | 6,6 % | – |
-| Todo colapsado | 0,5 % | 0,5 % |
+| La tirita sola | 0,5 % | 0,3 % |
+| Con los controles | 3,4 % | 3,2 % |
+| Con el chat | 5,5 % | – |
+| Con las dos partes | 8,4 % | – |
 
 ## La ventanita sobre el juego
 

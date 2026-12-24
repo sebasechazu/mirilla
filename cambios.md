@@ -44,8 +44,13 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | El chat se puede colapsar | Decidido |
 | 24/12/2026 | Los controles también se colapsan, por separado del chat | Decidido |
 | 24/12/2026 | Con todo colapsado, la ventanita queda lo más chica posible, para tapar poco | Decidido |
-| 24/12/2026 | Qué se ve con todo colapsado. Propuesta: [una línea](PRODUCT.md#la-ventanita-colapsada) con el tiempo, los mensajes nuevos y una señal si algo anda mal | Por definir |
-| 24/12/2026 | Los controles colapsables y la línea propuesta, en la maqueta | Hecho |
+| 24/12/2026 | Con todo colapsado queda [una tirita](PRODUCT.md#la-tirita) con el tiempo, los mensajes nuevos y una señal si algo anda mal | Decidido |
+| 24/12/2026 | La tirita abre solo lo que se toca: el tiempo abre los controles y la campanita abre el chat. Con otro toque se cierra | Decidido |
+| 24/12/2026 | Los controles y el chat pueden estar abiertos a la vez, pero nunca se abren juntos con un solo toque | Decidido |
+| 24/12/2026 | La tirita queda siempre a la vista y no cambia de lugar al abrir o cerrar | Decidido |
+| 24/12/2026 | Tocar la señal de que algo anda mal abre los controles | Decidido |
+| 24/12/2026 | Al empezar se ve la tirita sola, con todo cerrado, como en la maqueta | Por definir |
+| 24/12/2026 | La tirita y sus dos zonas, en la maqueta | Hecho |
 | 24/12/2026 | Con el chat colapsado, una campanita muestra cuántos mensajes nuevos entraron | Decidido |
 | 24/12/2026 | La campanita no suena: hace un movimiento cuando entra un mensaje nuevo | Decidido |
 | 24/12/2026 | El chat arranca por Twitch. El de YouTube se suma después ([por qué](PRODUCT.md#cómo-se-conecta)). Transmitir a YouTube no cambia | Decidido |

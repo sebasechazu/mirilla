@@ -43,7 +43,7 @@ transmisión. Va a tener:
 - **Controles:** terminar, pausar, silenciar el micrófono, sacar una foto y volver a la pantalla grande.
 - **Chat:** los últimos mensajes de Twitch, solo para leer. El de YouTube llega más
   adelante. Si lo colapsás, una campanita muestra cuántos mensajes nuevos entraron.
-- **Tamaño:** los controles y el chat se colapsan por separado. Con todo colapsado queda lo más chica posible.
+- **Tamaño:** es una tirita de una línea. Al tocar el tiempo se abren los controles, y al tocar la campanita, el chat.
 
 ## En qué estado está
 

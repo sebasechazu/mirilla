@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Mirilla</title>
-<meta name="claude:search" content="Maqueta de Mirilla, un programa para grabar y transmitir juegos con un solo monitor. Arranca en una pantalla grande con vista previa, donde se acomodan la cámara y las demás fuentes, el audio y a dónde se transmite. Al empezar a transmitir o a grabar, la pantalla se achica y queda una ventanita flotante sobre el juego con controles y, si se transmite, chat. Aparte se ve lo que recibe el público.">
+<meta name="claude:search" content="Maqueta de Mirilla, un programa para grabar y transmitir juegos con un solo monitor. Arranca en una pantalla grande con vista previa, donde se acomodan la cámara y las demás fuentes, el audio y a dónde se transmite. Al empezar a transmitir o a grabar, la pantalla se achica y queda una tirita flotante sobre el juego que abre los controles o, si se transmite, el chat. Aparte se ve lo que recibe el público.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0f3b40">
@@ -28,7 +28,8 @@ button:focus-visible,a:focus-visible,.tocar:focus-visible{outline:3px solid #fff
 .juego{position:relative;overflow:hidden;background:#000;height:max(min(56.25vw,100vh),min(78vh,640px));height:max(min(56.25vw,100svh),min(78svh,640px))}
 .juego>img{display:block;width:100%;height:100%;object-fit:cover;object-position:60% 50%}
 .juego:focus,.grande:focus{outline:none}
-#ventana{position:absolute;overflow:visible;touch-action:none;cursor:move;user-select:none;-webkit-user-select:none}
+#ventana>*{pointer-events:auto}
+#ventana{pointer-events:none;position:absolute;overflow:visible;touch-action:none;cursor:move;user-select:none;-webkit-user-select:none}
 .fantasma{position:absolute;top:0;left:0;transform-origin:0 0;background:#0b2226;border:2px solid var(--sol);border-radius:14px;pointer-events:none}
 .grande{background:#0b2226;border:2px solid var(--sol);border-radius:14px;padding:14px;transform-origin:0 0}
 .grande header{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;margin-bottom:12px}
@@ -131,66 +132,47 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
 
     <div class="juego" id="escena" tabindex="-1">
       <img src="images/veloren-hunt-for-treasures.jpg" width="1600" height="900" alt="El juego, a pantalla completa">
-      <svg id="ventana" role="group" aria-label="La ventanita" font-family="'Segoe UI',system-ui,Inter,sans-serif">
-      <rect id="marco" x="1" y="1" width="418" height="558" rx="16" fill="#0b2226" fill-opacity=".94" stroke="#ffd35c" stroke-width="2"/>
-    <g id="abierta">
-    <g transform="translate(24 19) scale(.125)">
-      <path d="M12 128Q128 10 244 128Q128 246 12 128Z" fill="none" stroke="#ffd35c" stroke-width="22" stroke-linejoin="round"/><circle cx="128" cy="128" r="38" fill="#e5484d"/><circle cx="141" cy="115" r="10" fill="#f4f8f5"/>
-    </g>
-    <text x="64" y="42" font-size="22" font-weight="700" fill="#f4f8f5" data-nombre=""></text>
-    <g fill="none" stroke="#ffd35c" stroke-width="2.4" stroke-linecap="round">
-      <path d="M226 35q13-14 26 0q-13 14-26 0z"/><circle cx="239" cy="35" r="3"/><path d="M228 46L250 24"/>
-    </g>
-    <text x="396" y="41" font-size="17" fill="#ffd35c" text-anchor="end">Solo la ves vos</text>
-
-    <rect x="24" y="62" width="180" height="42" rx="8" fill="#e5484d" id="rec-fondo"/>
-    <circle id="rec-punto" cx="44" cy="83" r="7" fill="#fff"/>
-    <text id="rec" x="60" y="89" font-size="18" font-weight="700" fill="#fff"></text>
-    <g id="zona-vivo"><rect x="216" y="62" width="180" height="42" rx="8" fill="#e5484d"/>
-    <path d="M230 74l15 9l-15 9z" fill="#fff"/>
-    <text x="254" y="89" font-size="18" font-weight="700" fill="#fff" id="vivo"></text></g>
-
-    <path id="flecha-c" fill="none" stroke="#f4f8f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="54" y="138" font-size="18" font-weight="700" fill="#f4f8f5">Controles</text>
-    <text id="datos" x="396" y="138" font-size="15" fill="#b9d0cc" text-anchor="end"></text>
-
-    <g id="botones" transform="translate(0 8)">
-    <g fill="#1d454b"><rect x="24" y="152" width="68" height="88" rx="10"/><rect x="100" y="152" width="68" height="88" rx="10"/><rect id="mic-fondo" x="176" y="152" width="68" height="88" rx="10"/><rect x="252" y="152" width="68" height="88" rx="10"/><rect x="328" y="152" width="68" height="88" rx="10"/></g>
-    <g fill="#f4f8f5">
-      <rect x="46" y="170" width="24" height="24" rx="3"/>
-      <g id="pausa"><rect x="123" y="170" width="8" height="24" rx="2"/><rect x="137" y="170" width="8" height="24" rx="2"/></g>
-      <path id="seguir" d="M125 169l20 13l-20 13z" display="none"/>
-      <rect x="203" y="166" width="14" height="20" rx="7"/>
-    </g>
-    <g fill="none" stroke="#f4f8f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M197 180a13 13 0 0 0 26 0M210 193v5"/><path id="mic-raya" d="M195 199L225 165" stroke="#ffd35c" stroke-width="3" display="none"/>
-      <path d="M270 175h7l3-5h12l3 5h7v20h-32z"/><circle cx="286" cy="184" r="5.5"/>
-      <path d="M365 169h11v11M376 169l-11 11M359 197h-11v-11M348 197l11-11"/>
-    </g>
-    <g font-size="13" fill="#f4f8f5" text-anchor="middle"><text x="58" y="225">Terminar</text><text id="pausa-texto" x="134" y="225">Pausar</text><text x="210" y="225">Mic</text><text x="286" y="225">Foto</text><text x="362" y="225">Agrandar</text></g>
-    </g>
-
-      <g id="zona-chat"><path d="M24 262H396" stroke="#2f5a60" stroke-width="2"/>
-      <path id="flecha" d="M26 293l8-9l8 9" fill="none" stroke="#f4f8f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-      <text x="54" y="296" font-size="18" font-weight="700" fill="#f4f8f5">Chat</text>
-      <g id="aviso" display="none">
-        <text id="nuevos" x="312" y="296" font-size="17" fill="#f4f8f5" text-anchor="end"></text>
-        <path id="campana" d="M328 298h24c-3-3-4-6-4-13a8 8 0 0 0-16 0c0 7-1 10-4 13zM337 302a3.5 3.5 0 0 0 6 0" fill="none" stroke="#ffd35c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-        <g id="globo"><rect x="358" y="270" width="38" height="24" rx="12" fill="#ffd35c"/><text id="cuenta" x="377" y="288" font-size="16" font-weight="700" fill="#1b2a22" text-anchor="middle"></text></g>
-      </g>
-      <g id="mensajes"></g></g>
-    </g>
-    <!-- Todo colapsado: una sola línea. -->
-    <g id="tira" display="none">
-      <circle id="t-punto" cx="20" cy="22" r="7"/>
-      <text id="t-tiempo" x="36" y="29" font-size="20" font-weight="700" fill="#f4f8f5"></text>
-      <g id="t-aviso" transform="translate(-190 -269)"><path id="t-campana" d="M328 298h24c-3-3-4-6-4-13a8 8 0 0 0-16 0c0 7-1 10-4 13zM337 302a3.5 3.5 0 0 0 6 0" fill="none" stroke="#ffd35c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-        <g id="t-globo"><rect x="358" y="279" width="38" height="24" rx="12" fill="#ffd35c"/><text id="t-cuenta" x="377" y="297" font-size="16" font-weight="700" fill="#1b2a22" text-anchor="middle"></text></g></g>
-      <g id="t-mic" fill="none" stroke="#ffd35c" stroke-width="2.4" stroke-linecap="round"><rect x="9" y="10" width="10" height="14" rx="5"/><path d="M5 20a9 9 0 0 0 18 0M14 29v4M4 33L24 10"/></g>
-      <g id="t-pausa" fill="#ffd35c"><rect x="7" y="13" width="5" height="18" rx="1.5"/><rect x="16" y="13" width="5" height="18" rx="1.5"/></g>
-      <path id="t-flecha" d="M2 18l8 9l8-9" fill="none" stroke="#f4f8f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-    </g>
-        <g id="toques"></g>
+      <!-- La tirita queda fija. Cada una de sus dos zonas abre su parte, y nada más. -->
+      <svg id="ventana" role="group" aria-label="La ventanita. Se mueve con las flechas" font-family="'Segoe UI',system-ui,Inter,sans-serif">
+        <g id="tira">
+          <rect id="marco" x="1" y="1" height="42" rx="16" fill="#0b2226" fill-opacity=".94" stroke="#ffd35c" stroke-width="2"/>
+          <g id="z-controles" fill="#28606a"><rect x="4" y="4" height="36" rx="12"/><rect class="raya" x="16" height="3" rx="1.5" fill="#ffd35c"/></g>
+          <circle id="punto" cx="20" cy="22" r="7"/>
+          <text id="tiempo" x="36" y="29" font-size="20" font-weight="700" fill="#f4f8f5"></text>
+          <g id="t-mic" fill="none" stroke="#ffd35c" stroke-width="2.4" stroke-linecap="round"><rect x="9" y="10" width="10" height="14" rx="5"/><path d="M5 20a9 9 0 0 0 18 0M14 29v4M4 33L24 10"/></g>
+          <g id="t-pausa" fill="#ffd35c"><rect x="7" y="13" width="5" height="18" rx="1.5"/><rect x="16" y="13" width="5" height="18" rx="1.5"/></g>
+          <g id="t-chat">
+            <path d="M0 11V33" stroke="#4f7d7f" stroke-width="2"/>
+            <g id="z-chat" fill="#28606a"><rect x="4" y="4" width="82" height="36" rx="12"/><rect class="raya" x="16" width="58" height="3" rx="1.5" fill="#ffd35c"/></g>
+            <g id="t-campana"><path id="campana" d="M-12 9h24c-3-3-4-6-4-13a8 8 0 0 0-16 0c0 7-1 10-4 13zM-3 13a3.5 3.5 0 0 0 6 0" fill="none" stroke="#ffd35c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+            <g id="globo"><rect x="42" y="10" width="38" height="24" rx="12" fill="#ffd35c"/><text id="cuenta" x="61" y="28" font-size="16" font-weight="700" fill="#1b2a22" text-anchor="middle"></text></g>
+          </g>
+        </g>
+        <g id="p-controles">
+          <rect x="1" y="1" width="418" height="140" rx="16" fill="#0b2226" fill-opacity=".94" stroke="#ffd35c" stroke-width="2"/>
+          <g transform="translate(0 -138)">
+            <g fill="#1d454b"><rect x="24" y="152" width="68" height="88" rx="10"/><rect x="100" y="152" width="68" height="88" rx="10"/><rect x="176" y="152" width="68" height="88" rx="10"/><rect x="252" y="152" width="68" height="88" rx="10"/><rect x="328" y="152" width="68" height="88" rx="10"/></g>
+            <g fill="#f4f8f5">
+              <rect x="46" y="170" width="24" height="24" rx="3"/>
+              <g id="pausa"><rect x="123" y="170" width="8" height="24" rx="2"/><rect x="137" y="170" width="8" height="24" rx="2"/></g>
+              <path id="seguir" d="M125 169l20 13l-20 13z" display="none"/>
+              <rect x="203" y="166" width="14" height="20" rx="7"/>
+            </g>
+            <g fill="none" stroke="#f4f8f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M197 180a13 13 0 0 0 26 0M210 193v5"/><path id="mic-raya" d="M195 199L225 165" stroke="#ffd35c" stroke-width="3" display="none"/>
+              <path d="M270 175h7l3-5h12l3 5h7v20h-32z"/><circle cx="286" cy="184" r="5.5"/>
+              <path d="M365 169h11v11M376 169l-11 11M359 197h-11v-11M348 197l11-11"/>
+            </g>
+            <g font-size="13" fill="#f4f8f5" text-anchor="middle"><text x="58" y="225">Terminar</text><text id="pausa-texto" x="134" y="225">Pausar</text><text x="210" y="225">Mic</text><text x="286" y="225">Foto</text><text x="362" y="225">Agrandar</text></g>
+          </g>
+          <circle id="rec-punto" cx="31" cy="121" r="6"/>
+          <text id="rec" x="44" y="126" font-size="16" font-weight="700" fill="#f4f8f5"></text>
+          <text id="datos" x="396" y="126" font-size="15" fill="#b9d0cc" text-anchor="end"></text>
+        </g>
+        <g id="p-chat" role="group" aria-label="Chat">
+          <rect id="marco-chat" x="1" y="1" width="418" rx="16" fill="#0b2226" fill-opacity=".94" stroke="#ffd35c" stroke-width="2"/>
+          <g id="mensajes"></g>
+        </g>
       </svg>
     </div>
   </div>
@@ -225,10 +207,11 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   const COLOR = { Twitch: "#c9b6ff", YouTube: "#ffb3a7" };
   const VISIBLES = 4, CADA = 3500;
   const $ = id => document.getElementById(id);
-  const estado = { c: "abierto", v: "abierto" };
-  // Dónde está la ventanita, de 0 a 1 en cada sentido. Así sigue pegada a su borde cuando se achica.
+  // Qué partes están abiertas. Arranca todo cerrado, con la tirita sola.
+  const estado = { controles: false, chat: false };
+  // Dónde está la tirita, de 0 a 1 en cada sentido.
   const lugar = { x: 1, y: 0 };
-  let ultimo = VISIBLES, nuevos = 0;
+  let ultimo = VISIBLES, nuevos = 0, tomada = null, arrastrada = false, movida = false;
 
   // Fuentes: nombre, ancho y alto en la transmisión. El juego ocupa todo y no se mueve.
   const FUENTES = { juego: ["Juego"], camara: ["Cámara", 480, 360], alertas: ["Alertas", 540, 120], texto: ["Texto", 640, 96] };
@@ -244,15 +227,12 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   // Al solo grabar no hay transmisión: la ventanita va sin el estado de en vivo ni el chat.
   const solo = () => "solo" in document.body.dataset;
   const graba = () => solo() || $("grabar").checked;
-  const controles = () => estado.c === "abierto", chat = () => !solo() && estado.v === "abierto";
-  const chica = () => !controles() && !chat();
-  // En la línea, además del tiempo, van la campanita (si se transmite) y una señal por cada cosa que anda mal.
+  const controles = () => estado.controles, chat = () => !solo() && estado.chat;
+  // Una señal por cada cosa que anda mal. Van del lado de los controles, que es donde se arregla.
   const senales = () => ({ "t-mic": !aire.mic, "t-pausa": aire.pausa });
-  const base = () => solo() ? 136 : 214;
-  const ancho = () => chica() ? base() + 30 * Object.values(senales()).filter(Boolean).length + 38 : 420;
-  // Dónde empieza el chat: abajo de los botones o, si están colapsados, de su título.
-  const corrido = () => controles() ? 6 : -106;
-  const altura = () => chica() ? 44 : solo() ? 268 : 262 + corrido() + (chat() ? 298 : 58);
+  const mitad = () => 144 + 30 * Object.values(senales()).filter(Boolean).length;
+  const ALTO = 44, CONTROLES = 142, SEPARA = 8, PANEL = 420, MENSAJE = 59;
+  const ancho = () => mitad() + (solo() ? 0 : 90);
   const enVivo = () => document.body.dataset.momento !== "preparar";
   const destinos = () => ["Twitch", "YouTube"].filter(d => $("d-" + d).checked);
   const reloj = t => [t / 3600, t / 60 % 60, t % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":");
@@ -266,35 +246,28 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   const mostrar = (id, si) => si ? $(id).removeAttribute("display") : $(id).setAttribute("display", "none");
 
   const dibujar = () => {
-    const abierto = estado.v === "abierto", alto = altura(), largo = ancho();
-    $("marco").setAttribute("height", alto - 2);
-    $("marco").setAttribute("width", largo - 2);
-    $("ventana").setAttribute("viewBox", `0 0 ${largo} ${alto}`);
     colocar();
-    mostrar("abierta", !chica()); mostrar("tira", chica());
-    mostrar("botones", controles());
-    $("flecha-c").setAttribute("d", controles() ? "M26 135l8-9l8 9" : "M26 127l8 9l8-9");
-    $("zona-chat").setAttribute("transform", `translate(0 ${corrido()})`);
-    let donde = base();
+    const m = mitad();
+    $("marco").setAttribute("width", ancho() - 2);
+    let donde = 138;
     for (const [id, va] of Object.entries(senales())) {
       mostrar(id, va);
       if (va) { $(id).setAttribute("transform", `translate(${donde} 0)`); donde += 30; }
     }
-    $("t-flecha").setAttribute("transform", `translate(${donde + 4} 0)`);
-    mostrar("t-aviso", !solo()); mostrar("t-globo", nuevos > 0);
-    $("flecha").setAttribute("d", abierto ? "M26 293l8-9l8 9" : "M26 285l8 9l8-9");
-    mostrar("mensajes", abierto);
-    mostrar("aviso", !abierto);
-    mostrar("zona-chat", !solo()); mostrar("zona-vivo", !solo());
-    $("rec-fondo").setAttribute("width", solo() ? 372 : 180);
+    $("t-chat").setAttribute("transform", `translate(${m} 0)`);
+    for (const [r, menos] of [["rect", 8], [".raya", 32]]) $("z-controles").querySelector(r).setAttribute("width", m - menos);
+    // La raya amarilla queda del lado para el que se abre.
+    for (const r of document.querySelectorAll(".raya")) r.setAttribute("y", forma.abajo ? 36 : 5);
+    mostrar("z-controles", controles()); mostrar("z-chat", chat()); mostrar("t-chat", !solo());
+    mostrar("p-controles", controles()); mostrar("p-chat", chat());
     mostrar("globo", nuevos > 0);
-    $("cuenta").textContent = $("t-cuenta").textContent = nuevos > 99 ? "99+" : nuevos;
-    $("nuevos").textContent = nuevos === 0 ? "Sin mensajes nuevos" : nuevos === 1 ? "Mensaje nuevo" : "Mensajes nuevos";
+    $("t-campana").setAttribute("transform", `translate(${nuevos > 0 ? 24 : 45} 21)`);
+    $("cuenta").textContent = nuevos > 99 ? "99+" : nuevos;
 
     const filas = [], mensajes = EJEMPLOS.filter(([p]) => destinos().includes(p));
-    for (let i = 0; mensajes.length && i < VISIBLES; i++) {
-      const [plataforma, nombre, texto] = mensajes[(ultimo - VISIBLES + i) % mensajes.length];
-      const arriba = 318 + i * 59, etiqueta = plataforma === "Twitch" ? 60 : 74;
+    for (let i = 0; mensajes.length && i < forma.entran; i++) {
+      const [plataforma, nombre, texto] = mensajes[(ultimo - forma.entran + i) % mensajes.length];
+      const arriba = 14 + i * MENSAJE, etiqueta = plataforma === "Twitch" ? 60 : 74;
       filas.push(
         crear("rect", { x: 24, y: arriba, width: etiqueta, height: 22, rx: 6, fill: "none", stroke: COLOR[plataforma], "stroke-width": 1.5 }),
         crear("text", { x: 24 + etiqueta / 2, y: arriba + 16, "font-size": 14, fill: COLOR[plataforma], "text-anchor": "middle" }, plataforma),
@@ -302,48 +275,68 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
         crear("text", { x: 24, y: arriba + 43, "font-size": 18, fill: "#f4f8f5" }, texto));
     }
     $("mensajes").replaceChildren(...filas);
+    $("marco-chat").setAttribute("height", alturaChat() - 2);
 
-    for (const t of document.querySelectorAll("[data-toque=chat]")) {
-      t.setAttribute("aria-expanded", String(abierto));
-      t.setAttribute("aria-label", abierto ? "Colapsar el chat" : `Abrir el chat, ${nuevos} ${nuevos === 1 ? "mensaje nuevo" : "mensajes nuevos"}`);
-    }
-    const mensajesNuevos = solo() ? "" : `, ${nuevos} ${nuevos === 1 ? "mensaje nuevo" : "mensajes nuevos"}`;
     const mal = [!aire.mic && "micrófono silenciado", aire.pausa && "grabación en pausa"].filter(Boolean).map(t => ", " + t).join("");
-    for (const t of document.querySelectorAll("[data-toque]")) {
-      const que = t.dataset.toque;
-      mostrarToque(t, que === "tira" ? chica() : !chica() && (que === "chat" ? !solo() : ["mover", "controles"].includes(que) || controles()));
-      if (que === "tira") { t.setAttribute("width", largo); t.setAttribute("aria-label", "Abrir la ventanita" + mensajesNuevos + mal); }
-      if (que === "chat") t.setAttribute("y", 257 + corrido());
-      if (que === "controles") { t.setAttribute("aria-expanded", String(controles())); t.setAttribute("aria-label", controles() ? "Colapsar los controles" : "Abrir los controles"); }
-    }
+    const c = document.querySelector("[data-toque=controles]"), v = document.querySelector("[data-toque=chat]");
+    c.setAttribute("width", m);
+    c.setAttribute("aria-expanded", String(controles())); c.setAttribute("aria-label", "Controles" + mal);
+    v.setAttribute("aria-expanded", String(chat()));
+    v.setAttribute("aria-label", "Chat" + (nuevos ? `, ${nuevos} ${nuevos === 1 ? "mensaje nuevo" : "mensajes nuevos"}` : ""));
     dibujarAire();
   };
   // En pantallas chicas la ventanita no se achica con el juego: tiene que poder tocarse.
   const escala = () => { const w = $("escena").clientWidth; return Math.max(w / 1920, Math.min(320, w - 24) / 420, .1); };
+  // Hacia dónde se abre y cuántos mensajes entran. No cambia mientras se arrastra.
+  const forma = { abajo: true, entran: VISIBLES };
+  const alturaChat = () => forma.entran * MENSAJE + 12;
+  const margen = () => { const k = escala(); return Math.max(12, Math.min(32 * k, ($("escena").clientWidth - PANEL * k) / 2)); };
+  // Lugar de la tirita en píxeles. No depende de lo que esté abierto.
+  const tirita = () => {
+    const k = escala(), e = $("escena"), m = margen();
+    return { x: m + lugar.x * (e.clientWidth - ancho() * k - 2 * m), y: m + lugar.y * (e.clientHeight - ALTO * k - 2 * m) };
+  };
   const colocar = () => {
-    const k = escala(), e = $("escena"), margen = Math.max(12, 32 * k), v = $("ventana").style;
-    v.width = ancho() * k + "px"; v.height = altura() * k + "px";
-    v.left = margen + lugar.x * (e.clientWidth - ancho() * k - 2 * margen) + "px";
-    v.top = margen + lugar.y * (e.clientHeight - altura() * k - 2 * margen) + "px";
+    const k = escala(), e = $("escena"), m = margen(), t = tirita(), partes = [];
+    if (!arrastrada) {
+      forma.abajo = lugar.y <= .5;
+      const hay = (forma.abajo ? e.clientHeight - m - t.y - ALTO * k : t.y - m) / k - SEPARA;
+      forma.entran = Math.max(1, Math.min(VISIBLES, Math.floor((hay - (controles() ? CONTROLES + SEPARA : 0) - 12) / MENSAJE)));
+    }
+    if (controles()) partes.push(["p-controles", CONTROLES]);
+    if (chat()) partes.push(["p-chat", alturaChat()]);
+    // Cada parte se alinea con el lado más cercano, sin salirse de la pantalla.
+    const px = Math.max(m, Math.min(e.clientWidth - m - PANEL * k, lugar.x > .5 ? t.x + (ancho() - PANEL) * k : t.x));
+    const x = (px - t.x) / k;
+    let y = forma.abajo ? ALTO : 0;
+    for (const [id, alto] of partes) {
+      y += forma.abajo ? SEPARA : -SEPARA - alto;
+      $(id).setAttribute("transform", `translate(${x} ${y})`);
+      if (forma.abajo) y += alto;
+    }
+    // La tirita es el punto 0,0 del dibujo: lo demás crece alrededor.
+    const x0 = partes.length ? Math.min(0, x) : 0, x1 = partes.length ? Math.max(ancho(), x + PANEL) : ancho();
+    const y0 = Math.min(0, y), y1 = Math.max(ALTO, y), v = $("ventana");
+    v.setAttribute("viewBox", `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
+    v.style.width = (x1 - x0) * k + "px"; v.style.height = (y1 - y0) * k + "px";
+    v.style.left = t.x + x0 * k + "px"; v.style.top = t.y + y0 * k + "px";
   };
   const llevar = (x, y) => {
-    const k = escala(), e = $("escena"), margen = Math.max(12, 32 * k), entre = n => Math.max(0, Math.min(1, n));
-    lugar.x = entre((x - margen) / Math.max(1, e.clientWidth - ancho() * k - 2 * margen));
-    lugar.y = entre((y - margen) / Math.max(1, e.clientHeight - altura() * k - 2 * margen));
+    const k = escala(), e = $("escena"), m = margen(), entre = n => Math.max(0, Math.min(1, n));
+    lugar.x = entre((x - m) / Math.max(1, e.clientWidth - ancho() * k - 2 * m));
+    lugar.y = entre((y - m) / Math.max(1, e.clientHeight - ALTO * k - 2 * m));
     colocar();
   };
-  const mostrarToque = (t, si) => si ? t.removeAttribute("display") : t.setAttribute("display", "none");
 
   const dibujarAire = () => {
-    $("vivo").textContent = "Vivo " + reloj(aire.vivo);
     $("rec").textContent = !graba() ? "Sin grabar" : aire.pausa ? "En pausa" : "REC " + reloj(aire.rec);
-    $("rec-fondo").setAttribute("fill", graba() && !aire.pausa ? "#e5484d" : "#1d454b");
+    $("rec-punto").setAttribute("fill", graba() && !aire.pausa ? "#e5484d" : "#4f7d7f");
     mostrar("pausa", !aire.pausa); mostrar("seguir", aire.pausa);
     $("pausa-texto").textContent = aire.pausa ? "Seguir" : "Pausar";
     mostrar("mic-raya", !aire.mic);
     $("datos").textContent = aire.foto > 0 ? "Foto guardada" : "60 fps · 0 perdidos · 121 GB";
-    $("t-tiempo").textContent = reloj(solo() ? aire.rec : aire.vivo);
-    $("t-punto").setAttribute("fill", solo() && aire.pausa ? "#b9d0cc" : "#e5484d");
+    $("tiempo").textContent = reloj(solo() ? aire.rec : aire.vivo);
+    $("punto").setAttribute("fill", solo() && aire.pausa ? "#b9d0cc" : "#e5484d");
     $("mic").setAttribute("aria-pressed", String(!aire.mic));
     $("mic").textContent = aire.mic ? "Silenciar" : "Silenciado";
     $("aire").textContent = !solo() ? "En vivo " + reloj(aire.vivo) : aire.pausa ? "En pausa" : "Grabando " + reloj(aire.rec);
@@ -401,7 +394,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     document.body.dataset.momento = momento;
     if (momento === "preparar") delete document.body.dataset.solo;
     if (momento === "preparar") Object.assign(aire, { vivo: 0, rec: 0, pausa: false, foto: 0 });
-    if (antes === "preparar") nuevos = 0;
+    if (antes === "preparar") { nuevos = 0; Object.assign(estado, { controles: false, chat: false }); }
     dibujarMomento(); dibujar(); dibujarSalida();
     scrollTo({ top: 0, behavior: "instant" });
     $(achica ? "escena" : "grande").focus({ preventScroll: true });
@@ -424,9 +417,10 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       $("grande").animate([{ transform: e, opacity: .3 }, { transform: "none", opacity: 1 }], tiempo);
     }
   };
-  const cambiar = nuevo => {
-    Object.assign(estado, nuevo);
-    if (estado.v === "abierto") nuevos = 0;
+  // Abre o cierra una sola parte. La otra queda como estaba.
+  const abrir = parte => {
+    estado[parte] = !estado[parte];
+    if (estado.chat) nuevos = 0;
     dibujar();
   };
   const HACER = {
@@ -435,52 +429,44 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     mic: () => { aire.mic = !aire.mic; dibujar(); },
     foto: () => { aire.foto = 2; dibujarAire(); },
     agrandar: () => ir("agrandada"),
-    controles: () => cambiar({ c: controles() ? "colapsado" : "abierto" }),
-    // Al solo grabar no se toca el chat, que no está a la vista.
-    tira: () => cambiar(solo() ? { c: "abierto" } : { c: "abierto", v: "abierto" }),
-    mover: () => {},
-    chat: () => cambiar({ v: estado.v === "abierto" ? "colapsado" : "abierto" }),
+    controles: () => abrir("controles"),
+    chat: () => abrir("chat"),
   };
 
   // Zonas para tocar, un poco más grandes que el dibujo para acertarles con el dedo.
   const ETIQUETAS = { terminar: "Terminar", pausa: "", mic: "", foto: "Sacar una foto", agrandar: "Volver a la pantalla grande" };
-  const toque = (que, medidas, etiqueta) => {
+  const toque = (que, donde, medidas, etiqueta) => {
     const t = crear("rect", { class: "tocar", fill: "#fff", "fill-opacity": 0, role: "button", tabindex: 0, "data-toque": que, ...medidas });
     if (etiqueta) t.setAttribute("aria-label", etiqueta);
-    // Si lo que se tocó ya no está, el foco pasa a la flecha que quedó a la vista.
-    const hacer = () => { HACER[que](); if (t.hasAttribute("display")) $("toques").querySelector(":is([data-toque=tira],[data-toque=controles]):not([display])")?.focus({ preventScroll: true }); };
-    t.addEventListener("click", hacer);
-    t.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); hacer(); } });
-    $("toques").append(t);
+    t.addEventListener("click", HACER[que]);
+    t.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); HACER[que](); } });
+    $(donde).append(t);
   };
-  toque("mover", { x: 8, y: 6, width: 404, height: 50, rx: 10 }, "Mover la ventanita con las flechas");
-  Object.keys(ETIQUETAS).forEach((que, i) => toque(que, { x: 24 + i * 76, y: 160, width: 68, height: 88, rx: 10 }, ETIQUETAS[que]));
-  toque("controles", { x: 8, y: 105, width: 404, height: 54, rx: 8 });
-  toque("tira", { x: 0, y: -10, width: 250, height: 64, rx: 16 });
-  toque("chat", { x: 8, y: 257, width: 404, height: 60, rx: 8 });
+  toque("controles", "tira", { x: 0, y: -10, height: 64, rx: 16 });
+  toque("chat", "t-chat", { x: 0, y: -10, width: 90, height: 64, rx: 16 });
+  Object.keys(ETIQUETAS).forEach((que, i) => toque(que, "p-controles", { x: 24 + i * 76, y: 14, width: 68, height: 88, rx: 10 }, ETIQUETAS[que]));
 
   // La ventanita se arrastra desde cualquier parte. Hasta moverla un poco, cuenta como un toque.
-  let tomada = null, arrastrada = false;
   $("ventana").addEventListener("pointerdown", e => {
-    const v = $("ventana").getBoundingClientRect(), p = $("escena").getBoundingClientRect();
-    tomada = { x: e.clientX, y: e.clientY, dx: e.clientX - v.left + p.left, dy: e.clientY - v.top + p.top }; arrastrada = false;
+    const t = tirita();
+    tomada = { x: e.clientX, y: e.clientY, dx: e.clientX - t.x, dy: e.clientY - t.y }; movida = arrastrada = false;
   });
   // Se escucha en toda la página: un movimiento rápido sale enseguida de la ventanita.
   addEventListener("pointermove", e => {
     if (!tomada) return;
     if (!arrastrada && Math.hypot(e.clientX - tomada.x, e.clientY - tomada.y) < 7) return;
-    arrastrada = true;
+    movida = arrastrada = true;
     llevar(e.clientX - tomada.dx, e.clientY - tomada.dy);
   });
-  for (const fin of ["pointerup", "pointercancel"]) addEventListener(fin, () => { tomada = null; });
-  $("ventana").addEventListener("click", e => { if (arrastrada) { e.stopPropagation(); arrastrada = false; } }, true);
+  for (const fin of ["pointerup", "pointercancel"]) addEventListener(fin, () => { tomada = null; if (arrastrada) { arrastrada = false; dibujar(); } });
+  $("ventana").addEventListener("click", e => { if (movida) { e.stopPropagation(); movida = false; } }, true);
   $("ventana").addEventListener("keydown", e => {
     const p = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key];
     if (!p) return;
     e.preventDefault();
-    llevar(parseFloat($("ventana").style.left) + p[0], parseFloat($("ventana").style.top) + p[1]);
+    const t = tirita(); llevar(t.x + p[0], t.y + p[1]); dibujar();
   });
-  addEventListener("resize", colocar);
+  addEventListener("resize", dibujar);
 
   for (const f in FUENTES) {
     const fila = document.createElement("div"), boton = document.createElement("button"), etiqueta = document.createElement("label"), marca = document.createElement("input");
@@ -525,7 +511,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     const cuadro = ahora => {
       inicio ??= ahora;
       const t = Math.min((ahora - inicio) / 650, 1);
-      for (const id of ["campana", "t-campana"]) $(id).setAttribute("transform", `rotate(${(16 * Math.sin(t * Math.PI * 5) * (1 - t)).toFixed(2)} 340 276)`);
+      $("campana").setAttribute("transform", `rotate(${(16 * Math.sin(t * Math.PI * 5) * (1 - t)).toFixed(2)} 0 -13)`);
       if (t < 1) balanceo = requestAnimationFrame(cuadro);
     };
     balanceo = requestAnimationFrame(cuadro);
@@ -534,7 +520,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   setInterval(() => {
     if (document.hidden || !enVivo()) return;
     ultimo++;
-    if (estado.v !== "abierto" && !solo()) { nuevos++; mover(); }
+    if (!chat() && !solo()) { nuevos++; mover(); }
     dibujar();
   }, CADA);
   setInterval(() => {
