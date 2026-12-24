@@ -11,7 +11,8 @@ El nombre viene de ahí: por la mirilla ves vos, y del otro lado no te ven.
 
 ## El chat
 
-Es solo para leer. Se puede colapsar, y en ese caso una campanita muestra cuántos mensajes nuevos entraron.
+Es solo para leer. Se puede colapsar, y en ese caso una campanita sin sonido muestra cuántos mensajes nuevos
+entraron y se mueve con cada uno.
 
 Lo que dice la documentación oficial, leída el 24/12/2026. Todavía no se probó nada.
 

@@ -22,7 +22,7 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | El chat es solo para leer | Decidido |
 | 24/12/2026 | El chat se puede colapsar | Decidido |
 | 24/12/2026 | Con el chat colapsado, una campanita muestra cuántos mensajes nuevos entraron | Decidido |
-| 24/12/2026 | Si la campanita suena. El sonido podría colarse en la grabación si se graba el audio de la PC | Por definir |
+| 24/12/2026 | La campanita no suena: hace un movimiento cuando entra un mensaje nuevo | Decidido |
 | 24/12/2026 | Cómo se conecta el chat ([lo investigado](PRODUCT.md#el-chat)) | Por definir |
 | 24/12/2026 | Sacar TikTok LIVE | Decidido |
 | 24/12/2026 | Sacar el celular como fuente | Decidido |
@@ -40,4 +40,6 @@ Estados: **decidido**, **por definir** y **hecho**.
 
 ## Ideas
 
-Todavía no hay ninguna anotada.
+| Fecha | Qué | Estado |
+| --- | --- | --- |
+| 24/12/2026 | Más adelante, quizás, un sonido pequeño cuando entra un mensaje. No debería salir en la grabación ni en la transmisión | Por definir |

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Maqueta de la ventanita</title>
-<meta name="claude:search" content="Maqueta de una ventanita flotante para grabar y transmitir juegos con un solo monitor. Muestra la ventanita sobre una captura de un videojuego en 16:9 y, aparte, la misma imagen como la recibe el público, sin la ventanita. Se puede cambiar de esquina y esconder el chat.">
+<meta name="claude:search" content="Maqueta de una ventanita flotante para grabar y transmitir juegos con un solo monitor. Muestra la ventanita sobre una captura de un videojuego en 16:9 y, aparte, la misma imagen como la recibe el público, sin la ventanita. Se puede cambiar de esquina y colapsar el chat, con una campanita que cuenta los mensajes nuevos.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <style>
@@ -24,7 +24,8 @@ fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px;align-i
 legend{float:left;padding:0;margin-right:6px;color:var(--suave)}
 button{font:inherit;font-size:16px;min-height:44px;padding:8px 16px;border-radius:22px;border:1px solid #4f7d7f;background:transparent;color:var(--tinta);cursor:pointer}
 button[aria-pressed=true]{background:var(--sol);border-color:var(--sol);color:#1b2a22;font-weight:600}
-button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}
+button:focus-visible,a:focus-visible,.tocar:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.tocar{cursor:pointer}.tocar:hover{fill-opacity:.08}
 .publico{background:var(--hondo)}
 .cerca{display:flex;flex-wrap:wrap;gap:28px 56px;align-items:center}
 .cerca>svg{flex:0 1 380px;width:100%;max-width:380px;height:auto}
@@ -36,69 +37,65 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
 </head>
 <body>
 
-<!-- La ventanita, dibujada una sola vez. "completa" lleva chat; "corta" no. -->
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" font-family="'Segoe UI',system-ui,Inter,sans-serif">
+<!-- La ventanita, dibujada una sola vez. Se usa en la escena y en "De cerca". -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <symbol id="cabeza" viewBox="0 0 420 262">
-      <text x="24" y="42" font-size="22" font-weight="700" fill="#f4f8f5" data-nombre=""></text>
-      <g fill="none" stroke="#ffd35c" stroke-width="2.4" stroke-linecap="round">
-        <path d="M226 35q13-14 26 0q-13 14-26 0z"/><circle cx="239" cy="35" r="3"/><path d="M228 46L250 24"/>
-      </g>
-      <text x="396" y="41" font-size="17" fill="#ffd35c" text-anchor="end">Solo la ves vos</text>
+    <g id="dibujo" font-family="'Segoe UI',system-ui,Inter,sans-serif">
+      <rect id="marco" x="1" y="1" width="418" height="558" rx="16" fill="#0b2226" fill-opacity=".94" stroke="#ffd35c" stroke-width="2"/>
+    <text x="24" y="42" font-size="22" font-weight="700" fill="#f4f8f5" data-nombre=""></text>
+    <g fill="none" stroke="#ffd35c" stroke-width="2.4" stroke-linecap="round">
+      <path d="M226 35q13-14 26 0q-13 14-26 0z"/><circle cx="239" cy="35" r="3"/><path d="M228 46L250 24"/>
+    </g>
+    <text x="396" y="41" font-size="17" fill="#ffd35c" text-anchor="end">Solo la ves vos</text>
 
-      <rect x="24" y="62" width="180" height="42" rx="8" fill="#d63a3a"/>
-      <circle cx="44" cy="83" r="7" fill="#fff"/>
-      <text x="60" y="90" font-size="19" font-weight="700" fill="#fff">REC 00:12:48</text>
-      <rect x="216" y="62" width="180" height="42" rx="8" fill="#d63a3a"/>
-      <path d="M230 74l15 9l-15 9z" fill="#fff"/>
-      <text x="254" y="90" font-size="19" font-weight="700" fill="#fff">Vivo 00:12:31</text>
+    <rect x="24" y="62" width="180" height="42" rx="8" fill="#d63a3a"/>
+    <circle cx="44" cy="83" r="7" fill="#fff"/>
+    <text x="60" y="90" font-size="19" font-weight="700" fill="#fff">REC 00:12:48</text>
+    <rect x="216" y="62" width="180" height="42" rx="8" fill="#d63a3a"/>
+    <path d="M230 74l15 9l-15 9z" fill="#fff"/>
+    <text x="254" y="90" font-size="19" font-weight="700" fill="#fff">Vivo 00:12:31</text>
 
-      <text x="24" y="134" font-size="17" fill="#b9d0cc">60 fps</text>
-      <text x="104" y="134" font-size="17" fill="#b9d0cc">0 cuadros perdidos</text>
-      <text x="396" y="134" font-size="17" fill="#b9d0cc" text-anchor="end">Disco 121 GB</text>
+    <text x="24" y="134" font-size="17" fill="#b9d0cc">60 fps</text>
+    <text x="104" y="134" font-size="17" fill="#b9d0cc">0 cuadros perdidos</text>
+    <text x="396" y="134" font-size="17" fill="#b9d0cc" text-anchor="end">Disco 121 GB</text>
 
-      <g fill="#1d454b"><rect x="24" y="152" width="84" height="88" rx="10"/><rect x="120" y="152" width="84" height="88" rx="10"/><rect x="216" y="152" width="84" height="88" rx="10"/><rect x="312" y="152" width="84" height="88" rx="10"/></g>
-      <g fill="#f4f8f5">
-        <rect x="54" y="170" width="24" height="24" rx="3"/>
-        <rect x="151" y="170" width="8" height="24" rx="2"/><rect x="165" y="170" width="8" height="24" rx="2"/>
-        <rect x="251" y="166" width="14" height="20" rx="7"/>
-      </g>
-      <g fill="none" stroke="#f4f8f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M245 180a13 13 0 0 0 26 0M258 193v5"/>
-        <path d="M338 175h7l3-5h12l3 5h7v20h-32z"/><circle cx="354" cy="184" r="5.5"/>
-      </g>
-      <g font-size="15" fill="#f4f8f5" text-anchor="middle"><text x="66" y="225">Detener</text><text x="162" y="225">Pausar</text><text x="258" y="225">Micrófono</text><text x="354" y="225">Foto</text></g>
-    </symbol>
-
-    <symbol id="corta" viewBox="0 0 420 262">
-      <rect x="1" y="1" width="418" height="260" rx="16" fill="#0b2226" fill-opacity=".94" stroke="#ffd35c" stroke-width="2"/>
-      <use href="#cabeza" width="420" height="262"/>
-    </symbol>
-
-    <symbol id="completa" viewBox="0 0 420 560">
-      <rect x="1" y="1" width="418" height="558" rx="16" fill="#0b2226" fill-opacity=".94" stroke="#ffd35c" stroke-width="2"/>
-      <use href="#cabeza" width="420" height="262"/>
+    <g fill="#1d454b"><rect x="24" y="152" width="84" height="88" rx="10"/><rect x="120" y="152" width="84" height="88" rx="10"/><rect x="216" y="152" width="84" height="88" rx="10"/><rect x="312" y="152" width="84" height="88" rx="10"/></g>
+    <g fill="#f4f8f5">
+      <rect x="54" y="170" width="24" height="24" rx="3"/>
+      <rect x="151" y="170" width="8" height="24" rx="2"/><rect x="165" y="170" width="8" height="24" rx="2"/>
+      <rect x="251" y="166" width="14" height="20" rx="7"/>
+    </g>
+    <g fill="none" stroke="#f4f8f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M245 180a13 13 0 0 0 26 0M258 193v5"/>
+      <path d="M338 175h7l3-5h12l3 5h7v20h-32z"/><circle cx="354" cy="184" r="5.5"/>
+    </g>
+    <g font-size="15" fill="#f4f8f5" text-anchor="middle"><text x="66" y="225">Detener</text><text x="162" y="225">Pausar</text><text x="258" y="225">Micrófono</text><text x="354" y="225">Foto</text></g>
+  
       <path d="M24 262H396" stroke="#2f5a60" stroke-width="2"/>
-      <text x="24" y="296" font-size="18" font-weight="700" fill="#f4f8f5">Chat</text>
-      <text x="396" y="296" font-size="17" fill="#b9d0cc" text-anchor="end">34 mirando</text>
-      <g font-size="18" fill="#f4f8f5">
-        <text x="24" y="332" font-weight="700" fill="#8fd6ff">lucho_mdz</text><text x="24" y="356">¡Cuidado con el grandote!</text>
-        <text x="24" y="390" font-weight="700" fill="#ffb37a">Vale</text><text x="24" y="414">¿Qué juego es?</text>
-        <text x="24" y="448" font-weight="700" fill="#b7f0a0">tomi.gg</text><text x="24" y="472">Se escucha perfecto</text>
-        <text x="24" y="506" font-weight="700" fill="#ffa3b5">Caro_L</text><text x="24" y="530">Recién llego, ¿cómo va?</text>
+      <path id="flecha" d="M26 293l8-9l8 9" fill="none" stroke="#f4f8f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="54" y="296" font-size="18" font-weight="700" fill="#f4f8f5">Chat</text>
+      <text id="lectura" x="396" y="296" font-size="16" fill="#b9d0cc" text-anchor="end">Solo para leer</text>
+      <g id="aviso" display="none">
+        <text id="nuevos" x="312" y="296" font-size="17" fill="#f4f8f5" text-anchor="end"></text>
+        <path id="campana" d="M328 298h24c-3-3-4-6-4-13a8 8 0 0 0-16 0c0 7-1 10-4 13zM337 302a3.5 3.5 0 0 0 6 0" fill="none" stroke="#ffd35c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <g id="globo"><rect x="358" y="270" width="38" height="24" rx="12" fill="#ffd35c"/><text id="cuenta" x="377" y="288" font-size="16" font-weight="700" fill="#1b2a22" text-anchor="middle"></text></g>
       </g>
-    </symbol>
+      <g id="mensajes"></g>
+    </g>
   </defs>
 </svg>
 
 <main>
   <section class="banda">
     <h1><span data-nombre=""></span> sobre tu juego</h1>
-    <p>Es una maqueta para decidir el diseño: los botones de la ventanita todavía no hacen nada.</p>
+    <p>Es una maqueta para decidir el diseño. Podés mover la ventanita y colapsar el chat con su flecha. Los demás botones todavía no hacen nada.</p>
     <div class="titulo"><h2>Lo que ves vos</h2><span>El juego, con la ventanita encima</span></div>
-    <svg class="escena" id="escena" viewBox="0 0 1920 1080" role="img" aria-label="Captura de un videojuego en 16:9 con la ventanita flotante encima: grabación, transmisión, controles y chat">
+    <svg class="escena" id="escena" viewBox="0 0 1920 1080" role="group" aria-label="Captura de un videojuego en 16:9 con la ventanita flotante encima: grabación, transmisión, controles y chat">
       <image href="images/veloren-hunt-for-treasures.jpg" width="1920" height="1080"/>
-      <use id="ventana" href="#completa" x="1468" y="32" width="420" height="560"/>
+      <g id="ventana" transform="translate(1468 32)">
+        <use href="#dibujo"/>
+        <rect class="tocar" fill="#fff" fill-opacity="0" x="8" y="264" width="404" height="48" rx="8" role="button" tabindex="0" aria-expanded="true" aria-label="Chat"/>
+      </g>
     </svg>
     <div class="mandos">
       <fieldset id="esquinas"><legend>Lugar</legend>
@@ -107,9 +104,9 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
         <button type="button" data-x="i" data-y="b" aria-pressed="false">Abajo izquierda</button>
         <button type="button" data-x="d" data-y="b" aria-pressed="false">Abajo derecha</button>
       </fieldset>
-      <fieldset id="chat"><legend>Tamaño</legend>
-        <button type="button" data-v="completa" aria-pressed="true">Con chat</button>
-        <button type="button" data-v="corta" aria-pressed="false">Sin chat</button>
+      <fieldset id="chat"><legend>Chat</legend>
+        <button type="button" data-v="abierto" aria-pressed="true">Abierto</button>
+        <button type="button" data-v="colapsado" aria-pressed="false">Colapsado</button>
       </fieldset>
     </div>
   </section>
@@ -121,15 +118,19 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
 
   <section class="banda">
     <div class="cerca">
-      <svg viewBox="0 0 420 560" role="img" aria-label="La ventanita de cerca"><use href="#completa" width="420" height="560"/></svg>
+      <svg viewBox="0 0 420 560" role="group" aria-label="La ventanita de cerca">
+        <use href="#dibujo"/>
+        <rect class="tocar" fill="#fff" fill-opacity="0" x="8" y="264" width="404" height="48" rx="8" role="button" tabindex="0" aria-expanded="true" aria-label="Chat"/>
+      </svg>
       <div>
         <h2>De cerca</h2>
         <dl>
           <dt>Estado</dt><dd>Si estás grabando y en vivo, hace cuánto, y si se pierden cuadros o falta disco.</dd>
           <dt>Controles</dt><dd>Detener, pausar, silenciar el micrófono y sacar una foto de la pantalla.</dd>
-          <dt>Chat</dt><dd>Los últimos mensajes. Se puede esconder para que tape menos.</dd>
+          <dt>Chat</dt><dd>Los últimos mensajes de Twitch y YouTube, solo para leer. Si lo colapsás, una campanita cuenta los mensajes nuevos y se mueve cuando entra uno. No suena.</dd>
         </dl>
         <p>Para que quede oculta hace falta Windows 10 versión 2004 o más nuevo.</p>
+        <p><strong>Por definir:</strong> el diseño final, los colores y qué avisa el programa si Windows no puede ocultar la ventanita. Todo se anota en <a href="https://github.com/sebasechazu/mirilla/blob/main/cambios.md">cambios.md</a>.</p>
       </div>
     </div>
   </section>
@@ -146,23 +147,102 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
   document.querySelectorAll("[data-nombre]").forEach(e => { e.textContent = NOMBRE; });
   document.title = NOMBRE + ": maqueta de la ventanita";
 
-  const ventana = document.getElementById("ventana");
-  const alto = { completa: 560, corta: 262 };
-  const estado = { x: "d", y: "a", v: "completa" };
-  const dibujar = () => {
-    ventana.setAttribute("href", "#" + estado.v);
-    ventana.setAttribute("height", alto[estado.v]);
-    ventana.setAttribute("x", estado.x === "i" ? 32 : 1920 - 420 - 32);
-    ventana.setAttribute("y", estado.y === "a" ? 32 : 1080 - alto[estado.v] - 32);
+  // Mensajes de ejemplo: [plataforma, nombre, texto].
+  const EJEMPLOS = [
+    ["Twitch", "lucho_mdz", "¡Cuidado con el grandote!"],
+    ["YouTube", "Vale", "¿Qué juego es?"],
+    ["Twitch", "tomi.gg", "Se escucha perfecto"],
+    ["YouTube", "Caro L", "Recién llego, ¿cómo va?"],
+    ["Twitch", "nacho_77", "Abrí el cofre de la izquierda"],
+    ["YouTube", "Pablo R", "Saludos desde Córdoba"],
+    ["Twitch", "meli_juega", "Jajaja, casi te agarra"],
+    ["YouTube", "Santi", "¿Lo jugás en difícil?"],
+    ["Twitch", "agus.dev", "Buenísimo cómo se ve"],
+    ["YouTube", "Romi", "Subí un poco el micrófono"],
+  ];
+  const COLOR = { Twitch: "#c9b6ff", YouTube: "#ffb3a7" };
+  const VISIBLES = 4, CADA = 3500;
+  const $ = id => document.getElementById(id);
+  const estado = { x: "d", y: "a", v: "abierto" };
+  let ultimo = VISIBLES, nuevos = 0;
+
+  const crear = (tipo, atributos, texto) => {
+    const e = document.createElementNS("http://www.w3.org/2000/svg", tipo);
+    for (const a in atributos) e.setAttribute(a, atributos[a]);
+    if (texto) e.textContent = texto;
+    return e;
   };
-  for (const grupo of ["esquinas", "chat"]) {
-    const botones = document.querySelectorAll("#" + grupo + " button");
-    botones.forEach(b => b.addEventListener("click", () => {
-      Object.assign(estado, b.dataset);
-      botones.forEach(o => o.setAttribute("aria-pressed", String(o === b)));
-      dibujar();
-    }));
+  const mostrar = (id, si) => si ? $(id).removeAttribute("display") : $(id).setAttribute("display", "none");
+
+  const dibujar = () => {
+    const abierto = estado.v === "abierto", alto = abierto ? 560 : 320;
+    const x = estado.x === "i" ? 32 : 1920 - 420 - 32, y = estado.y === "a" ? 32 : 1080 - alto - 32;
+    $("ventana").setAttribute("transform", `translate(${x} ${y})`);
+    $("marco").setAttribute("height", alto - 2);
+    $("flecha").setAttribute("d", abierto ? "M26 293l8-9l8 9" : "M26 285l8 9l8-9");
+    for (const id of ["lectura", "mensajes"]) mostrar(id, abierto);
+    mostrar("aviso", !abierto);
+    mostrar("globo", nuevos > 0);
+    $("cuenta").textContent = nuevos > 99 ? "99+" : nuevos;
+    $("nuevos").textContent = nuevos === 0 ? "Sin mensajes nuevos" : nuevos === 1 ? "Mensaje nuevo" : "Mensajes nuevos";
+
+    const filas = [];
+    for (let i = 0; i < VISIBLES; i++) {
+      const [plataforma, nombre, texto] = EJEMPLOS[(ultimo - VISIBLES + i) % EJEMPLOS.length];
+      const arriba = 318 + i * 59, ancho = plataforma === "Twitch" ? 60 : 74;
+      filas.push(
+        crear("rect", { x: 24, y: arriba, width: ancho, height: 22, rx: 6, fill: "none", stroke: COLOR[plataforma], "stroke-width": 1.5 }),
+        crear("text", { x: 24 + ancho / 2, y: arriba + 16, "font-size": 14, fill: COLOR[plataforma], "text-anchor": "middle" }, plataforma),
+        crear("text", { x: 34 + ancho, y: arriba + 17, "font-size": 17, "font-weight": 700, fill: "#f4f8f5" }, nombre),
+        crear("text", { x: 24, y: arriba + 43, "font-size": 18, fill: "#f4f8f5" }, texto));
+    }
+    $("mensajes").replaceChildren(...filas);
+
+    for (const grupo of ["esquinas", "chat"])
+      for (const b of document.querySelectorAll("#" + grupo + " button"))
+        b.setAttribute("aria-pressed", String(Object.entries(b.dataset).every(([c, v]) => estado[c] === v)));
+    for (const t of document.querySelectorAll(".tocar")) {
+      t.setAttribute("aria-expanded", String(abierto));
+      t.setAttribute("aria-label", abierto ? "Colapsar el chat" : `Abrir el chat, ${nuevos} mensajes nuevos`);
+    }
+  };
+  const cambiar = nuevo => {
+    Object.assign(estado, nuevo);
+    if (estado.v === "abierto") nuevos = 0;
+    dibujar();
+  };
+
+  for (const b of document.querySelectorAll(".mandos button")) b.addEventListener("click", () => cambiar(b.dataset));
+  for (const t of document.querySelectorAll(".tocar")) {
+    const alternar = () => cambiar({ v: estado.v === "abierto" ? "colapsado" : "abierto" });
+    t.addEventListener("click", alternar);
+    t.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); alternar(); }
+    });
   }
+  // La campanita se balancea poco más de medio segundo. Si el sistema pide menos movimiento, solo cambia el número.
+  const menosMovimiento = matchMedia("(prefers-reduced-motion: reduce)");
+  let balanceo = 0;
+  const mover = () => {
+    if (menosMovimiento.matches) return;
+    cancelAnimationFrame(balanceo);
+    let inicio;
+    const cuadro = ahora => {
+      inicio ??= ahora;
+      const t = Math.min((ahora - inicio) / 650, 1);
+      $("campana").setAttribute("transform", `rotate(${(16 * Math.sin(t * Math.PI * 5) * (1 - t)).toFixed(2)} 340 276)`);
+      if (t < 1) balanceo = requestAnimationFrame(cuadro);
+    };
+    balanceo = requestAnimationFrame(cuadro);
+  };
+  // Cada tanto llega un mensaje. Con el chat colapsado, suma uno a la campanita.
+  setInterval(() => {
+    if (document.hidden) return;
+    ultimo++;
+    if (estado.v !== "abierto") { nuevos++; mover(); }
+    dibujar();
+  }, CADA);
+  dibujar();
 }
 </script>
 </body>
