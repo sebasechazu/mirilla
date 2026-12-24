@@ -173,7 +173,6 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       <g id="zona-chat"><path d="M24 262H396" stroke="#2f5a60" stroke-width="2"/>
       <path id="flecha" d="M26 293l8-9l8 9" fill="none" stroke="#f4f8f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
       <text x="54" y="296" font-size="18" font-weight="700" fill="#f4f8f5">Chat</text>
-      <text id="lectura" x="396" y="296" font-size="16" fill="#b9d0cc" text-anchor="end">Solo para leer</text>
       <g id="aviso" display="none">
         <text id="nuevos" x="312" y="296" font-size="17" fill="#f4f8f5" text-anchor="end"></text>
         <path id="campana" d="M328 298h24c-3-3-4-6-4-13a8 8 0 0 0-16 0c0 7-1 10-4 13zM337 302a3.5 3.5 0 0 0 6 0" fill="none" stroke="#ffd35c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
@@ -284,7 +283,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     $("t-flecha").setAttribute("transform", `translate(${donde + 4} 0)`);
     mostrar("t-aviso", !solo()); mostrar("t-globo", nuevos > 0);
     $("flecha").setAttribute("d", abierto ? "M26 293l8-9l8 9" : "M26 285l8 9l8-9");
-    for (const id of ["lectura", "mensajes"]) mostrar(id, abierto);
+    mostrar("mensajes", abierto);
     mostrar("aviso", !abierto);
     mostrar("zona-chat", !solo()); mostrar("zona-vivo", !solo());
     $("rec-fondo").setAttribute("width", solo() ? 372 : 180);
@@ -466,13 +465,14 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     const v = $("ventana").getBoundingClientRect(), p = $("escena").getBoundingClientRect();
     tomada = { x: e.clientX, y: e.clientY, dx: e.clientX - v.left + p.left, dy: e.clientY - v.top + p.top }; arrastrada = false;
   });
-  $("ventana").addEventListener("pointermove", e => {
+  // Se escucha en toda la página: un movimiento rápido sale enseguida de la ventanita.
+  addEventListener("pointermove", e => {
     if (!tomada) return;
     if (!arrastrada && Math.hypot(e.clientX - tomada.x, e.clientY - tomada.y) < 7) return;
-    if (!arrastrada) { arrastrada = true; $("ventana").setPointerCapture(e.pointerId); }
+    arrastrada = true;
     llevar(e.clientX - tomada.dx, e.clientY - tomada.dy);
   });
-  for (const fin of ["pointerup", "pointercancel"]) $("ventana").addEventListener(fin, () => { tomada = null; });
+  for (const fin of ["pointerup", "pointercancel"]) addEventListener(fin, () => { tomada = null; });
   $("ventana").addEventListener("click", e => { if (arrastrada) { e.stopPropagation(); arrastrada = false; } }, true);
   $("ventana").addEventListener("keydown", e => {
     const p = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key];
