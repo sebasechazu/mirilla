@@ -17,7 +17,6 @@ mod scene;
 mod hotkeys;
 mod tray;
 mod update;
-mod upscale;
 
 #[cfg(windows)]
 mod win;

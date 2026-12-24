@@ -175,8 +175,6 @@ struct Status {
     text: String,
     file: Option<PathBuf>,
     error: bool,
-    /// `file` is a recording (or a part of one) just saved: upscaled next, if that is on.
-    recording: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -402,8 +400,6 @@ pub struct App {
     updating: Updating,
     /// Files being written in the background (a stopped recording, a replay).
     jobs: Vec<JoinHandle<Status>>,
-    /// Recordings upscaled after they are saved (Settings › Output), one at a time.
-    upscaler: crate::upscale::Upscaler,
     /// Output files named this run, which may not exist yet.
     named: HashSet<PathBuf>,
     /// The Profile menu's dialogs.
@@ -478,7 +474,7 @@ impl App {
             preview_was_off: false,
             region_drag: None,
             camera_drag: None,
-            status: font_warning.map(|text| Status { text, file: None, error: true, recording: false }),
+            status: font_warning.map(|text| Status { text, file: None, error: true }),
             settings: None,
             cpu: CpuMeter { last: None, percent: 0.0 },
             actions,
@@ -499,7 +495,6 @@ impl App {
             update_dialog: false,
             updating: Updating::No,
             jobs: Vec::new(),
-            upscaler: Default::default(),
             named: HashSet::new(),
             profile_ui: Default::default(),
             confirm: None,
@@ -600,50 +595,6 @@ impl App {
         }
     }
 
-    /// `path` was saved: upscaled in the background once nothing records or streams, if
-    /// Settings › Output asks for it.
-    fn queue_upscale(&mut self, path: &Path) {
-        if self.config.post_upscale.enabled {
-            self.upscaler.push(crate::upscale::Job { input: path.to_owned(), settings: self.config.post_upscale.clone() });
-        }
-    }
-
-    /// Starts the next upscale (none while a recording or a stream runs, which also stops the
-    /// one running: it starts again after) and tells how the last one ended.
-    fn upscale_upkeep(&mut self, ctx: &egui::Context) {
-        use crate::upscale::Outcome;
-        let busy = self.is_recording() || self.is_streaming();
-        if let Some(outcome) = self.upscaler.tick(busy) {
-            match outcome {
-                Outcome::Done { output, encoder, took, replaced } => {
-                    let shown = crate::platform::sys::display_path(&output);
-                    let mut text = tr!("Escalado con {} en {} s: '{}'", "Upscaled with {} in {} s: '{}'", encoder.label(), took.as_secs(), shown.display());
-                    if replaced {
-                        text = format!("{text} · {}", tr!("original borrado", "original deleted"));
-                    }
-                    if self.config.notifications {
-                        crate::platform::sys::notify(&text);
-                    }
-                    self.set_status(text, Some(output), false);
-                }
-                Outcome::Skipped { size: (w, h) } => {
-                    self.set_status(tr!("Sin escalar: el vídeo ya mide {}×{}", "Not upscaled: the video is {}×{} already", w, h), None, false)
-                }
-                Outcome::Cancelled => self.set_status(tr!("Escalado cancelado", "Upscale cancelled"), None, false),
-                Outcome::NoFfmpeg => self.set_status(
-                    tr!("No se encontró FFmpeg: elígelo en Ajustes › Salida", "FFmpeg was not found: choose it in Settings › Output"),
-                    None,
-                    true,
-                ),
-                Outcome::Failed(e) => self.set_status(tr!("Error al escalar: {}", "Upscale failed: {}", e), None, true),
-                Outcome::Paused(_) => {}
-            }
-        }
-        if self.upscaler.view().is_some() {
-            ctx.request_repaint_after(Duration::from_millis(500));
-        }
-    }
-
     fn is_recording(&self) -> bool {
         matches!(self.rec, RecState::Active { recording: Some(_), .. })
     }
@@ -738,7 +689,7 @@ impl App {
     }
 
     fn set_status(&mut self, text: impl Into<String>, file: Option<PathBuf>, error: bool) {
-        self.status = Some(Status { text: text.into(), file, error, recording: false });
+        self.status = Some(Status { text: text.into(), file, error });
     }
 
     fn channel(&self, kind: InputKind) -> (bool, Option<String>, f32) {
@@ -1625,7 +1576,6 @@ impl App {
             }
         }
         self.split_upkeep(ctx);
-        self.upscale_upkeep(ctx);
         if let Some(e) = self.hotkeys.as_ref().and_then(GlobalHotkeys::take_error) {
             // The desktop took none of them: push-to-talk would keep Mic/Aux silent for good.
             self.set_push_to_talk(false);
@@ -1749,7 +1699,6 @@ impl App {
             match result {
                 Ok(path) => {
                     self.recording_finished(&path);
-                    self.queue_upscale(&path);
                     let msg = tr!("Grabación guardada en '{}'", "Recording saved to '{}'", crate::platform::sys::display_path(&path).display());
                     if self.config.notifications {
                         crate::platform::sys::notify(&msg);
@@ -1769,9 +1718,6 @@ impl App {
                 // A recording saved while the replay buffer goes on, a replay or a screenshot.
                 if let (false, Some(path)) = (status.error, &status.file) {
                     self.recording_finished(path);
-                    if status.recording {
-                        self.queue_upscale(path);
-                    }
                     if self.config.notifications {
                         crate::platform::sys::notify(&status.text);
                     }
@@ -2555,7 +2501,6 @@ impl App {
                     self.stream_ui.stats_open = true;
                 }
                 self.telemetry_labels(ui);
-                self.upscale_indicator(ui);
                 if let Some(release) = &self.update {
                     let text = tr!("Nueva versión {} disponible", "New version {} available", release.version);
                     let link = ui.add(egui::Label::new(RichText::new(text).small().color(ACCENT_BRIGHT).underline()).sense(Sense::click()));
@@ -2565,26 +2510,6 @@ impl App {
                 }
             });
         });
-    }
-
-    /// The upscale running (how far) or waiting, and a button cancelling them (laid out right to
-    /// left).
-    fn upscale_indicator(&mut self, ui: &mut egui::Ui) {
-        use crate::upscale::View;
-        let Some(view) = self.upscaler.view() else { return };
-        separator_dot(ui);
-        if ui.small_button("×").on_hover_text(tr!("Cancelar el escalado", "Cancel the upscale")).clicked() {
-            self.upscaler.cancel_all();
-        }
-        let text = match view {
-            View::Running { tag, percent, queued: 0 } => tr!("Escalando {} · {}%", "Upscaling {} · {}%", tag, percent),
-            View::Running { tag, percent, queued } => format!("{} (+{queued})", tr!("Escalando {} · {}%", "Upscaling {} · {}%", tag, percent)),
-            View::Queued(n) => tr!("Escalado en cola ({})", "Upscale queued ({})", n),
-        };
-        ui.label(telemetry(text, ACCENT_BRIGHT)).on_hover_text(tr!(
-            "Solo se ejecuta mientras no se graba ni se transmite.",
-            "Runs only while nothing is recording or streaming."
-        ));
     }
 
     /// Output rate and encoder while a session runs, free disk space, and the microphone warning
@@ -3134,8 +3059,6 @@ fn settings_page(
                 ui.end_row();
             });
             ui.add_space(8.0);
-            group_title(ui, tr!("Escalado tras la grabación", "Post-Recording Upscale"));
-            grid("upscale").show(ui, |ui| output_ui::upscale_rows(ui, c, frame));
         }
         SettingsPage::Audio => {
             group_title(ui, tr!("Dispositivos de audio globales", "Global Audio Devices"));
@@ -3338,21 +3261,20 @@ impl eframe::App for App {
             let _ = job.join();
         }
         // FFmpeg stopped, and its unfinished file deleted.
-        drop(std::mem::take(&mut self.upscaler));
     }
 }
 
 fn saved(text: String, file: PathBuf) -> Status {
-    Status { text, file: Some(file), error: false, recording: false }
+    Status { text, file: Some(file), error: false }
 }
 
 /// A recording, or a part of one, saved.
 fn saved_recording(text: String, file: PathBuf) -> Status {
-    Status { recording: true, ..saved(text, file) }
+    Status { ..saved(text, file) }
 }
 
 fn failed(text: String) -> Status {
-    Status { text, file: None, error: true, recording: false }
+    Status { text, file: None, error: true }
 }
 
 /// Never leaves the MP4 half-written when the app closes mid-recording or mid-save. Returns the
@@ -4349,7 +4271,6 @@ mod tests {
             update_dialog: false,
             updating: Updating::No,
             jobs: Vec::new(),
-            upscaler: Default::default(),
             named: HashSet::new(),
             confirm: None,
             restart_outputs: None,
@@ -4981,7 +4902,6 @@ mod tests {
         let mut other = Config::default();
         (other.video_codec, other.split_mode, other.resolution, other.fps) = (VideoCodec::Hevc, crate::config::SplitMode::BY_SIZE, Resolution::CUSTOM_DEFAULT, 120);
         other.recording_bitrate_kbps = Some(30_000);
-        other.post_upscale.enabled = true;
         for language in Language::ALL {
             i18n::set(language);
             let mut widths = Vec::new();

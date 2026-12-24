@@ -742,84 +742,6 @@ impl AppAudioConfig {
     }
 }
 
-/// The size a recording is made after it is saved: its long side's and short side's pixels,
-/// the long side across for a landscape video and down for a vertical one.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum UpscaleTarget {
-    #[default]
-    P1440,
-    Uhd4k,
-}
-
-impl UpscaleTarget {
-    pub const ALL: [Self; 2] = [Self::P1440, Self::Uhd4k];
-
-    /// (long side, short side) in pixels.
-    pub fn sides(self) -> (u32, u32) {
-        match self {
-            Self::P1440 => (2560, 1440),
-            Self::Uhd4k => (3840, 2160),
-        }
-    }
-
-    /// What the new file's name ends with (`_1440p`, `_4K`), and what the status bar shows.
-    pub fn tag(self) -> &'static str {
-        match self {
-            Self::P1440 => "1440p",
-            Self::Uhd4k => "4K",
-        }
-    }
-}
-
-/// How much an upscaled recording is sharpened (AMD FidelityFX CAS).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum UpscaleSharpen {
-    Off,
-    #[default]
-    Subtle,
-    Crisp,
-}
-
-impl UpscaleSharpen {
-    pub const ALL: [Self; 3] = [Self::Off, Self::Subtle, Self::Crisp];
-
-    /// The `cas` filter's strength; `None` when off.
-    pub fn strength(self) -> Option<f32> {
-        match self {
-            Self::Off => None,
-            Self::Subtle => Some(0.25),
-            Self::Crisp => Some(0.45),
-        }
-    }
-}
-
-/// How long an upscale may take for how good its picture: the encoder's preset and quality.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum UpscaleQuality {
-    Fast,
-    #[default]
-    Balanced,
-    High,
-}
-
-impl UpscaleQuality {
-    pub const ALL: [Self; 3] = [Self::Fast, Self::Balanced, Self::High];
-}
-
-/// Post-recording upscale: off by default, and then nothing of it runs.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct PostUpscaleConfig {
-    pub enabled: bool,
-    pub target: UpscaleTarget,
-    pub sharpen: UpscaleSharpen,
-    pub quality: UpscaleQuality,
-    /// The original is deleted once the upscaled file is there; off, both are kept.
-    pub replace_original: bool,
-    /// `ffmpeg.exe` chosen by hand; `None` looks next to rustkam.exe, then in `PATH`.
-    pub ffmpeg_path: Option<PathBuf>,
-}
-
 /// Where the main window was and how big when RustKam last closed.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WindowPlace {
@@ -877,8 +799,6 @@ pub struct Config {
     /// A recording's (and the replay buffer's) own video bitrate in kbit/s instead of the
     /// quality's; not used with the stream's encoder settings.
     pub recording_bitrate_kbps: Option<u32>,
-    /// Recordings made larger (1440p or 4K) once saved, in the background (`upscale`).
-    pub post_upscale: PostUpscaleConfig,
     pub cursor: bool,
     pub system_audio: bool,
     pub system_volume: f32,
@@ -993,7 +913,6 @@ impl Default for Config {
             stretch_16_9: false,
             quality: Quality::Medium,
             recording_bitrate_kbps: None,
-            post_upscale: PostUpscaleConfig::default(),
             cursor: true,
             system_audio: true,
             system_volume: 1.0,
@@ -1695,35 +1614,6 @@ mod tests {
         assert_eq!(low.within_range().recording_bitrate_kbps, Some(2_000));
         let round: Config = serde_json::from_str(&serde_json::to_string(&set).unwrap()).unwrap();
         assert_eq!(round.recording_bitrate_kbps, Some(30_000));
-    }
-
-    #[test]
-    fn post_upscale_is_off_in_old_settings_and_round_trips() {
-        let old: Config = serde_json::from_str(r#"{"quality": "High", "fps": 60}"#).unwrap();
-        assert_eq!(old.post_upscale, PostUpscaleConfig::default(), "settings from before it: off");
-        let d = PostUpscaleConfig::default();
-        assert!(!d.enabled && !d.replace_original && d.ffmpeg_path.is_none());
-        assert_eq!((d.target, d.sharpen, d.quality), (UpscaleTarget::P1440, UpscaleSharpen::Subtle, UpscaleQuality::Balanced));
-        let partial: Config = serde_json::from_str(r#"{"post_upscale": {"enabled": true, "target": "Uhd4k"}}"#).unwrap();
-        assert!(partial.post_upscale.enabled);
-        assert_eq!((partial.post_upscale.target, partial.post_upscale.sharpen), (UpscaleTarget::Uhd4k, UpscaleSharpen::Subtle), "what is missing: the default");
-        let set = Config {
-            post_upscale: PostUpscaleConfig {
-                enabled: true,
-                target: UpscaleTarget::Uhd4k,
-                sharpen: UpscaleSharpen::Crisp,
-                quality: UpscaleQuality::High,
-                replace_original: true,
-                ffmpeg_path: Some(PathBuf::from(r"C:\tools\ffmpeg.exe")),
-            },
-            ..Config::default()
-        };
-        let round: Config = serde_json::from_str(&serde_json::to_string(&set).unwrap()).unwrap();
-        assert_eq!(round.post_upscale, set.post_upscale);
-        assert_eq!(UpscaleSharpen::Subtle.strength(), Some(0.25));
-        assert_eq!(UpscaleSharpen::Crisp.strength(), Some(0.45));
-        assert_eq!(UpscaleSharpen::Off.strength(), None);
-        assert_eq!((UpscaleTarget::P1440.sides(), UpscaleTarget::Uhd4k.sides()), ((2560, 1440), (3840, 2160)));
     }
 
     #[test]
