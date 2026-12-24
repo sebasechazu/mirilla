@@ -217,6 +217,13 @@ cada uno.
 - Con la ventanita, la vista previa se apaga: esa imagen no se arma. Vuelve al agrandar.
 - La tirita se redibuja solo si cambia algo, como el tiempo, un mensaje o una señal.
 - Mirilla avisa si el video lo codifica el procesador en lugar de la placa de video.
+- **Calidad recomendada:** antes de empezar, una prueba corta de la PC elige entre 1080p y 720p, a 60 o 30 fps. La
+  persona puede cambiarla.
+- **Prioridad al grabar:** pedirle a Windows que no frene a Mirilla cuando el juego usa toda la placa, para perder
+  menos cuadros. La contra es que puede sacarle fps al juego. Se mide antes de dejarlo de fábrica.
+- **Sin desenfoque de movimiento:** se saca, porque carga la placa.
+
+Para saber cuánto se gana se miden los fps del juego con y sin Mirilla, en la misma escena y con la misma calidad.
 
 Leído en el código heredado el 24/12/2026. Cuánto se gana no está medido: hay que medirlo cuando exista.
 
@@ -227,6 +234,10 @@ Leído en el código heredado el 24/12/2026. Cuánto se gana no está medido: ha
   grabar o transmitir, son 4 (`repaint_interval` en `src/app.rs`). La tirita no lleva medidores.
 - **Codificador:** en automático prueba primero la placa y, si ninguna arranca, sigue con el procesador
   (`src/win/mf.rs`). Hoy la barra de estado muestra el nombre corto del que se usa, que no alcanza como aviso.
+- **Calidad:** hoy el programa sugiere bajar la resolución o los fps recién cuando ya perdió cuadros (`src/app.rs`).
+- **Prioridad:** no se encontró que el código pida prioridad para sus hilos ni para la placa.
+- **Desenfoque de movimiento:** viene apagado (`MotionBlur` en `src/scene.rs`), así que sacarlo ahorra solo a quien lo
+  prendería. El dibujo está en `src/win/compositor.rs`.
 - **Lo que ya está bien:** transmitir y grabar a la vez usan un solo codificador (`src/app.rs`).
 
 ## Etapas propuestas

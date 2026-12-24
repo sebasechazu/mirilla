@@ -73,6 +73,11 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Con la ventanita, la vista previa se apaga, y vuelve al agrandar ([por qué](PRODUCT.md#rendimiento)) | Decidido |
 | 24/12/2026 | La tirita se redibuja solo si cambia algo, como el tiempo o un mensaje | Decidido |
 | 24/12/2026 | Mirilla avisa si el video lo codifica el procesador en lugar de la placa de video, porque gasta mucho más | Decidido |
+| 24/12/2026 | Calidad recomendada: una prueba corta de la PC antes de empezar elige entre 1080p y 720p, a 60 o 30 fps. Se puede cambiar | Decidido |
+| 24/12/2026 | El botón para probar la PC, en la maqueta | Hecho |
+| 24/12/2026 | Prioridad al grabar, para perder menos cuadros con la placa al máximo. Puede sacarle fps al juego: hay que medirlo antes de dejarlo de fábrica | Decidido |
+| 24/12/2026 | Sacar el desenfoque de movimiento | Decidido |
+| 24/12/2026 | Medir los fps del juego con y sin Mirilla | Decidido |
 
 ## Ideas
 

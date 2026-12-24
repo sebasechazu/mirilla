@@ -55,6 +55,9 @@ input{accent-color:var(--sol)}input[type=checkbox]{width:22px;height:22px;margin
 input[type=range]{flex:1;min-width:0;height:44px;margin:0}
 select{font:inherit;font-size:16px;min-height:44px;flex:1;min-width:0;padding:8px 12px;border-radius:10px;border:1px solid #4f7d7f;background:#0f3b40;color:var(--tinta)}
 .fila>span:first-child{flex:0 0 88px}
+.calidad{flex-wrap:wrap}.calidad select{flex:1 1 230px}.calidad button{border-radius:12px;flex:0 1 auto}
+progress{display:block;width:100%;height:6px;margin:8px 0 0;border:0;border-radius:3px;background:#1d454b;overflow:hidden;appearance:none;-webkit-appearance:none}
+progress[hidden]{display:none}progress::-webkit-progress-bar{background:#1d454b}progress::-webkit-progress-value{background:var(--sol)}progress::-moz-progress-bar{background:var(--sol)}
 .ayuda{color:var(--suave);font-size:15px;margin:8px 0 0}
 input:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:2px}
 footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}footer a{color:var(--suave)}
@@ -108,7 +111,8 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
                 <label><input type="checkbox" id="d-YouTube" checked> YouTube</label>
                 <label><input type="checkbox" id="grabar" checked> Grabar también</label>
               </div>
-              <div class="fila"><span><label for="calidad">Calidad</label></span><select id="calidad"><option>1080p a 60 fps</option><option>720p a 60 fps</option><option>720p a 30 fps</option></select></div>
+              <div class="fila calidad"><span><label for="calidad">Calidad</label></span><select id="calidad"><option>1080p a 60 fps</option><option>1080p a 30 fps</option><option>720p a 60 fps</option><option>720p a 30 fps</option></select><button type="button" id="probar">Probar mi PC</button></div>
+              <progress id="avance" max="100" value="0" aria-label="Probando la PC" hidden></progress>
             </section>
           </div>
           <div>
@@ -381,8 +385,31 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     $("empezar").disabled = !d.length;
     $("empezar").textContent = d.length ? "Empezar a transmitir" : "Elegí Twitch o YouTube";
     for (const id of ["d-Twitch", "d-YouTube", "calidad", "grabar"]) $(id).disabled = vivo;
+    $("probar").hidden = vivo;
     $("publico-titulo").textContent = solo() ? "Lo que queda grabado" : "Lo que ve tu público";
     $("publico").setAttribute("aria-label", "El juego con la cámara y las alertas, sin la ventanita");
+  };
+
+  // La prueba de la PC es de ejemplo: siempre recomienda la misma opción, y se puede cambiar.
+  const RECOMENDADA = 2;
+  let prueba = 0;
+  const dejarDeProbar = () => {
+    clearInterval(prueba); prueba = 0;
+    $("avance").hidden = true;
+    $("probar").textContent = "Probar mi PC"; $("probar").setAttribute("aria-disabled", "false");
+  };
+  const probar = () => {
+    if (prueba) return;
+    $("avance").value = 0; $("avance").hidden = false;
+    $("probar").textContent = "Probando…"; $("probar").setAttribute("aria-disabled", "true");
+    prueba = setInterval(() => {
+      $("avance").value += 4;
+      if ($("avance").value < 100) return;
+      dejarDeProbar();
+      const opcion = $("calidad").options[RECOMENDADA];
+      if (!opcion.dataset.lista) { opcion.dataset.lista = "si"; opcion.textContent += " (recomendada)"; }
+      $("calidad").selectedIndex = RECOMENDADA;
+    }, 80);
   };
 
   const menosMovimiento = matchMedia("(prefers-reduced-motion: reduce)");
@@ -395,7 +422,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     document.body.dataset.momento = momento;
     if (momento === "preparar") delete document.body.dataset.solo;
     if (momento === "preparar") Object.assign(aire, { vivo: 0, rec: 0, pausa: false, foto: 0 });
-    if (antes === "preparar") { nuevos = 0; Object.assign(estado, { controles: false, chat: false }); }
+    if (antes === "preparar") { dejarDeProbar(); nuevos = 0; Object.assign(estado, { controles: false, chat: false }); }
     dibujarMomento(); dibujar(); dibujarSalida();
     scrollTo({ top: 0, behavior: "instant" });
     $(achica ? "escena" : "grande").focus({ preventScroll: true });
@@ -504,6 +531,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   $("solo").addEventListener("click", () => { document.body.dataset.solo = ""; ir("vivo"); });
   $("volver").addEventListener("click", () => ir("vivo"));
   $("terminar").addEventListener("click", () => ir("preparar"));
+  $("probar").addEventListener("click", probar);
   $("mic").addEventListener("click", HACER.mic);
   for (const id of ["d-Twitch", "d-YouTube", "grabar"]) $(id).addEventListener("change", () => { dibujarMomento(); dibujar(); });
 
