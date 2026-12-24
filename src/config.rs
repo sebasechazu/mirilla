@@ -334,66 +334,48 @@ impl Region {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum StreamService {
     #[default]
-    // Settings saved by older versions may still name the removed TikTok LIVE.
-    #[serde(alias = "TikTokLive")]
-    Custom,
+    // Settings saved by older versions may still name removed services.
+    #[serde(alias = "Custom", alias = "TikTokLive", alias = "Kick", alias = "FacebookLive")]
+    Twitch,
     YouTubeRtmps,
     YouTubeRtmp,
-    Twitch,
-    Kick,
-    FacebookLive,
 }
 
 impl StreamService {
-    pub const ALL: [Self; 6] = [
-        Self::Custom,
+    pub const ALL: [Self; 3] = [
+        Self::Twitch,
         Self::YouTubeRtmps,
         Self::YouTubeRtmp,
-        Self::Twitch,
-        Self::Kick,
-        Self::FacebookLive,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Custom => tr!("Personalizado (RTMP / RTMPS)", "Custom (RTMP / RTMPS)"),
+            Self::Twitch => "Twitch",
             Self::YouTubeRtmps => "YouTube - RTMPS",
             Self::YouTubeRtmp => "YouTube - RTMP",
-            Self::Twitch => "Twitch",
-            Self::Kick => "Kick",
-            Self::FacebookLive => "Facebook Live",
         }
     }
 
     pub fn default_server(self) -> Option<&'static str> {
         match self {
-            Self::Custom => None,
+            Self::Twitch => Some("rtmp://live.twitch.tv/app"),
             Self::YouTubeRtmps => Some("rtmps://a.rtmps.youtube.com/live2"),
             Self::YouTubeRtmp => Some("rtmp://a.rtmp.youtube.com/live2"),
-            Self::Twitch => Some("rtmp://live.twitch.tv/app"),
-            Self::Kick => Some("rtmps://fa723fc1b171.global-contribute.live-video.net/app"),
-            Self::FacebookLive => Some("rtmps://live-api-s.facebook.com:443/rtmp/"),
         }
     }
 
     pub fn dashboard_url(self) -> Option<&'static str> {
         match self {
-            Self::Custom => None,
-            Self::YouTubeRtmps | Self::YouTubeRtmp => Some("https://studio.youtube.com/"),
             Self::Twitch => Some("https://dashboard.twitch.tv/settings/stream"),
-            Self::Kick => Some("https://dashboard.kick.com/settings/stream"),
-            Self::FacebookLive => Some("https://www.facebook.com/live/producer/"),
+            Self::YouTubeRtmps | Self::YouTubeRtmp => Some("https://studio.youtube.com/"),
         }
     }
 
     pub fn storage_key(self) -> &'static str {
         match self {
-            Self::Custom => "custom",
+            Self::Twitch => "twitch",
             Self::YouTubeRtmps => "youtube_rtmps",
             Self::YouTubeRtmp => "youtube_rtmp",
-            Self::Twitch => "twitch",
-            Self::Kick => "kick",
-            Self::FacebookLive => "facebook_live",
         }
     }
 }
@@ -427,7 +409,7 @@ pub struct ExtraStreamTarget {
 
 impl Default for ExtraStreamTarget {
     fn default() -> Self {
-        Self { id: 0, name: String::new(), enabled: true, service: StreamService::Custom, server: String::new(), key: String::new() }
+        Self { id: 0, name: String::new(), enabled: true, service: StreamService::Twitch, server: String::new(), key: String::new() }
     }
 }
 
@@ -488,7 +470,7 @@ pub struct StreamConfig {
 impl Default for StreamConfig {
     fn default() -> Self {
         Self {
-            service: StreamService::Custom,
+            service: StreamService::Twitch,
             server: String::new(),
             key: String::new(),
             video_bitrate_kbps: 4500,
@@ -2169,7 +2151,7 @@ mod tests {
         let ids: Vec<u64> = c.stream.extra_targets.iter().map(|t| t.id).collect();
         assert!(ids.iter().all(|&id| id != 0), "{ids:?}");
         assert!(ids.windows(2).all(|w| w[0] != w[1]) && ids[0] != ids[2], "{ids:?}");
-        assert_eq!(c.stream.extra_targets[2].service, StreamService::Custom, "a removed service reads back as custom");
+        assert_eq!(c.stream.extra_targets[2].service, StreamService::Twitch, "a removed service reads back as Twitch");
         let low = Config::parse(r#"{"stream": {"delay_enabled": true, "delay_secs": 0}}"#).unwrap().within_range();
         assert_eq!(low.stream.delay(), Some(1));
         let mut room = StreamConfig::default();
@@ -2463,9 +2445,12 @@ mod tests {
     }
 
     #[test]
-    fn settings_naming_tiktok_live_still_load() {
-        let old = Config::parse(r#"{"stream":{"service":"TikTokLive","tiktok_title":"Hi","tiktok_hashtag_id":5}}"#).unwrap();
-        assert_eq!(old.stream.service, StreamService::Custom);
+    fn settings_naming_removed_services_still_load() {
+        for service in ["TikTokLive", "Custom", "Kick", "FacebookLive"] {
+            let json = format!(r#"{{"stream":{{"service":"{service}","tiktok_title":"Hi","tiktok_hashtag_id":5}}}}"#);
+            let old = Config::parse(&json).unwrap();
+            assert_eq!(old.stream.service, StreamService::Twitch, "{service}");
+        }
     }
 
     #[test]
