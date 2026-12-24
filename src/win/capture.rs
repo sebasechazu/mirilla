@@ -33,14 +33,14 @@ use windows::Win32::Graphics::Direct3D11::{D3D11_TEXTURE2D_DESC, ID3D11Device, I
 use windows::core::{BOOL, Interface};
 use windows_capture::window::Window;
 
-use super::compositor::{FRAME_BLEND_MAX_FPS, PreviewRead, Stage};
+use super::compositor::{PreviewRead, Stage};
 use super::duplication::{Duplication, OnFrame, Screen, device_for};
 use super::encoder::{Encoder, EncoderSettings, Outputs};
 use crate::camera::{CameraFrame, Place};
 use crate::media::Clock;
 use crate::capture::{AudioApp, CanvasSetup, PREVIEW_DEFAULT_WIDTH, PreviewFrame, RecordConfig, SessionOptions, Source, SourceId};
 use crate::i18n::tr;
-use crate::scene::{Composition, MotionBlurMode};
+use crate::scene::Composition;
 
 type BoxError = Box<dyn Error + Send + Sync>;
 type Size = (u32, u32);
@@ -224,19 +224,12 @@ impl Shared {
         let made = Arc::new(Stage::new(device, wanted)?);
         // A session that records (or streams, or keeps a replay) shows "only while recording"
         // motion blur.
-        made.set_output_active(self.setup.record.is_some());
         made.set_composition(composition.on_canvas(wanted));
         if let Some(frame) = self.camera.lock().unwrap().take() {
             made.push_camera(&frame);
         }
         *stage = Some(made.clone());
         Ok(made)
-    }
-
-    /// Whether the capture should hand on every picture, not only the recording's frame rate:
-    /// Frame Blend motion blur averages the pictures in between.
-    fn wants_unthrottled(&self) -> bool {
-        self.composition.lock().unwrap().motion_blur().is_some_and(|m| m.mode == MotionBlurMode::FrameBlend && m.active(self.setup.record.is_some()))
     }
 
     /// The encoder of `stage`'s canvas, made now if the session records and has none yet.
@@ -739,7 +732,7 @@ fn preview_loop(shared: &Shared, interval: Duration, stop: &AtomicBool) {
             _ => stage.version(),
         };
         // A capture that stopped moving is drawn again sharp, motion blur or not.
-        if !fading && shown == Some((ptr, version, width)) && !stage.motion_settle_due() {
+        if !fading && shown == Some((ptr, version, width)) {
             continue;
         }
         let now = Instant::now();
@@ -831,7 +824,7 @@ impl Session {
     pub fn start(opts: SessionOptions, repaint: Option<eframe::egui::Context>) -> Result<Self, String> {
         let setup = Setup { record: opts.record.clone(), canvas: opts.canvas, fps: opts.fps };
         let shared = Arc::new(Shared::new(repaint, setup, opts.composition.clone()));
-        let unthrottled = shared.wants_unthrottled();
+        let unthrottled = false;
         let mut session = Self { control: None, shared, fps: opts.fps, cursor: opts.cursor, source: opts.source, unthrottled, preview: None };
         match opts.source {
             Some(source) => session.control = Some(start_capture(source, opts.fps, opts.cursor, unthrottled, &session.shared)?),
@@ -880,7 +873,7 @@ impl Session {
         }
         self.cursor = cursor;
         self.source = source;
-        self.unthrottled = self.shared.wants_unthrottled();
+        self.unthrottled = false;
         match source {
             Some(source) => {
                 self.control = Some(start_capture(source, self.fps, cursor, self.unthrottled, &self.shared)?);
@@ -893,7 +886,7 @@ impl Session {
     /// Whether the capture runs at another rate than the scene now wants (Frame Blend motion blur
     /// turned on or off): `restart_capture` starts it again so.
     pub fn capture_rate_stale(&self) -> bool {
-        self.source.is_some() && self.unthrottled != self.shared.wants_unthrottled()
+        false
     }
 
     /// Starts the same capture again, at the rate the scene wants.
@@ -998,8 +991,8 @@ impl Drop for Session {
 /// Capture shows a game in exclusive full screen as one frozen picture. It is used where
 /// duplication cannot start.
 fn start_capture(source: SourceId, fps: u32, cursor: bool, unthrottled: bool, shared: &Arc<Shared>) -> Result<Control, String> {
-    // Frame Blend: every picture the source draws, up to a limit, for the average.
-    let (fps, interval) = if unthrottled { (FRAME_BLEND_MAX_FPS.max(fps), MinimumUpdateIntervalSettings::Default) } else { (fps, update_interval(fps)) };
+    let _ = unthrottled;
+    let interval = update_interval(fps);
     if let SourceId::Monitor(monitor) = source {
         let mut sink = Sink::new(Flags { shared: shared.clone() });
         let on_frame = Box::new(move |device: &_, context: &_, texture: &_| sink.frame(device, context, texture));

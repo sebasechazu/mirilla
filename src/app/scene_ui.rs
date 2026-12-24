@@ -12,7 +12,7 @@ use super::*;
 use crate::capture::CanvasSetup;
 use crate::overlay::{OverlayCache, TEXT_FILE_POLL};
 use crate::scene::{
-    CameraCrop, CaptureItem, Composition, Content, Crop, Fit, Frame, IdSource, ImageItem, LayerKind, MAX_ITEMS, MotionBlur, MotionBlurMode, MotionPreset, MAX_SCENES, MAX_SIZE, MIN_SIZE, Preset, RectF,
+    CameraCrop, CaptureItem, Composition, Content, Crop, Fit, Frame, IdSource, ImageItem, LayerKind, MAX_ITEMS, MAX_SCENES, MAX_SIZE, MIN_SIZE, Preset, RectF,
     SCENE_HOTKEYS, Scene, SceneItem, TextAlign, TextItem, TextSource, Transform, TransitionKind, WebcamItem, capture_kind,
 };
 
@@ -1006,10 +1006,6 @@ impl App {
                             ui.end_row();
                         }
                     });
-                    if let Some(c) = item.kind.capture_mut() {
-                        ui.add_space(10.0);
-                        motion_blur_fields(ui, &mut c.motion_blur);
-                    }
                     if let Some(e) = &error {
                         ui.add_space(4.0);
                         ui.colored_label(RED, tr!("No se pudo cargar: {}", "Could not load: {}", e));
@@ -1293,86 +1289,6 @@ const POSITION_RANGE: std::ops::RangeInclusive<f32> = -300.0..=300.0;
 const SIZE_RANGE: std::ops::RangeInclusive<f32> = (MIN_SIZE * 100.0)..=(MAX_SIZE * 100.0);
 /// How much of each side can be cropped, in percent.
 const CROP_RANGE: std::ops::RangeInclusive<f32> = 0.0..=95.0;
-
-/// The capture's motion blur: on or off, a preset, the mode, how strong, how many samples, and
-/// whether only while recording. Greyed out while off, so what it offers stays in sight.
-fn motion_blur_fields(ui: &mut egui::Ui, m: &mut MotionBlur) {
-    group_title(ui, tr!("Efectos · Desenfoque de movimiento", "Effects · Motion Blur"));
-    ui.checkbox(&mut m.enabled, tr!("Desenfoque de movimiento suave", "Smooth Motion Blur"));
-    ui.add_space(4.0);
-    ui.add_enabled_ui(m.enabled, |ui| {
-        egui::Grid::new("motion blur").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-            ui.label(tr!("Preajuste", "Preset"));
-            ui.horizontal(|ui| {
-                let current = m.preset();
-                for preset in MotionPreset::ALL {
-                    if ui.selectable_label(current == Some(preset), preset.label()).clicked() {
-                        m.apply_preset(preset);
-                    }
-                }
-            });
-            ui.end_row();
-            ui.label(tr!("Modo", "Mode"));
-            let mut mode = m.mode;
-            let label = |mode: MotionBlurMode| match mode {
-                MotionBlurMode::Directional => tr!("Direccional (60 FPS)", "Directional (60 FPS)").to_owned(),
-                MotionBlurMode::FrameBlend => tr!("Mezcla de fotogramas (120+ FPS)", "Frame Blend (120+ FPS)").to_owned(),
-            };
-            combo(ui, "motion blur mode", &mut mode, &[MotionBlurMode::Directional, MotionBlurMode::FrameBlend], label, 200.0);
-            if mode != m.mode {
-                m.set_mode(mode);
-            }
-            ui.end_row();
-            ui.label(tr!("Intensidad", "Strength"));
-            ui.add(egui::Slider::new(&mut m.strength, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)).custom_parser(|s| {
-                s.trim().trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)
-            }));
-            ui.end_row();
-            match m.mode {
-                MotionBlurMode::Directional => {
-                    ui.label(tr!("Calidad", "Quality"));
-                    ui.horizontal(|ui| {
-                        for (samples, name) in [(6, tr!("Rápida", "Fast")), (8, tr!("Equilibrada", "Balanced")), (12, tr!("Alta", "High"))] {
-                            if ui.selectable_label(m.samples == samples, format!("{name} ({samples})")).clicked() {
-                                m.samples = samples;
-                            }
-                        }
-                    });
-                }
-                MotionBlurMode::FrameBlend => {
-                    ui.label(tr!("Fotogramas", "Frames"));
-                    let range = MotionBlur::sample_range(MotionBlurMode::FrameBlend);
-                    ui.add(egui::Slider::new(&mut m.samples, range).custom_formatter(|v, _| tr!("{} fotogramas", "{} frames", v as u32)));
-                }
-            }
-            ui.end_row();
-            ui.label("");
-            ui.checkbox(&mut m.recording_only, tr!("Solo al grabar", "Only while recording")).on_hover_text(tr!(
-                "Solo mientras se graba, se emite o corre el búfer de repetición; la vista previa queda nítida.",
-                "Only while recording, streaming or the replay buffer runs; the preview stays sharp."
-            ));
-            ui.end_row();
-        });
-        ui.add_space(4.0);
-        ui.label(
-            RichText::new(tr!(
-                "Direccional va bien con fuentes a 60 FPS (juegos, ML, espejo del móvil). Mezcla de fotogramas necesita una fuente más rápida que la grabación (120+ FPS).",
-                "Directional suits 60 FPS sources (games, ML, phone mirroring). Frame Blend needs a source faster than the recording (120+ FPS)."
-            ))
-            .small()
-            .color(TEXT_FAINT),
-        );
-        ui.label(
-            RichText::new(tr!(
-                "Rinde mejor en una GPU dedicada GTX, RTX, RX o Arc; en una GPU ligera usa Rápida (6).",
-                "Runs best on a discrete GTX, RTX, RX or Arc GPU; on a light GPU use Fast (6)."
-            ))
-            .small()
-            .color(TEXT_FAINT),
-        );
-    });
-    *m = m.clamped();
-}
 
 /// A share (0 to 1) edited as a percentage.
 fn percent(ui: &mut egui::Ui, value: &mut f32) -> egui::Response {

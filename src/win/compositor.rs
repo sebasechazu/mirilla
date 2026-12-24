@@ -10,7 +10,7 @@
 //! while the encoder, which reads the canvas, goes on.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -26,14 +26,14 @@ use windows::Win32::Graphics::Direct3D11::{
     ID3D11SamplerState, ID3D11ShaderResourceView, ID3D11Texture2D, ID3D11VertexShader,
 };
 use windows::Win32::Graphics::Dxgi::Common::{
-    DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R16_FLOAT, DXGI_FORMAT_R16G16_FLOAT, DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_SAMPLE_DESC,
+    DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_SAMPLE_DESC,
 };
 use windows::Win32::Graphics::Direct3D11::D3D11_MAP_FLAG_DO_NOT_WAIT;
 use windows::Win32::Graphics::Dxgi::{DXGI_ERROR_WAS_STILL_DRAWING, IDXGIKeyedMutex, IDXGIResource};
 use windows::core::{Interface, PCSTR, s};
 
 use crate::camera::CameraFrame;
-use crate::scene::{Composition, Content, Crop, DrawLayer, MotionBlur, MotionBlurMode, RectF, motion};
+use crate::scene::{Composition, Content, Crop, DrawLayer, RectF};
 
 type Result<T> = windows::core::Result<T>;
 type Size = (u32, u32);
@@ -171,283 +171,13 @@ fn compile_source(source: &str, name: PCSTR, entry: PCSTR, target: PCSTR) -> std
     }
 }
 
-/// The motion blur's passes (see `Motion`). Directional: each new picture in luma at a tenth of
-/// its size (`ps_luma`, when it comes); then, once a frame is drawn, how far each patch moved
-/// since the last picture, found by a diamond search, nothing where nothing changed or no patch
-/// matches well (`ps_velocity`); that field smoothed in space and time, short motion dropped
-/// and long motion cut short (`ps_smooth`). The capture's layer is then drawn smeared along it,
-/// weighted taps either side, in the compositor's own shader (`ps_main`): no extra full-size
-/// pass.
-const MOTION_SHADER: &str = r#"
-cbuffer Motion : register(b0) {
-    float4 texel;     // source texel (u, v); low-resolution texel (u, v)
-    float4 dims;      // low-resolution width, height; search radius; match threshold
-    float4 tune;      // strength; taps; deadzone; longest motion (low-resolution pixels)
-    float4 history;   // share of the last motion field kept
-    float4 weights[4];
-};
-Texture2D a : register(t0);
-Texture2D b : register(t1);
-SamplerState linear_sampler : register(s0);
-
-struct Full {
-    float4 position : SV_Position;
-    float2 uv : TEXCOORD0;
-};
-
-Full vs_full(uint id : SV_VertexID) {
-    float2 corner = float2(id & 1, id >> 1);
-    Full f;
-    f.position = float4(corner.x * 2 - 1, 1 - corner.y * 2, 0, 1);
-    f.uv = corner;
-    return f;
-}
-
-float ps_luma(Full f) : SV_Target {
-    float2 o = texel.zw * 0.25;
-    float3 c = a.Sample(linear_sampler, f.uv + float2(-o.x, -o.y)).rgb + a.Sample(linear_sampler, f.uv + float2(o.x, -o.y)).rgb
-        + a.Sample(linear_sampler, f.uv + float2(-o.x, o.y)).rgb + a.Sample(linear_sampler, f.uv + float2(o.x, o.y)).rgb;
-    return dot(c * 0.25, float3(0.2126, 0.7152, 0.0722));
-}
-
-// The 3 x 3 neighbourhood of `uv` in four bilinear reads (each the mean of 2 x 2 texels).
-float4 patch_of(Texture2D t, float2 uv) {
-    float2 h = texel.zw * 0.5;
-    return float4(t.SampleLevel(linear_sampler, uv + float2(-h.x, -h.y), 0).r, t.SampleLevel(linear_sampler, uv + float2(h.x, -h.y), 0).r,
-        t.SampleLevel(linear_sampler, uv + float2(-h.x, h.y), 0).r, t.SampleLevel(linear_sampler, uv + float2(h.x, h.y), 0).r);
-}
-
-// Mean difference of the patch now and the last picture's moved back by d (low-resolution pixels).
-float patch_cost(float4 now, float2 uv, float2 d) {
-    float4 diff = abs(now - patch_of(a, uv - d * texel.zw));
-    return (diff.x + diff.y + diff.z + diff.w) * 0.25;
-}
-
-static const float2 LARGE_DIAMOND[8] = { float2(2, 0), float2(-2, 0), float2(0, 2), float2(0, -2), float2(1, 1), float2(-1, 1), float2(1, -1), float2(-1, -1) };
-static const float2 SMALL_DIAMOND[4] = { float2(1, 0), float2(-1, 0), float2(0, 1), float2(0, -1) };
-
-// How far the patch here moved since the last picture: a diamond search (twice the large
-// diamond, then the small one: 21 places at most, reaching the search radius) instead of every
-// place within it.
-float2 ps_velocity(Full f) : SV_Target {
-    float r = dims.z;
-    float4 now = patch_of(b, f.uv);
-    float still = patch_cost(now, f.uv, float2(0, 0));
-    // Nothing changed here (a HUD, a still part of the screen): no motion, nothing more to read.
-    if (still < 0.004) {
-        return float2(0, 0);
-    }
-    float best = still;
-    float best_ranked = still;
-    float2 found = float2(0, 0);
-    [unroll] for (int step = 0; step < 3; step++) {
-        float2 centre = found;
-        int count = step < 2 ? 8 : 4;
-        [unroll] for (int i = 0; i < 8; i++) {
-            if (i < count) {
-                float2 d = clamp(centre + (step < 2 ? LARGE_DIAMOND[i] : SMALL_DIAMOND[i % 4]), -r, r);
-                float cost = patch_cost(now, f.uv, d);
-                // Shorter moves win ties: flat areas, which match anywhere, stay still.
-                float ranked = cost + 0.004 * length(d);
-                if (ranked < best_ranked) {
-                    best_ranked = ranked;
-                    best = cost;
-                    found = d;
-                }
-            }
-        }
-    }
-    // Nothing like it in the last picture (a scene cut, something new), or not clearly better
-    // than staying still: no motion.
-    if (best > dims.w || still - best < 0.01) {
-        return float2(0, 0);
-    }
-    return found;
-}
-
-float2 ps_smooth(Full f) : SV_Target {
-    int2 p = int2(f.position.xy);
-    int2 last = int2(dims.xy) - 1;
-    float2 sum = float2(0, 0);
-    float total = 0;
-    [unroll] for (int y = -1; y <= 1; y++) {
-        [unroll] for (int x = -1; x <= 1; x++) {
-            float w = (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0);
-            sum += a.Load(int3(clamp(p + int2(x, y), int2(0, 0), last), 0)).rg * w;
-            total += w;
-        }
-    }
-    float2 v = lerp(sum / total, b.Load(int3(p, 0)).rg, history.x);
-    float len = length(v);
-    float kept = clamp(len - tune.z, 0, tune.w);
-    return len > 1e-6 ? v * (kept / len) : float2(0, 0);
-}
-
-"#;
-
-/// The motion shader's entry points, as (entry, target).
-const MOTION_ENTRIES: [(PCSTR, PCSTR); 4] =
-    [(s!("vs_full"), s!("vs_4_0")), (s!("ps_luma"), s!("ps_4_0")), (s!("ps_velocity"), s!("ps_4_0")), (s!("ps_smooth"), s!("ps_4_0"))];
-
-/// Compiles one entry point of the motion shader.
-pub fn compile_motion(entry: PCSTR, target: PCSTR) -> std::result::Result<Vec<u8>, String> {
-    compile_source(MOTION_SHADER, s!("motion.hlsl"), entry, target)
-}
-
-/// The compiled motion shader, every entry point of `MOTION_ENTRIES` in order. `D3DCompile` of
-/// it takes seconds on an older CPU (the unrolled diamond search): done once per process, ahead
-/// of time where it can be (`prewarm_motion_shaders`), never while a recording's clock runs.
-pub struct MotionBytecode {
-    code: [Vec<u8>; MOTION_ENTRIES.len()],
-}
-
-static MOTION_BYTECODE: OnceLock<std::result::Result<MotionBytecode, String>> = OnceLock::new();
-/// How many times the motion shader was compiled (once, whatever asks for it).
-static MOTION_COMPILES: AtomicUsize = AtomicUsize::new(0);
-static MOTION_PREWARM: AtomicBool = AtomicBool::new(false);
-
-/// The motion shader's bytecode, compiled now if nothing compiled it yet (another thread
-/// compiling it is waited for).
-pub fn motion_bytecode() -> &'static std::result::Result<MotionBytecode, String> {
-    MOTION_BYTECODE.get_or_init(|| {
-        MOTION_COMPILES.fetch_add(1, Ordering::Relaxed);
-        let mut code: [Vec<u8>; MOTION_ENTRIES.len()] = Default::default();
-        for (slot, &(entry, target)) in code.iter_mut().zip(MOTION_ENTRIES.iter()) {
-            *slot = compile_motion(entry, target)?;
-        }
-        Ok(MotionBytecode { code })
-    })
-}
-
-/// Compiles the motion shader on a thread of its own, once per process: called as soon as a
-/// scene turns motion blur on, so the first picture of a recording has nothing to wait for.
-pub fn prewarm_motion_shaders() {
-    if MOTION_PREWARM.swap(true, Ordering::AcqRel) || MOTION_BYTECODE.get().is_some() {
-        return;
-    }
-    let spawned = std::thread::Builder::new().name("motion-shaders".into()).spawn(|| {
-        let _ = motion_bytecode();
-    });
-    if spawned.is_err() {
-        // No thread: compiled when first drawn, as before.
-        MOTION_PREWARM.store(false, Ordering::Release);
-    }
-}
-
 /// The compositor's own shader compiled: (vertex, pixel).
 type MainBytecode = std::result::Result<(Vec<u8>, Vec<u8>), String>;
 
-/// The compositor's own shader, compiled once per process.
 fn main_bytecode() -> &'static MainBytecode {
     static MAIN: OnceLock<MainBytecode> = OnceLock::new();
     MAIN.get_or_init(|| Ok((compile(s!("vs_main"), s!("vs_4_0"))?, compile(s!("ps_main"), s!("ps_4_0"))?)))
 }
-
-/// The motion shader's constants, as `cbuffer Motion`.
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-struct MotionParams {
-    texel: [f32; 4],
-    dims: [f32; 4],
-    tune: [f32; 4],
-    history: [f32; 4],
-    weights: [[f32; 4]; 4],
-}
-
-/// The motion shader on the GPU, made as soon as a scene's motion blur is drawn (the composition
-/// or an output turning it on), before the capture's first picture where it can be.
-struct MotionShaders {
-    vs: ID3D11VertexShader,
-    luma: ID3D11PixelShader,
-    velocity: ID3D11PixelShader,
-    smooth: ID3D11PixelShader,
-    constants: ID3D11Buffer,
-}
-
-impl MotionShaders {
-    fn new(device: &ID3D11Device) -> std::result::Result<Self, String> {
-        let code = &motion_bytecode().as_ref().map_err(Clone::clone)?.code;
-        let make = || -> Result<Self> {
-            let mut vs = None;
-            let mut ps: [Option<ID3D11PixelShader>; 3] = Default::default();
-            let mut constants = None;
-            unsafe {
-                device.CreateVertexShader(&code[0], None, Some(&mut vs))?;
-                for (slot, bytes) in ps.iter_mut().zip(&code[1..]) {
-                    device.CreatePixelShader(bytes, None, Some(slot))?;
-                }
-                let cb = D3D11_BUFFER_DESC { ByteWidth: size_of::<MotionParams>() as u32, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32, ..Default::default() };
-                device.CreateBuffer(&cb, None, Some(&mut constants))?;
-            }
-            let [luma, velocity, smooth] = ps.map(|p| p.expect("pixel shader"));
-            Ok(Self { vs: vs.expect("vertex shader"), luma, velocity, smooth, constants: constants.expect("constant buffer") })
-        };
-        make().map_err(|e| e.to_string())
-    }
-}
-
-/// What tells one motion blur's textures from another's: the capture's size and format, the
-/// mode, and (Frame Blend) the pictures kept.
-#[derive(Clone, Copy, PartialEq)]
-struct MotionKey {
-    size: Size,
-    format: DXGI_FORMAT,
-    mode: MotionBlurMode,
-    frames: u8,
-}
-
-enum MotionPasses {
-    Directional {
-        /// The last two pictures in luma at low resolution, made as they come: `luma[newest]`
-        /// is the newest.
-        luma: [Target; 2],
-        newest: usize,
-        /// Pictures in `luma` (0 to 2).
-        seen: u8,
-        /// A new pair to measure and blur, once a frame is drawn (not for each picture that
-        /// comes: one the encoder never takes costs only its luma).
-        pending: bool,
-        velocity: Target,
-        /// The smoothed motion field, this one and the last.
-        smooth: [Target; 2],
-        smooth_current: usize,
-        has_smooth: bool,
-    },
-    FrameBlend {
-        /// The last pictures; `ring[head]` was written last.
-        ring: Vec<Target>,
-        head: usize,
-        filled: usize,
-        /// Pictures arrived since the average was made.
-        pending: bool,
-    },
-}
-
-/// The capture's motion blur: its textures (made when first needed, let go when it is off or
-/// the capture changes size) and what the layer draws instead of the capture.
-struct Motion {
-    key: MotionKey,
-    passes: MotionPasses,
-    /// Frame Blend: the averaged picture, the capture's size (Directional blurs as the layer is
-    /// drawn).
-    out: Option<Target>,
-    /// The blur is ready to draw (`out`, or the motion field).
-    ready: bool,
-    /// When the last capture picture came.
-    last_picture: Instant,
-    /// No picture came for a while: the sharp one is shown, so a still screen is not left smeared.
-    settled: bool,
-}
-
-/// The motion field to draw the capture's layer smeared along, and the layer shader's `motion`,
-/// `motion_size` and `motion_weights`.
-type DirectionalDraw = (ID3D11ShaderResourceView, [f32; 4], [f32; 4], [[f32; 4]; 4]);
-
-/// Without a new picture for this long, the capture is shown sharp.
-const MOTION_SETTLE: Duration = Duration::from_millis(80);
-
-/// The pictures a capture faster than the recording is asked for, at most (Frame Blend).
-pub const FRAME_BLEND_MAX_FPS: u32 = 240;
 
 /// A picture on the GPU, ready to be drawn.
 struct Layer {
@@ -558,12 +288,6 @@ pub struct Compositor {
     composition: Composition,
     dirty: bool,
     preview: Option<Preview>,
-    /// The capture's motion blur, while it is on.
-    motion: Option<Motion>,
-    motion_shaders: Option<MotionShaders>,
-    /// A recording, the replay buffer or a stream draws on this canvas (motion blur set to
-    /// "only while recording" shows).
-    output_active: bool,
 }
 
 impl Compositor {
@@ -623,9 +347,6 @@ impl Compositor {
                 composition: Composition { canvas, layers: Vec::new() },
                 dirty: true,
                 preview: None,
-                motion: None,
-                motion_shaders: None,
-                output_active: false,
             })
         };
         make().map_err(|e| e.to_string())
@@ -661,7 +382,7 @@ impl Compositor {
         unsafe { source.GetDesc(&mut desc) };
         let texture = self.capture_texture((desc.Width, desc.Height), desc.Format)?.clone();
         unsafe { self.context.CopyResource(&texture, source) };
-        self.capture_arrived();
+        self.dirty = true;
         Ok(())
     }
 
@@ -669,13 +390,12 @@ impl Compositor {
     pub fn upload_capture(&mut self, size: Size, bgra: &[u8], pitch: u32) -> Result<()> {
         let texture = self.capture_texture(size, DXGI_FORMAT_B8G8R8A8_UNORM)?.clone();
         unsafe { self.context.UpdateSubresource(&texture, 0, None, bgra.as_ptr().cast(), pitch, 0) };
-        self.capture_arrived();
+        self.dirty = true;
         Ok(())
     }
 
     pub fn clear_capture(&mut self) {
         self.capture = None;
-        self.motion = None;
         self.dirty = true;
     }
 
@@ -712,15 +432,6 @@ impl Compositor {
         self.bitmaps.retain(|id, _| used.contains(id));
         self.composition = composition;
         self.dirty = true;
-        if self.composition.motion_blur().is_some() {
-            // On, if maybe only while recording: compiled now, in the background.
-            prewarm_motion_shaders();
-        }
-        if self.motion_wanted().is_none() {
-            self.motion = None;
-        } else {
-            self.warm_motion();
-        }
         Ok(())
     }
 
@@ -741,8 +452,6 @@ impl Compositor {
         }
         let previous = self.previous.as_ref().expect("set above");
         unsafe { self.context.CopyResource(&previous.texture, &self.canvas.texture) };
-        // Another scene: the last pictures are not motion.
-        self.reset_motion_history();
         self.fade = Some((Instant::now(), duration));
         self.dirty = true;
         Ok(())
@@ -759,17 +468,8 @@ impl Compositor {
     }
 
     fn compose_at(&mut self, now: Instant) -> Result<bool> {
-        if self.settle_motion(now) {
-            self.dirty = true;
-        }
         if !self.dirty && self.fade.is_none() {
             return Ok(false);
-        }
-        // The motion blur of the newest picture, made once for all that came since: the
-        // Directional passes, or the average of the last pictures (Frame Blend).
-        if let Err(e) = self.directional_blur().and_then(|_| self.blend_frames()) {
-            self.motion = None;
-            return Err(e);
         }
         let ctx = self.context.clone();
         let canvas = self.canvas.size;
@@ -787,15 +487,7 @@ impl Compositor {
                 self.draw_blurred_fill(&view, size, crop)?;
             }
             let chroma = l.chroma.map(|k| ([k.color[0] as f32 / 255.0, k.color[1] as f32 / 255.0, k.color[2] as f32 / 255.0, 1.0], [k.similarity.clamp(0.0, 1.0), k.smoothness.clamp(0.0, 1.0), k.spill.clamp(0.0, 1.0)]));
-            let directional = if l.content == Content::Capture { self.directional_draw() } else { None };
-            let (motion, motion_size, motion_weights) = directional.as_ref().map_or(([0.0; 4], [0.0; 4], [[0.0; 4]; 4]), |d| (d.1, d.2, d.3));
-            if let Some((field, ..)) = &directional {
-                unsafe { self.context.PSSetShaderResources(1, Some(&[Some(field.clone())])) };
-            }
             let params = Params {
-                motion,
-                motion_size,
-                motion_weights,
                 shape: [l.radius_px(placed.dst), l.border.max(0.0), l.opacity.clamp(0.0, 1.0), 0.0],
                 border_color: [l.border_color[0] as f32 / 255.0, l.border_color[1] as f32 / 255.0, l.border_color[2] as f32 / 255.0, 1.0],
                 key: chroma.map_or([0.0; 4], |c| c.0),
@@ -804,9 +496,6 @@ impl Compositor {
                 ..Params::default()
             };
             self.draw(&view, canvas, placed.dst, placed.uv, params);
-            if directional.is_some() {
-                unsafe { self.context.PSSetShaderResources(1, Some(&[None])) };
-            }
         }
         if let Some((start, duration)) = self.fade {
             let t = now.duration_since(start).as_secs_f32() / duration.as_secs_f32().max(1e-3);
@@ -849,9 +538,6 @@ impl Compositor {
         let l = match content {
             Content::Capture => {
                 let capture = self.capture.as_ref()?;
-                if let Some(out) = self.motion.as_ref().filter(|m| m.ready && !m.settled).and_then(|m| m.out.as_ref()) {
-                    return Some((out.view.clone(), capture.size));
-                }
                 capture
             }
             Content::Camera => self.camera.as_ref()?,
@@ -914,321 +600,6 @@ impl Compositor {
     }
 
     /// Whether an output (recording, replay buffer, stream) draws on this canvas.
-    pub fn set_output_active(&mut self, active: bool) {
-        if self.output_active != active {
-            self.output_active = active;
-            if self.motion_wanted().is_none() {
-                self.motion = None;
-            } else {
-                self.warm_motion();
-            }
-            self.dirty = true;
-        }
-    }
-
-    /// The capture's motion blur, if it is drawn now.
-    fn motion_wanted(&self) -> Option<MotionBlur> {
-        self.composition.motion_blur().filter(|m| m.active(self.output_active))
-    }
-
-    #[cfg(test)]
-    fn motion_allocated(&self) -> bool {
-        self.motion.is_some()
-    }
-
-    /// Forgets the last pictures (a scene cut): the next one starts again without blur.
-    fn reset_motion_history(&mut self) {
-        if let Some(m) = &mut self.motion {
-            m.ready = false;
-            match &mut m.passes {
-                MotionPasses::Directional { seen, pending, has_smooth, .. } => (*seen, *pending, *has_smooth) = (0, false, false),
-                MotionPasses::FrameBlend { filled, pending, .. } => (*filled, *pending) = (0, false),
-            }
-        }
-    }
-
-    /// No picture came for a while: the sharp one is shown from now on (true: draw again).
-    fn settle_motion(&mut self, now: Instant) -> bool {
-        match &mut self.motion {
-            Some(m) if m.ready && !m.settled && now.duration_since(m.last_picture) >= MOTION_SETTLE => {
-                m.settled = true;
-                true
-            }
-            _ => false,
-        }
-    }
-
-    /// Whether the canvas should be drawn again for a still capture to show sharp.
-    pub fn motion_settle_due(&self) -> bool {
-        self.motion.as_ref().is_some_and(|m| m.ready && !m.settled && m.last_picture.elapsed() >= MOTION_SETTLE)
-    }
-
-    /// A new capture picture was copied into `capture`: the motion blur's passes for it. A
-    /// failure turns the effect off for this picture (it is drawn sharp).
-    fn capture_arrived(&mut self) {
-        if self.prepare_motion().is_err() {
-            self.motion = None;
-        }
-    }
-
-    /// What the motion blur's textures for the capture of now would be, if it is drawn.
-    fn motion_key(&self, settings: &MotionBlur) -> Option<MotionKey> {
-        let capture = self.capture.as_ref()?;
-        let mut desc = D3D11_TEXTURE2D_DESC::default();
-        unsafe { capture.texture.GetDesc(&mut desc) };
-        Some(MotionKey {
-            size: capture.size,
-            format: desc.Format,
-            mode: settings.mode,
-            frames: if settings.mode == MotionBlurMode::FrameBlend { settings.samples } else { 0 },
-        })
-    }
-
-    /// The motion shader on this device, made now if it is not yet, and drawn once.
-    fn ensure_motion_shaders(&mut self) -> Result<()> {
-        if self.motion_shaders.is_none() {
-            self.motion_shaders = Some(MotionShaders::new(&self.device).map_err(|_| windows::core::Error::from(windows::Win32::Foundation::E_FAIL))?);
-            // Not needed to draw: a failure here shows when it is drawn for real.
-            let _ = self.warm_motion_gpu();
-        }
-        Ok(())
-    }
-
-    /// Each motion pass drawn once into tiny targets of its real formats: graphics drivers turn
-    /// a shader into the card's own code when it is first drawn, which for the unrolled search
-    /// can take a while, and would otherwise happen on a recording's first frame.
-    fn warm_motion_gpu(&self) -> Result<()> {
-        let Some(shaders) = self.motion_shaders.as_ref() else { return Ok(()) };
-        let (luma_ps, velocity_ps, smooth_ps) = (shaders.luma.clone(), shaders.velocity.clone(), shaders.smooth.clone());
-        let tiny = (4, 4);
-        let luma = target_of(&self.device, tiny, DXGI_FORMAT_R16_FLOAT)?;
-        let field = target_of(&self.device, tiny, DXGI_FORMAT_R16G16_FLOAT)?;
-        let smooth = target_of(&self.device, tiny, DXGI_FORMAT_R16G16_FLOAT)?;
-        let params = Self::directional_params(tiny, tiny, MotionBlur { enabled: true, ..MotionBlur::default() }, false);
-        self.bind_motion_pipeline();
-        self.motion_pass(&luma_ps, [Some(self.canvas.view.clone()), None], &luma, &params);
-        self.motion_pass(&velocity_ps, [Some(luma.view.clone()), Some(luma.view.clone())], &field, &params);
-        self.motion_pass(&smooth_ps, [Some(field.view.clone()), Some(field.view.clone())], &smooth, &params);
-        unsafe {
-            self.context.OMSetRenderTargets(None, None);
-            self.context.Flush();
-        }
-        Ok(())
-    }
-
-    /// The motion blur's textures for `key`, made (again) if they are not those.
-    fn ensure_motion(&mut self, key: MotionKey) -> Result<()> {
-        if self.motion.as_ref().is_none_or(|m| m.key != key) {
-            // Made again (or first): the textures of another size, mode or length go.
-            self.motion = None;
-            self.motion = Some(self.new_motion(key)?);
-        }
-        Ok(())
-    }
-
-    /// Motion blur was just turned on (by the composition, or an output starting): its shader,
-    /// and its textures if a capture is there, are made now, not when the next picture comes,
-    /// which may be a recording's first. Failing leaves it to `prepare_motion` (drawn sharp).
-    fn warm_motion(&mut self) {
-        prewarm_motion_shaders();
-        let Some(settings) = self.motion_wanted() else { return };
-        if self.ensure_motion_shaders().is_err() {
-            return;
-        }
-        if let Some(key) = self.motion_key(&settings)
-            && self.ensure_motion(key).is_err()
-        {
-            self.motion = None;
-        }
-    }
-
-    fn prepare_motion(&mut self) -> Result<()> {
-        let Some(settings) = self.motion_wanted() else {
-            self.motion = None;
-            return Ok(());
-        };
-        let Some(key) = self.motion_key(&settings) else { return Ok(()) };
-        self.ensure_motion_shaders()?;
-        self.ensure_motion(key)?;
-        let Some(capture) = self.capture.as_ref() else { return Ok(()) };
-        let now = Instant::now();
-        let capture_view = capture.view.clone();
-        let m = self.motion.as_mut().expect("set above");
-        (m.last_picture, m.settled) = (now, false);
-        match &mut m.passes {
-            MotionPasses::FrameBlend { ring, head, filled, pending } => {
-                *head = (*head + 1) % ring.len();
-                *filled = (*filled + 1).min(ring.len());
-                *pending = true;
-                unsafe { self.context.CopyResource(&ring[*head].texture, &capture.texture) };
-            }
-            MotionPasses::Directional { .. } => self.directional_luma(&capture_view),
-        }
-        Ok(())
-    }
-
-    fn new_motion(&self, key: MotionKey) -> Result<Motion> {
-        let passes = match key.mode {
-            MotionBlurMode::Directional => {
-                let low = motion::low_size(key.size);
-                MotionPasses::Directional {
-                    luma: [target_of(&self.device, low, DXGI_FORMAT_R16_FLOAT)?, target_of(&self.device, low, DXGI_FORMAT_R16_FLOAT)?],
-                    newest: 0,
-                    seen: 0,
-                    pending: false,
-                    velocity: target_of(&self.device, low, DXGI_FORMAT_R16G16_FLOAT)?,
-                    smooth: [target_of(&self.device, low, DXGI_FORMAT_R16G16_FLOAT)?, target_of(&self.device, low, DXGI_FORMAT_R16G16_FLOAT)?],
-                    smooth_current: 0,
-                    has_smooth: false,
-                }
-            }
-            MotionBlurMode::FrameBlend => MotionPasses::FrameBlend {
-                ring: (0..key.frames.max(1)).map(|_| target_of(&self.device, key.size, key.format)).collect::<Result<_>>()?,
-                head: 0,
-                filled: 0,
-                pending: false,
-            },
-        };
-        // The average is kept in half floats: eight 8-bit pictures added up would band.
-        let out_format = if key.mode == MotionBlurMode::FrameBlend { DXGI_FORMAT_R16G16B16A16_FLOAT } else { key.format };
-        let out = if key.mode == MotionBlurMode::FrameBlend { Some(target_of(&self.device, key.size, out_format)?) } else { None };
-        Ok(Motion { key, passes, out, ready: false, last_picture: Instant::now(), settled: false })
-    }
-
-    /// One full-target pass of the motion shader: `ps` reading `inputs`, into `into`.
-    fn motion_pass(&self, ps: &ID3D11PixelShader, inputs: [Option<ID3D11ShaderResourceView>; 2], into: &Target, params: &MotionParams) {
-        let shaders = self.motion_shaders.as_ref().expect("made before the passes");
-        unsafe {
-            self.context.UpdateSubresource(&shaders.constants, 0, None, (&raw const *params).cast(), 0, 0);
-            self.bind_target(&into.rtv, into.size);
-            self.context.PSSetShader(ps, None);
-            self.context.PSSetShaderResources(0, Some(&inputs));
-            self.context.Draw(4, 0);
-            self.context.PSSetShaderResources(0, Some(&[None, None]));
-        }
-    }
-
-    /// The motion shader's pipeline: no blending, full-target quads.
-    fn bind_motion_pipeline(&self) {
-        let shaders = self.motion_shaders.as_ref().expect("made before the passes");
-        unsafe {
-            let ctx = &self.context;
-            ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-            ctx.IASetInputLayout(None);
-            ctx.VSSetShader(&shaders.vs, None);
-            ctx.PSSetConstantBuffers(0, Some(&[Some(shaders.constants.clone())]));
-            ctx.PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
-            ctx.OMSetBlendState(None, None, u32::MAX);
-            ctx.RSSetState(&self.raster);
-        }
-    }
-
-    /// The constants of the Directional passes for a `size` capture measured at `low`.
-    fn directional_params(size: Size, low: Size, settings: MotionBlur, history: bool) -> MotionParams {
-        let mut weights = [[0.0f32; 4]; 4];
-        for (i, w) in motion::tap_weights(settings.samples as usize).into_iter().enumerate().take(16) {
-            weights[i / 4][i % 4] = w;
-        }
-        MotionParams {
-            texel: [1.0 / size.0 as f32, 1.0 / size.1 as f32, 1.0 / low.0 as f32, 1.0 / low.1 as f32],
-            dims: [low.0 as f32, low.1 as f32, motion::SEARCH as f32, motion::MATCH_THRESHOLD],
-            tune: [settings.strength, settings.samples as f32, motion::DEADZONE, motion::MAX_LENGTH],
-            history: [if history { motion::TEMPORAL } else { 0.0 }, 0.0, 0.0, 0.0],
-            weights,
-        }
-    }
-
-    /// Directional, ready to draw: the smoothed motion field and the layer shader's constants for
-    /// it (`motion`, `motion_size`, `motion_weights`).
-    fn directional_draw(&self) -> Option<DirectionalDraw> {
-        let m = self.motion.as_ref().filter(|m| m.ready && !m.settled)?;
-        let MotionPasses::Directional { smooth, smooth_current, luma, .. } = &m.passes else { return None };
-        let settings = self.motion_wanted()?;
-        // The field just made is the one before the current index (it was flipped after).
-        let field = &smooth[*smooth_current ^ 1];
-        let low = luma[0].size;
-        let params = Self::directional_params(m.key.size, low, settings, false);
-        let motion = [settings.strength / low.0 as f32, settings.strength / low.1 as f32, settings.samples as f32, 1.0];
-        Some((field.view.clone(), motion, [m.key.size.0 as f32, m.key.size.1 as f32, 0.0, 0.0], params.weights))
-    }
-
-    /// Directional, as a picture comes: only its luma at low resolution, kept with the last one's.
-    fn directional_luma(&mut self, capture: &ID3D11ShaderResourceView) {
-        let m = self.motion.as_ref().expect("made before the passes");
-        let MotionPasses::Directional { luma, newest, .. } = &m.passes else { return };
-        let into = *newest ^ 1;
-        let params = Self::directional_params(m.key.size, luma[0].size, MotionBlur::default(), false);
-        self.bind_motion_pipeline();
-        let shaders = self.motion_shaders.as_ref().expect("made before the passes");
-        self.motion_pass(&shaders.luma, [Some(capture.clone()), None], &luma[into], &params);
-        unsafe { self.context.OMSetRenderTargets(None, None) };
-        let m = self.motion.as_mut().expect("made before the passes");
-        if let MotionPasses::Directional { newest, seen, pending, .. } = &mut m.passes {
-            *newest = into;
-            *seen = (*seen + 1).min(2);
-            *pending = *seen == 2;
-        }
-        self.dirty = true;
-    }
-
-    /// Directional, once a frame is drawn after a new picture: the motion since the last one,
-    /// smoothed (the layer is smeared along it as it is drawn).
-    fn directional_blur(&mut self) -> Result<()> {
-        let Some(m) = self.motion.as_ref() else { return Ok(()) };
-        let MotionPasses::Directional { luma, newest, pending: true, velocity, smooth, smooth_current, has_smooth, .. } = &m.passes else { return Ok(()) };
-        let Some(settings) = self.motion_wanted().filter(|_| self.capture.is_some()) else { return Ok(()) };
-        let params = Self::directional_params(m.key.size, luma[0].size, settings, *has_smooth);
-        let (now_smooth, last_smooth) = (*smooth_current, *smooth_current ^ 1);
-        let (now_luma, last_luma) = (*newest, *newest ^ 1);
-        self.bind_motion_pipeline();
-        let shaders = self.motion_shaders.as_ref().expect("made before the passes");
-        self.motion_pass(&shaders.velocity, [Some(luma[last_luma].view.clone()), Some(luma[now_luma].view.clone())], velocity, &params);
-        self.motion_pass(&shaders.smooth, [Some(velocity.view.clone()), Some(smooth[last_smooth].view.clone())], &smooth[now_smooth], &params);
-        unsafe { self.context.OMSetRenderTargets(None, None) };
-        let m = self.motion.as_mut().expect("checked above");
-        m.ready = true;
-        if let MotionPasses::Directional { pending, smooth_current, has_smooth, .. } = &mut m.passes {
-            (*pending, *has_smooth) = (false, true);
-            *smooth_current ^= 1;
-        }
-        Ok(())
-    }
-
-    /// Frame Blend: the weighted average of the last pictures into `out`, oldest first, each over
-    /// those before it with the opacity that makes the average.
-    fn blend_frames(&mut self) -> Result<()> {
-        let Some(m) = self.motion.as_ref() else { return Ok(()) };
-        let MotionPasses::FrameBlend { ring, head, filled, pending: true } = &m.passes else { return Ok(()) };
-        let Some(settings) = self.motion_wanted() else { return Ok(()) };
-        let (head, filled) = (*head, *filled);
-        let weights = motion::frame_weights(filled, settings.strength);
-        let opacities = motion::blend_opacities(&weights);
-        let Some(out) = m.out.as_ref() else { return Ok(()) };
-        let full = RectF { x: 0.0, y: 0.0, w: out.size.0 as f32, h: out.size.1 as f32 };
-        let views: Vec<ID3D11ShaderResourceView> = (0..filled).rev().map(|age| ring[(head + ring.len() - age) % ring.len()].view.clone()).collect();
-        let (rtv, size) = (out.rtv.clone(), out.size);
-        unsafe {
-            self.bind_pipeline();
-            self.bind_target(&rtv, size);
-            self.context.ClearRenderTargetView(&rtv, &[0.0, 0.0, 0.0, 1.0]);
-        }
-        for (view, opacity) in views.iter().zip(opacities) {
-            let params = Params { shape: [0.0, 0.0, opacity, 0.0], key_params: [0.0, 0.0, 0.0, 1.0], tint: [1.0; 4], ..Params::default() };
-            self.draw(view, size, full, [0.0, 0.0, 1.0, 1.0], params);
-        }
-        unsafe {
-            self.context.PSSetShaderResources(0, Some(&[None]));
-            self.context.OMSetRenderTargets(None, None);
-        }
-        let m = self.motion.as_mut().expect("checked above");
-        m.ready = filled >= 2;
-        if let MotionPasses::FrameBlend { pending, .. } = &mut m.passes {
-            *pending = false;
-        }
-        Ok(())
-    }
-
-    /// The canvas as RGBA pixels (opaque).
     pub fn read_canvas(&self) -> Result<(u32, u32, Vec<u8>)> {
         let (w, h) = self.canvas.size;
         let mut staging_desc = texture_desc((w, h), DXGI_FORMAT_B8G8R8A8_UNORM, 0);
@@ -1400,7 +771,7 @@ impl Bridge {
                     let copied = comp.capture_texture(size, desc.Format).cloned().map(|t| comp.context.CopyResource(&t, &shared.far));
                     shared.far_lock.ReleaseSync(0)?;
                     if copied.is_ok() {
-                        comp.capture_arrived();
+                        comp.dirty = true;
                     }
                     return copied;
                 },
@@ -1540,17 +911,6 @@ impl Stage {
         self.changed();
     }
 
-    /// Whether a recording, the replay buffer or a stream draws on this canvas.
-    pub fn set_output_active(&self, active: bool) {
-        self.lock().set_output_active(active);
-        self.changed();
-    }
-
-    /// The capture stopped moving a moment ago: drawn again, sharp (the preview asks).
-    pub fn motion_settle_due(&self) -> bool {
-        self.lock().motion_settle_due()
-    }
-
     pub fn start_fade(&self, duration: Duration) {
         let _ = self.lock().start_fade(duration);
         self.changed();
@@ -1588,7 +948,7 @@ mod tests {
     use super::*;
     use crate::camera::Place;
     use crate::overlay::Bitmap;
-    use crate::scene::{CaptureItem, ChromaKey, Fit, Frame, IdSource, ImageItem, LayerKind, MotionBlur, MotionBlurMode, Scene, Transform, WebcamItem, WebcamStyle};
+    use crate::scene::{CaptureItem, ChromaKey, Fit, Frame, IdSource, ImageItem, LayerKind, Scene, Transform, WebcamItem, WebcamStyle};
     use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
     use windows::Win32::Graphics::Direct3D11::{D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice};
 
@@ -1824,250 +1184,4 @@ mod tests {
         assert!(near(pixel(&rgba, w, 8, 8), [250, 0, 0, 255], 1));
     }
 
-    #[test]
-    fn every_motion_shader_entry_compiles_for_shader_model_4() {
-        for (entry, target) in MOTION_ENTRIES {
-            let code = compile_motion(entry, target).unwrap_or_else(|e| panic!("{e}"));
-            assert!(code.len() > 100, "{} bytes", code.len());
-        }
-        assert!(compile_motion(s!("no_such_entry"), s!("ps_4_0")).is_err());
-    }
-
-    /// A scene of only the screen, with `blur`.
-    fn blurred(canvas: Size, blur: MotionBlur) -> Composition {
-        let mut ids = IdSource::after(&[]);
-        let mut scene = Scene::default();
-        scene.add(&mut ids, LayerKind::Display(CaptureItem { motion_blur: blur, ..CaptureItem::default() }), Transform::default());
-        scene.composition(canvas, |_| None)
-    }
-
-    /// A black `size` picture with white boxes (x0, x1, y0, y1).
-    fn boxes(device: &ID3D11Device, size: Size, white: &[(u32, u32, u32, u32)]) -> ID3D11Texture2D {
-        let bgra: Vec<u8> = (0..size.0 * size.1)
-            .flat_map(|i| {
-                let (x, y) = (i % size.0, i / size.0);
-                if white.iter().any(|&(x0, x1, y0, y1)| (x0..x1).contains(&x) && (y0..y1).contains(&y)) { [255u8; 4] } else { [0, 0, 0, 255] }
-            })
-            .collect();
-        layer(device, size, DXGI_FORMAT_B8G8R8A8_UNORM, Some((&bgra, size.0 * 4))).unwrap().texture
-    }
-
-    #[test]
-    fn directional_motion_blur_smears_what_moves_and_keeps_still_parts_sharp() {
-        let Some(device) = gpu() else { return eprintln!("skipped, no GPU") };
-        let canvas = (256, 128);
-        let mut comp = Compositor::new(&device, canvas).unwrap();
-        let blur = MotionBlur { enabled: true, strength: 1.0, samples: 12, ..MotionBlur::default() };
-        comp.set_composition(blurred(canvas, blur)).unwrap();
-        // A bar moving 24 pixels right in the top half; one standing still (a HUD) below.
-        let still = (60, 76, 72, 120);
-        comp.set_capture(&boxes(&device, canvas, &[(100, 116, 8, 56), still])).unwrap();
-        comp.compose().unwrap();
-        let (w, _, first) = comp.read_canvas().unwrap();
-        assert_eq!(pixel(&first, w, 120, 32), [0, 0, 0, 255], "the first picture has nothing to compare with: sharp");
-        comp.set_capture(&boxes(&device, canvas, &[(124, 140, 8, 56), still])).unwrap();
-        assert!(matches!(comp.motion.as_ref().map(|m| &m.passes), Some(MotionPasses::Directional { pending: true, .. })), "measured once a frame is drawn");
-        comp.compose().unwrap();
-        assert!(comp.motion.as_ref().is_some_and(|m| m.ready));
-        assert!(matches!(comp.motion.as_ref().map(|m| &m.passes), Some(MotionPasses::Directional { pending: false, .. })));
-        let (_, _, rgba) = comp.read_canvas().unwrap();
-        let behind = pixel(&rgba, w, 119, 32);
-        assert!(behind[0] >= 20, "smeared behind the moving bar: {behind:?}");
-        assert!(pixel(&rgba, w, 132, 32)[0] < 255, "the bar itself is smeared too: {:?}", pixel(&rgba, w, 132, 32));
-        assert!(pixel(&rgba, w, 220, 32)[0] < 4, "far from it, still black");
-        // The still bar: sharp edges.
-        assert!(pixel(&rgba, w, 56, 96)[0] < 6, "beside the still bar: {:?}", pixel(&rgba, w, 56, 96));
-        assert!(pixel(&rgba, w, 68, 96)[0] > 248, "the still bar: {:?}", pixel(&rgba, w, 68, 96));
-        // No new picture for a while (the screen stopped): drawn sharp again.
-        let last = comp.motion.as_ref().unwrap().last_picture;
-        comp.compose_at(last + MOTION_SETTLE + Duration::from_millis(5)).unwrap();
-        let (_, _, settled) = comp.read_canvas().unwrap();
-        assert_eq!(pixel(&settled, w, 119, 32), [0, 0, 0, 255], "settled: sharp");
-        // A scene cut forgets the last picture.
-        comp.start_fade(Duration::from_millis(1)).unwrap();
-        assert!(comp.motion.as_ref().is_some_and(|m| !m.ready));
-    }
-
-    #[test]
-    fn frame_blend_averages_the_last_pictures_newest_strongest() {
-        let Some(device) = gpu() else { return eprintln!("skipped, no GPU") };
-        let canvas = (32, 32);
-        let mut comp = Compositor::new(&device, canvas).unwrap();
-        let blur = MotionBlur { enabled: true, mode: MotionBlurMode::FrameBlend, strength: 1.0, samples: 2, ..MotionBlur::default() };
-        comp.set_composition(blurred(canvas, blur)).unwrap();
-        comp.set_capture(&solid(&device, canvas, [0, 0, 0, 255])).unwrap();
-        comp.compose().unwrap();
-        assert_eq!(pixel(&comp.read_canvas().unwrap().2, 32, 16, 16), [0, 0, 0, 255], "one picture: as it is");
-        comp.set_capture(&solid(&device, canvas, [255, 255, 255, 255])).unwrap();
-        comp.compose().unwrap();
-        let weights = motion::frame_weights(2, 1.0);
-        let expected = (255.0 * weights[0]).round() as u8;
-        let got = pixel(&comp.read_canvas().unwrap().2, 32, 16, 16);
-        assert!(near(got, [expected, expected, expected, 255], 3), "{got:?}, expected {expected}");
-        // Two whites: white (the black is out of the ring).
-        comp.set_capture(&solid(&device, canvas, [255, 255, 255, 255])).unwrap();
-        comp.compose().unwrap();
-        assert!(near(pixel(&comp.read_canvas().unwrap().2, 32, 16, 16), [255, 255, 255, 255], 2));
-    }
-
-    #[test]
-    fn motion_blur_textures_are_made_only_while_it_shows() {
-        let Some(device) = gpu() else { return eprintln!("skipped, no GPU") };
-        let canvas = (64, 64);
-        let mut comp = Compositor::new(&device, canvas).unwrap();
-        let picture = solid(&device, canvas, [40, 80, 120, 255]);
-        comp.set_composition(blurred(canvas, MotionBlur::default())).unwrap();
-        comp.set_capture(&picture).unwrap();
-        assert!(!comp.motion_allocated(), "off: nothing made");
-        let on = MotionBlur { enabled: true, ..MotionBlur::default() };
-        comp.set_composition(blurred(canvas, on)).unwrap();
-        comp.set_capture(&picture).unwrap();
-        assert!(comp.motion_allocated());
-        comp.set_composition(blurred(canvas, MotionBlur::default())).unwrap();
-        assert!(!comp.motion_allocated(), "turned off: let go");
-        // Only while recording: nothing in the preview, made once an output runs.
-        let recording_only = MotionBlur { enabled: true, recording_only: true, ..MotionBlur::default() };
-        comp.set_composition(blurred(canvas, recording_only)).unwrap();
-        comp.set_capture(&picture).unwrap();
-        assert!(!comp.motion_allocated());
-        comp.set_output_active(true);
-        assert!(comp.motion_allocated(), "made as the output starts, not with its first picture");
-        comp.set_capture(&picture).unwrap();
-        assert!(comp.motion_allocated());
-        // Another size or mode: made again for it; the capture gone: let go.
-        comp.set_capture(&solid(&device, (32, 32), [0, 0, 0, 255])).unwrap();
-        assert_eq!(comp.motion.as_ref().map(|m| m.key.size), Some((32, 32)));
-        comp.set_composition(blurred(canvas, MotionBlur { mode: MotionBlurMode::FrameBlend, samples: 3, ..recording_only })).unwrap();
-        comp.set_capture(&picture).unwrap();
-        assert!(matches!(&comp.motion.as_ref().unwrap().passes, MotionPasses::FrameBlend { ring, .. } if ring.len() == 3));
-        comp.clear_capture();
-        assert!(!comp.motion_allocated());
-        comp.set_output_active(false);
-    }
-
-    #[test]
-    fn the_motion_shader_is_compiled_once_per_process() {
-        // Asked for from several threads at once, and warmed twice: one compile, one bytecode.
-        prewarm_motion_shaders();
-        prewarm_motion_shaders();
-        let firsts: Vec<usize> = (0..4)
-            .map(|_| std::thread::spawn(|| motion_bytecode().as_ref().map(|b| b as *const MotionBytecode as usize).expect("compiles")))
-            .collect::<Vec<_>>()
-            .into_iter()
-            .map(|t| t.join().unwrap())
-            .collect();
-        assert!(firsts.windows(2).all(|w| w[0] == w[1]), "the same bytecode for everyone");
-        let code = &motion_bytecode().as_ref().unwrap().code;
-        assert_eq!(code.len(), MOTION_ENTRIES.len());
-        assert!(code.iter().all(|c| !c.is_empty()), "every entry point compiled");
-        // Stages made again (another canvas, the next recording) use it as it is.
-        if let Some(device) = gpu() {
-            for _ in 0..3 {
-                let mut comp = Compositor::new(&device, (64, 64)).unwrap();
-                comp.set_composition(blurred((64, 64), MotionBlur { enabled: true, ..MotionBlur::default() })).unwrap();
-                assert!(comp.motion_shaders.is_some(), "made on the GPU as the composition turns it on");
-            }
-        }
-        assert_eq!(MOTION_COMPILES.load(Ordering::Relaxed), 1, "D3DCompile ran once");
-        assert!(main_bytecode().is_ok());
-    }
-
-    /// How long `D3DCompile` of the motion shader takes on this CPU: what a recording's first
-    /// frame used to wait for (run by hand: `cargo test --release motion_shader_compile_time --
-    /// --ignored --nocapture`).
-    #[test]
-    #[ignore]
-    fn motion_shader_compile_time() {
-        let start = Instant::now();
-        motion_bytecode().as_ref().unwrap();
-        let compile = start.elapsed();
-        let start = Instant::now();
-        motion_bytecode().as_ref().unwrap();
-        let cached = start.elapsed();
-        let mut on_gpu = Duration::ZERO;
-        if let Some(device) = gpu() {
-            let start = Instant::now();
-            MotionShaders::new(&device).unwrap();
-            on_gpu = start.elapsed();
-        }
-        let mut first_frame = Duration::ZERO;
-        if let Some(device) = gpu() {
-            let canvas = (1920, 1080);
-            let mut comp = Compositor::new(&device, canvas).unwrap();
-            comp.set_output_active(true);
-            comp.set_composition(blurred(canvas, MotionBlur { enabled: true, recording_only: true, ..MotionBlur::default() })).unwrap();
-            let a = boxes(&device, canvas, &[(200, 400, 100, 900)]);
-            let b = boxes(&device, canvas, &[(240, 440, 100, 900)]);
-            comp.set_capture(&a).unwrap();
-            comp.compose().unwrap();
-            let start = Instant::now();
-            comp.set_capture(&b).unwrap();
-            comp.compose().unwrap();
-            let _ = comp.read_canvas().unwrap();
-            first_frame = start.elapsed();
-        }
-        eprintln!("first blurred 1080p frame of a new stage (read back): {:.1} ms", first_frame.as_secs_f64() * 1e3);
-        eprintln!(
-            "motion shader: D3DCompile {:.0} ms once; cached bytecode {:.4} ms; shaders made on the GPU from it {:.2} ms",
-            compile.as_secs_f64() * 1e3,
-            cached.as_secs_f64() * 1e3,
-            on_gpu.as_secs_f64() * 1e3
-        );
-    }
-
-    #[test]
-    fn a_recording_only_motion_blur_is_ready_before_the_recordings_first_picture() {
-        let Some(device) = gpu() else { return eprintln!("skipped, no GPU") };
-        let canvas = (64, 64);
-        // As a recording's stage is made: the output on, then the scene, then the first picture.
-        let mut comp = Compositor::new(&device, canvas).unwrap();
-        comp.set_output_active(true);
-        let blur = MotionBlur { enabled: true, recording_only: true, ..MotionBlur::default() };
-        comp.set_composition(blurred(canvas, blur)).unwrap();
-        assert!(comp.motion_shaders.is_some(), "the shader is there before any picture");
-        let started = Instant::now();
-        comp.set_capture(&solid(&device, canvas, [10, 20, 30, 255])).unwrap();
-        assert!(comp.motion_allocated());
-        comp.compose().unwrap();
-        assert!(started.elapsed() < Duration::from_secs(1), "the first picture waits for no compile: {:?}", started.elapsed());
-        // The preview's stage, then the recording turned on: made right then.
-        let mut preview = Compositor::new(&device, canvas).unwrap();
-        preview.set_composition(blurred(canvas, blur)).unwrap();
-        preview.set_capture(&solid(&device, canvas, [10, 20, 30, 255])).unwrap();
-        assert!(!preview.motion_allocated(), "the preview stays sharp");
-        preview.set_output_active(true);
-        assert!(preview.motion_shaders.is_some() && preview.motion_allocated());
-        // Warming up never fails loudly, whatever it is asked.
-        prewarm_motion_shaders();
-        preview.warm_motion();
-        preview.set_output_active(false);
-        preview.warm_motion();
-        assert!(!preview.motion_allocated());
-    }
-
-    /// How long the motion blur takes a 1920 × 1080 picture on this GPU (run by hand:
-    /// `cargo test --release motion_blur_cost -- --ignored --nocapture`).
-    #[test]
-    #[ignore]
-    fn motion_blur_cost_at_1080p() {
-        let Some(device) = gpu() else { return eprintln!("skipped, no GPU") };
-        let canvas = (1920, 1080);
-        let frames: Vec<ID3D11Texture2D> = (0..8).map(|i| boxes(&device, canvas, &[(200 + i * 40, 400 + i * 40, 100, 900)])).collect();
-        for (mode, samples) in [(None, 0), (Some(MotionBlurMode::Directional), 6), (Some(MotionBlurMode::Directional), 8), (Some(MotionBlurMode::Directional), 12), (Some(MotionBlurMode::FrameBlend), 8)] {
-            let mut comp = Compositor::new(&device, canvas).unwrap();
-            let blur = mode.map_or(MotionBlur::default(), |mode| MotionBlur { enabled: true, mode, samples, strength: 0.6, ..MotionBlur::default() });
-            comp.set_composition(blurred(canvas, blur)).unwrap();
-            let run = |comp: &mut Compositor, n: usize| {
-                for i in 0..n {
-                    comp.set_capture(&frames[i % frames.len()]).unwrap();
-                    comp.compose().unwrap();
-                }
-                comp.read_canvas().unwrap();
-            };
-            run(&mut comp, 20);
-            let start = Instant::now();
-            run(&mut comp, 120);
-            eprintln!("{mode:?} {samples}: {:.2} ms a frame", start.elapsed().as_secs_f64() * 1000.0 / 120.0);
-        }
-    }
 }
