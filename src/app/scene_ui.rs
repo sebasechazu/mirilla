@@ -12,7 +12,7 @@ use super::*;
 use crate::capture::CanvasSetup;
 use crate::overlay::{OverlayCache, TEXT_FILE_POLL};
 use crate::scene::{
-    BrowserItem, CameraCrop, CaptureItem, Composition, Content, Crop, Fit, Frame, IdSource, ImageItem, LayerKind, MAX_ITEMS, MotionBlur, MotionBlurMode, MotionPreset, MAX_SCENES, MAX_SIZE, MIN_SIZE, Preset, RectF,
+    CameraCrop, CaptureItem, Composition, Content, Crop, Fit, Frame, IdSource, ImageItem, LayerKind, MAX_ITEMS, MotionBlur, MotionBlurMode, MotionPreset, MAX_SCENES, MAX_SIZE, MIN_SIZE, Preset, RectF,
     SCENE_HOTKEYS, Scene, SceneItem, TextAlign, TextItem, TextSource, Transform, TransitionKind, WebcamItem, capture_kind,
 };
 
@@ -24,8 +24,6 @@ pub(super) const SCENE_HOTKEY_IDS: [&str; SCENE_HOTKEYS] = ["scene-1", "scene-2"
 pub(super) struct SceneUi {
     /// The pictures of images and texts.
     pub overlays: OverlayCache,
-    /// The browsers of the browser layers that are shown.
-    pub browsers: crate::browser::BrowserSources,
     /// What the session was last told to draw.
     pub pushed: Option<Composition>,
     /// The item selected in the Sources dock and on the preview.
@@ -222,36 +220,13 @@ impl App {
         ui.overlays.poll_files(&scene.items, Instant::now());
         let all: HashSet<u64> = config.scenes.iter().flat_map(|s| &s.items).map(|i| i.id).collect();
         ui.overlays.retain(&all);
-        let (overlays, browsers) = (&mut ui.overlays, &ui.browsers);
-        let composition = scene.composition(canvas, |item| match item.kind {
-            LayerKind::Browser(_) => browsers.bitmap(item.id),
-            _ => overlays.bitmap(item, canvas.1),
-        });
+        let overlays = &mut ui.overlays;
+        let composition = scene.composition(canvas, |item| overlays.bitmap(item, canvas.1));
         composition
-    }
-
-    /// Runs a browser for each browser layer that is shown (and for those set to keep running
-    /// when hidden), and closes the others.
-    pub(super) fn sync_browsers(&mut self) {
-        let active = self.config.active_scene.min(self.config.scenes.len().saturating_sub(1));
-        let wanted: Vec<(u64, BrowserItem)> = self
-            .config
-            .scenes
-            .iter()
-            .enumerate()
-            .flat_map(|(n, scene)| scene.items.iter().map(move |item| (n, item)))
-            .filter_map(|(n, item)| match &item.kind {
-                LayerKind::Browser(b) if !b.shutdown_when_hidden || (n == active && item.visible) => Some((item.id, b.clone())),
-                _ => None,
-            })
-            .collect();
-        let ctx = self.ctx.clone();
-        self.scene_ui.browsers.sync(&wanted, &ctx);
     }
 
     /// Tells the session what to draw when the scene changed (an item moved, a text file changed…).
     pub(super) fn push_composition(&mut self, ctx: &egui::Context) {
-        self.sync_browsers();
         if self.shown_session().is_none() {
             self.scene_ui.pushed = None;
             return;
@@ -599,7 +574,6 @@ impl App {
                 TextSource::Static(text) => text.lines().next().unwrap_or_default().to_owned(),
                 TextSource::File(path) => path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
             },
-            LayerKind::Browser(b) => b.url.clone(),
         };
         if detail.is_empty() { kind.to_owned() } else { format!("{kind}  ·  {detail}") }
     }
@@ -637,10 +611,6 @@ impl App {
         }
         let error = match &item.kind {
             LayerKind::Webcam(_) => self.camera.as_ref().and_then(|c| c.shared.error.lock().unwrap().clone()).map(|e| tr!("Error de la cámara: {}", "Camera error: {}", e)),
-            LayerKind::Browser(_) => match self.scene_ui.browsers.status(item.id) {
-                Some(crate::browser::Status::Error(e)) => Some(e),
-                _ => None,
-            },
             _ => self.scene_ui.overlays.error(item.id).map(|e| tr!("No se pudo cargar: {}", "Could not load: {}", e)),
         };
         let hover = match error {
@@ -699,7 +669,6 @@ impl App {
             let mut app_choice: Option<String> = None;
             #[cfg_attr(not(windows), allow(unused_mut))]
             let mut new_layer = None;
-            let mut browser_layer = false;
             let add = tool_menu(ui, Tool::Plus, |ui| {
                 let mut chosen = None;
                 #[cfg(windows)]
@@ -741,11 +710,6 @@ impl App {
                         new_layer = Some(false);
                         ui.close();
                     }
-                }
-                // Alerts and widgets (Saweria, Sociabuzz, StreamElements…): Properties opens to paste the link.
-                if ui.button(tr!("Fuente de navegador", "Browser Source")).clicked() {
-                    browser_layer = true;
-                    ui.close();
                 }
                 #[cfg(windows)]
                 ui.menu_button(tr!("Captura de audio de aplicación", "Application Audio Capture"), |ui| {
@@ -802,14 +766,6 @@ impl App {
                     }
                 }
                 None => {}
-            }
-            if browser_layer {
-                // 800×600 on a 1080p canvas, as the page is drawn.
-                let item = BrowserItem::default();
-                let (w, h) = (item.width as f32 / 1920.0, item.height as f32 / 1080.0);
-                if let Some(id) = self.add_item(LayerKind::Browser(item), Transform::at(0.05, 0.05, w, h)) {
-                    (self.scene_ui.selected, self.scene_ui.properties) = (Some(id), Some(id));
-                }
             }
             let selected = self.scene_ui.selected.filter(|&id| self.config.scene().find(id).is_some());
             if tool_button(ui, Tool::Minus, selected.is_some()).on_hover_text(tr!("Quitar fuente", "Remove source")).clicked()
@@ -946,7 +902,6 @@ impl App {
         let mut pick_region = false;
         let mut arrange = None;
         let error = self.scene_ui.overlays.error(id).map(str::to_owned);
-        let browser_status = self.scene_ui.browsers.status(id);
         // The fonts a text layer can have: listed before the window borrows the app.
         let fonts = matches!(item.kind, LayerKind::Text(_)).then(|| self.font_choices(ctx));
         let mut browse_fonts = false;
@@ -1041,7 +996,6 @@ impl App {
                                     text_fields(ui, t, fonts, &mut browse_fonts);
                                 }
                             }
-                            LayerKind::Browser(b) => browser_fields(ui, b, browser_status.as_ref(), item.visible),
                         }
                         if !item.locked {
                             ui.label(tr!("Transformar", "Transform"));
@@ -1524,51 +1478,6 @@ fn webcam_fields(ui: &mut egui::Ui, w: &mut WebcamItem) {
             ui.end_row();
         }
     }
-}
-
-/// A browser layer's page: its address, size, rate, sound, CSS, Refresh and how it is doing.
-fn browser_fields(ui: &mut egui::Ui, b: &mut BrowserItem, status: Option<&crate::browser::Status>, visible: bool) {
-    use crate::browser::{MAX_FPS, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Status};
-    ui.label("URL");
-    ui.add(egui::TextEdit::singleline(&mut b.url).hint_text("https://saweria.co/widgets/alert?streamKey=…").desired_width(240.0))
-        .on_hover_text(tr!("Enlace del widget (Saweria, Sociabuzz, StreamElements…) o file:/// de un HTML local", "Widget link (Saweria, Sociabuzz, StreamElements…) or file:/// of a local HTML"));
-    ui.end_row();
-    ui.label(tr!("Tamaño", "Size"));
-    ui.horizontal(|ui| {
-        ui.add(egui::DragValue::new(&mut b.width).range(MIN_WIDTH..=MAX_WIDTH).suffix(" px"));
-        ui.label("×");
-        ui.add(egui::DragValue::new(&mut b.height).range(MIN_HEIGHT..=MAX_HEIGHT).suffix(" px"));
-    });
-    ui.end_row();
-    ui.label("FPS");
-    ui.add(egui::DragValue::new(&mut b.fps).range(1..=MAX_FPS));
-    ui.end_row();
-    ui.label("");
-    ui.checkbox(&mut b.mute_audio, tr!("Silenciar audio", "Mute audio"));
-    ui.end_row();
-    ui.label("");
-    ui.checkbox(&mut b.shutdown_when_hidden, tr!("Cerrar cuando no se ve", "Shutdown when not visible"));
-    ui.end_row();
-    ui.label("CSS");
-    ui.add(egui::TextEdit::multiline(&mut b.css).code_editor().desired_rows(3).desired_width(240.0).hint_text("body { … }"));
-    ui.end_row();
-    ui.label(tr!("Estado", "Status"));
-    ui.horizontal(|ui| {
-        if ui.button(tr!("Recargar", "Refresh")).clicked() {
-            b.reload_seq = b.reload_seq.wrapping_add(1);
-        }
-        let invalid = crate::browser::validate_url(&b.url).err();
-        let (color, text) = match (invalid, status) {
-            (Some(e), _) => (RED, e),
-            (None, Some(Status::Error(e))) => (RED, e.clone()),
-            (None, Some(Status::Active)) => (GREEN, tr!("Activo", "Active").to_owned()),
-            (None, Some(Status::Loading)) => (AMBER, tr!("Cargando…", "Loading…").to_owned()),
-            (None, None) if !visible => (TEXT_SECONDARY, tr!("Cerrado (oculto)", "Closed (hidden)").to_owned()),
-            (None, None) => (TEXT_SECONDARY, "-".to_owned()),
-        };
-        ui.add(egui::Label::new(RichText::new(text).small().color(color)).wrap());
-    });
-    ui.end_row();
 }
 
 /// The name of the Font row's search drop-down (`search_combo::SearchIds`).

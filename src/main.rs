@@ -4,7 +4,6 @@ mod i18n;
 
 mod app;
 mod audio;
-mod browser;
 mod camera;
 mod capture;
 mod config;

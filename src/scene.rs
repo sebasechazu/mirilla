@@ -167,8 +167,6 @@ pub enum LayerKind {
     Webcam(WebcamItem),
     Image(ImageItem),
     Text(TextItem),
-    /// A web page (an alert or widget), drawn by a headless browser with its background clear.
-    Browser(BrowserItem),
 }
 
 impl LayerKind {
@@ -198,7 +196,6 @@ impl LayerKind {
             Self::Webcam(_) => tr!("Dispositivo de captura de vídeo", "Video Capture Device"),
             Self::Image(_) => tr!("Imagen", "Image"),
             Self::Text(_) => tr!("Texto", "Text"),
-            Self::Browser(_) => tr!("Navegador", "Browser"),
         }
     }
 }
@@ -555,41 +552,6 @@ impl Default for ChromaKey {
 #[serde(default)]
 pub struct ImageItem {
     pub path: PathBuf,
-}
-
-/// A web page drawn as a layer: alerts and widgets (Saweria, Sociabuzz, StreamElements,
-/// Streamlabs, TikFinity) or a local HTML file, with a clear background (see `browser`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct BrowserItem {
-    pub url: String,
-    /// The page's size, in pixels.
-    pub width: u32,
-    pub height: u32,
-    /// Pictures a second, at most.
-    pub fps: u32,
-    /// Style added to the page.
-    pub css: String,
-    /// Its sound is not played (alerts usually have a sound, heard through Desktop Audio).
-    pub mute_audio: bool,
-    /// The browser is closed while the layer is not shown, to save memory and CPU.
-    pub shutdown_when_hidden: bool,
-    /// Raised by Refresh: the page is loaded again.
-    pub reload_seq: u64,
-}
-
-impl Default for BrowserItem {
-    fn default() -> Self {
-        Self { url: String::new(), width: 800, height: 600, fps: 20, css: String::new(), mute_audio: false, shutdown_when_hidden: true, reload_seq: 0 }
-    }
-}
-
-impl BrowserItem {
-    /// Its size and rate within what the browser source takes.
-    pub fn clamped(mut self) -> Self {
-        (self.width, self.height, self.fps) = crate::browser::clamp_dimensions(self.width, self.height, self.fps);
-        self
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -952,11 +914,6 @@ impl Scene {
                     Some(b) => DrawLayer { content: Content::Bitmap(b), opaque: false, ..base },
                     None => continue,
                 },
-                LayerKind::Browser(_) => match bitmap(item) {
-                    // The page fills its box (its picture has the box's shape unless resized).
-                    Some(b) => DrawLayer { content: Content::Bitmap(b), frame: Frame::Box { rect: t, fit: Fit::Stretch, upscale: true }, opaque: false, ..base },
-                    None => continue,
-                },
                 LayerKind::Text(_) => match bitmap(item) {
                     // Made at the canvas' scale already: drawn pixel for pixel.
                     Some(b) => DrawLayer { content: Content::Bitmap(b), frame: Frame::At { x: t.x, y: t.y }, crop: Crop::default(), opaque: false, ..base },
@@ -1042,9 +999,6 @@ pub fn within_range(scenes: &mut Vec<Scene>, active: &mut usize) {
                 seen.insert(item.id);
             }
             item.transform = item.transform.clamped();
-            if let LayerKind::Browser(b) = &mut item.kind {
-                *b = b.clone().clamped();
-            }
         }
     }
     *active = (*active).min(scenes.len() - 1);
