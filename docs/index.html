@@ -19,6 +19,7 @@ h2{font-size:22px;line-height:1.2;margin:0 0 12px}
 button{font:inherit;font-size:16px;min-height:44px;padding:8px 16px;border-radius:22px;border:1px solid #4f7d7f;background:transparent;color:var(--tinta);cursor:pointer}
 button[aria-pressed=true]{background:var(--sol);border-color:var(--sol);color:#1b2a22;font-weight:600}
 button:focus-visible,a:focus-visible,.tocar:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.raton .tocar:focus-visible{outline:none}
 .tocar{cursor:pointer}.tocar:hover{fill-opacity:.08}
 .publico{background:var(--hondo)}
 #publico{display:block;width:100%;height:auto;border-radius:6px}
@@ -443,12 +444,15 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     $(donde).append(t);
   };
   toque("controles", "tira", { x: 0, y: -10, height: 64, rx: 16 });
+  // Con el teclado se pasa primero por los controles y después por el chat, como se ven.
+  $("tira").append($("t-chat"));
   toque("chat", "t-chat", { x: 0, y: -10, width: 90, height: 64, rx: 16 });
   Object.keys(ETIQUETAS).forEach((que, i) => toque(que, "p-controles", { x: 24 + i * 76, y: 14, width: 68, height: 88, rx: 10 }, ETIQUETAS[que]));
 
   // La ventanita se arrastra desde cualquier parte. Hasta moverla un poco, cuenta como un toque.
   $("ventana").addEventListener("pointerdown", e => {
     const t = tirita();
+    $("ventana").classList.add("raton");
     tomada = { x: e.clientX, y: e.clientY, dx: e.clientX - t.x, dy: e.clientY - t.y }; movida = arrastrada = false;
   });
   // Se escucha en toda la página: un movimiento rápido sale enseguida de la ventanita.
@@ -460,6 +464,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   });
   for (const fin of ["pointerup", "pointercancel"]) addEventListener(fin, () => { tomada = null; if (arrastrada) { arrastrada = false; dibujar(); } });
   $("ventana").addEventListener("click", e => { if (movida) { e.stopPropagation(); movida = false; } }, true);
+  addEventListener("keydown", () => $("ventana").classList.remove("raton"), true);
   $("ventana").addEventListener("keydown", e => {
     const p = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key];
     if (!p) return;
