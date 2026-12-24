@@ -39,9 +39,11 @@ Va a mostrar una ventanita flotante sobre el juego que no sale en la grabación 
 transmisión. Va a tener:
 
 - **Estado:** si estás grabando o en vivo, hace cuánto, y si se pierden cuadros.
+- **Lugar:** encima del juego, si está en «ventana sin bordes». Si no se va a ver, Mirilla te avisa.
 - **Controles:** terminar, pausar, silenciar el micrófono, sacar una foto y volver a la pantalla grande.
 - **Chat:** los últimos mensajes de Twitch, solo para leer. El de YouTube llega más
   adelante. Si lo colapsás, una campanita muestra cuántos mensajes nuevos entraron.
+- **Tamaño:** los controles y el chat se colapsan por separado. Con todo colapsado queda lo más chica posible.
 
 ## En qué estado está
 

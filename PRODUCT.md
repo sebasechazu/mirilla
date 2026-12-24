@@ -103,10 +103,30 @@ Mostrar en la ventanita la página de chat de cada plataforma no gasta cupo ni l
   GitHub y se agregarían recién al compilar. Aun así, quien abra el ejecutable las puede encontrar.
 - El permiso de cada usuario se guarda cifrado en su propia computadora y nunca va al repositorio.
 
+## La ventanita colapsada
+
+Los controles y el chat se colapsan por separado. Con todo colapsado queda lo más chica posible, para tapar poco.
+
+**Propuesta, por definir:** que quede una sola línea con el punto rojo, el tiempo, la campanita con su número y la
+flecha para volver a abrir. Al solo grabar va sin campanita. Si algo anda mal, aparece una señal para que
+achicarla no esconda un problema: micrófono silenciado, grabación en pausa, cuadros perdidos o poco disco.
+
+Lo que tapa en la maqueta, sobre una pantalla de 1920×1080:
+
+| | Al transmitir | Al solo grabar |
+| --- | --- | --- |
+| Todo abierto | 11,5 % | 5,4 % |
+| Sin controles | 9,2 % | – |
+| Sin chat | 6,6 % | – |
+| Todo colapsado | 0,5 % | 0,5 % |
+
 ## La ventanita sobre el juego
 
-**Recomendación, por definir:** pedir el modo «ventana sin bordes» y no meterse dentro del juego. La ventanita
-no toma el foco al tocarla, y todo se puede hacer con atajos de teclado.
+**Decidido:**
+
+- Mirilla recomienda jugar en «ventana sin bordes» y avisa si la ventanita no se puede ver.
+- Tocarla no saca al juego de foco, y todos sus controles tienen un atajo de teclado.
+- Antes de publicarla se prueba con juegos que tengan anti-trampas.
 
 Leído el 24/12/2026. No se probó con ningún juego.
 
@@ -129,6 +149,33 @@ Leído el 24/12/2026. No se probó con ningún juego.
 - Los programas que se ven en pantalla completa exclusiva lo logran metiéndose en el dibujo del juego. Microsoft
   avisa que eso trae problemas de estabilidad y con los anti-trampas. Mirilla no debería hacerlo.
 
+### El aviso
+
+Si el juego toma toda la pantalla, tampoco se vería un aviso encima. Por eso tiene que salir antes de empezar, en
+la pantalla de preparar. Si el juego cambia de modo después, el aviso recién se ve al salir del juego.
+
+Windows [informa](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ne-shellapi-query_user_notification_state)
+cuando hay un juego de Direct3D en pantalla completa exclusiva. Para los que usan otra cosa, como OpenGL, hay que
+ver cómo detectarlo.
+
+### Los atajos de teclado
+
+El programa ya tiene atajos que andan con el juego adelante, y se cambian en Ajustes.
+
+| Control de la ventanita | Hoy |
+| --- | --- |
+| Terminar la grabación | Está: `Ctrl+Alt+R`, el mismo que empieza |
+| Terminar la transmisión | Está, sin tecla asignada |
+| Pausar | Está: `Ctrl+Alt+P` |
+| Silenciar el micrófono | Está, sin tecla asignada |
+| Sacar una foto | Está, sin tecla asignada |
+| Agrandar y volver a la ventanita | Falta |
+| Abrir y colapsar el chat | Falta |
+| Abrir y colapsar los controles | Falta |
+
+También hay para cambiar de escena, pulsar para hablar y la repetición instantánea. **Por definir:** las teclas de
+cada uno.
+
 ### El clic y el foco
 
 - Una ventana común le saca el foco al juego. En pantalla completa exclusiva, perderlo
@@ -137,7 +184,7 @@ Leído el 24/12/2026. No se probó con ningún juego.
 - Se puede evitar: Windows permite una ventana que
   [recibe el clic sin tomar el foco](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-mouseactivate).
 - Queda otro problema: muchos juegos esconden o atrapan el mouse, y ahí no se llega a la ventanita. Para eso van
-  los atajos de teclado, que el programa ya tiene.
+  los atajos de teclado.
 
 ### Los anti-trampas
 
@@ -164,6 +211,8 @@ El programa todavía no empezó a cambiar.
 - [Ocultar una ventana de la captura](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
   funciona desde Windows 10 versión 2004, y por eso ese es el mínimo. En uno anterior saldría un recuadro
   sin contenido en su lugar. Microsoft no lo garantiza como protección.
+- Si Windows no logra ocultar la ventana principal, hoy el programa no avisa. **Por definir** para la ventanita: la
+  propuesta es no mostrarla y avisar, como ya hace el código heredado con sus avisos chicos.
 - El instalador y el programa todavía no revisan la versión de Windows.
 - Hoy se puede ocultar la ventana principal, solo mientras se graba o se transmite. Esa ventana mide
   como mínimo 900×620, demasiado para flotar sobre un juego.

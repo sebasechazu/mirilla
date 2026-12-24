@@ -29,10 +29,21 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Al grabar sin transmitir, la pantalla también se achica. Ahí la ventanita va sin el estado de en vivo ni el chat | Decidido |
 | 24/12/2026 | Al terminar, vuelve la pantalla grande | Decidido |
 | 24/12/2026 | Los dos momentos, preparar y en vivo, en la maqueta | Hecho |
+| 24/12/2026 | Mirilla recomienda jugar en «ventana sin bordes» ([por qué](PRODUCT.md#la-ventanita-sobre-el-juego)) | Decidido |
+| 24/12/2026 | Mirilla avisa si la ventanita no se puede ver sobre el juego | Decidido |
+| 24/12/2026 | Tocar la ventanita no saca al juego de foco | Decidido |
+| 24/12/2026 | Hay atajos de teclado para todos los controles de la ventanita ([cuáles hay y cuáles faltan](PRODUCT.md#los-atajos-de-teclado)) | Decidido |
+| 24/12/2026 | Qué teclas usa cada atajo | Por definir |
+| 24/12/2026 | Antes de publicar, probar la ventanita con juegos que tengan anti-trampas | Decidido |
+| 24/12/2026 | La recomendación y el aviso, en la maqueta | Hecho |
 | 24/12/2026 | Diseño final de la ventanita | Por definir |
 | 24/12/2026 | El chat sale solo de Twitch y YouTube | Decidido |
 | 24/12/2026 | El chat es solo para leer | Decidido |
 | 24/12/2026 | El chat se puede colapsar | Decidido |
+| 24/12/2026 | Los controles también se colapsan, por separado del chat | Decidido |
+| 24/12/2026 | Con todo colapsado, la ventanita queda lo más chica posible, para tapar poco | Decidido |
+| 24/12/2026 | Qué se ve con todo colapsado. Propuesta: [una línea](PRODUCT.md#la-ventanita-colapsada) con el tiempo, los mensajes nuevos y una señal si algo anda mal | Por definir |
+| 24/12/2026 | Los controles colapsables y la línea propuesta, en la maqueta | Hecho |
 | 24/12/2026 | Con el chat colapsado, una campanita muestra cuántos mensajes nuevos entraron | Decidido |
 | 24/12/2026 | La campanita no suena: hace un movimiento cuando entra un mensaje nuevo | Decidido |
 | 24/12/2026 | El chat arranca por Twitch. El de YouTube se suma después ([por qué](PRODUCT.md#cómo-se-conecta)). Transmitir a YouTube no cambia | Decidido |
@@ -50,11 +61,8 @@ Estados: **decidido**, **por definir** y **hecho**.
 
 | Fecha | Qué | Estado |
 | --- | --- | --- |
-| 24/12/2026 | Qué hacer si no se puede ocultar la ventanita en un Windows compatible. Hoy el programa no dice nada | Por definir |
+| 24/12/2026 | Qué hacer si Windows no logra ocultar la ventanita de la captura, aunque sea un Windows compatible. Propuesta: no mostrarla y avisar | Por definir |
 | 24/12/2026 | Que no busque actualizaciones de RustKam | Por definir |
-| 24/12/2026 | Juegos en pantalla completa: recomendar el modo sin bordes y avisar que la ventanita puede no verse ([lo investigado](PRODUCT.md#la-ventanita-sobre-el-juego)) | Por definir |
-| 24/12/2026 | Que un clic en la ventanita no le saque el foco al juego, y atajos de teclado para usarla sin mouse | Por definir |
-| 24/12/2026 | Probar la ventanita con juegos que tienen anti-trampas antes de publicarla | Por definir |
 
 ## Ideas
 
