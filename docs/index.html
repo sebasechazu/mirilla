@@ -19,7 +19,7 @@ h2{font-size:22px;line-height:1.2;margin:0 0 12px}
 button{font:inherit;font-size:16px;min-height:44px;padding:8px 16px;border-radius:22px;border:1px solid #4f7d7f;background:transparent;color:var(--tinta);cursor:pointer}
 button[aria-pressed=true]{background:var(--sol);border-color:var(--sol);color:#1b2a22;font-weight:600}
 button:focus-visible,a:focus-visible,.tocar:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.raton .tocar:focus-visible{outline:none}
+.tocar:focus:not(:focus-visible),.raton .tocar:focus{outline:none}
 .tocar{cursor:pointer}.tocar:hover{fill-opacity:.08}
 .publico{background:var(--hondo)}
 #publico{display:block;width:100%;height:auto;border-radius:6px}
