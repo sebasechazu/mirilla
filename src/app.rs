@@ -1481,43 +1481,6 @@ impl App {
             Err(e) => return self.set_status(tr!("No se pudo hacer la captura: {}", "Could not take the screenshot: {}", e), None, true),
         };
         // The canvas as recorded: every layer drawn, at the canvas size.
-        #[cfg(windows)]
-        return self.save_screenshot(ctx, width, height, rgba);
-        #[cfg(not(windows))]
-        let area = match capture::recorded_area(self.config.region, (width, height)) {
-            Ok(area) => area,
-            Err(e) => return self.set_status(tr!("No se pudo hacer la captura: {}", "Could not take the screenshot: {}", e), None, true),
-        };
-        #[cfg(not(windows))]
-        if let Some(region) = area {
-            rgba = capture::crop_rgba(&rgba, width, region);
-            (width, height) = (region.width, region.height);
-        }
-        // Stretch to 16:9 records the source stretched to the frame, so the screenshot
-        // shows that too, with the webcam placed as in the recording. The recording is
-        // even-sized, so an odd-sized source loses its last row or column by cropping:
-        // crop the snapshot to the recorded size first, or the resize would resample
-        // the whole picture and blur it.
-        #[cfg(not(windows))]
-        if self.stretch_applies(Some(session), Some((width, height))) {
-            let even = (width & !1, height & !1);
-            if (width, height) != even {
-                rgba = capture::crop_rgba(&rgba, width, Region { x: 0, y: 0, width: even.0, height: even.1 });
-                (width, height) = even;
-            }
-            let frame = crate::config::canvas_size(true, (width, height));
-            if frame != (width, height) {
-                rgba = camera::resize(&rgba, (width, height), frame);
-                (width, height) = frame;
-            }
-        }
-        #[cfg(not(windows))]
-        if let (Some(place), Some(camera)) = (self.overlay(), self.camera.as_ref())
-            && let Some(frame) = camera.shared.latest.lock().unwrap().clone()
-        {
-            paste_camera(&mut rgba, width, height, &frame, place);
-        }
-        #[cfg(not(windows))]
         self.save_screenshot(ctx, width, height, rgba);
     }
 
@@ -1630,8 +1593,6 @@ impl App {
                 Ok(msi) => {
                     #[cfg(windows)]
                     update::install_on_exit(msi);
-                    #[cfg(not(windows))]
-                    let _ = msi;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     Updating::No
                 }
@@ -2180,10 +2141,7 @@ impl App {
         let painter = ui.painter_at(rect);
         let picture = self.texture.as_ref().map(|t| t.resolution());
         // Room around the canvas for the handles of a layer on its edge: half of each is outside.
-        #[cfg(windows)]
         let room = rect.shrink(PREVIEW_PADDING.min(rect.width().min(rect.height()) / 8.0));
-        #[cfg(not(windows))]
-        let room = rect;
         let (canvas, _) = preview_canvas(room, ui.ctx().pixels_per_point(), preview_source, picture);
         // The capture thread makes the preview from the raw frame, so ask for the width the
         // source is drawn at, not the stretched width: for a narrow source the stretched
@@ -2227,32 +2185,6 @@ impl App {
             } else {
                 self.scene_preview(ui, &response, &painter, canvas, source);
             }
-        }
-        #[cfg(not(windows))]
-        let area = self.config.region.and_then(|r| r.fit(source));
-        // The frame the recording is on: the region, or the whole source stretched to 16:9.
-        #[cfg(not(windows))]
-        let frame = preview_source.unwrap_or(source);
-        #[cfg(not(windows))]
-        let camera = self.overlay().zip(self.camera_texture.as_ref().map(|t| (t.id(), t.resolution())));
-        #[cfg(not(windows))]
-        if let Some((place, (texture, size))) = camera
-            && !self.picking_region
-        {
-            // The overlay sits in the recorded area, at the recording's size: the region, or
-            // the whole frame. Placed on the source, the stretch would squash it and move it,
-            // while the recording places it on the frame.
-            let area = area.unwrap_or(Region { x: 0, y: 0, width: frame.0, height: frame.1 });
-            let at = camera::overlay_rect((area.width, area.height), (size[0] as u32, size[1] as u32), place);
-            let rect = region_rect(Region { x: area.x + at.0, y: area.y + at.1, width: at.2, height: at.3 }, canvas, frame);
-            painter.image(texture, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-            self.move_camera(ui, &painter, rect, at, (area.width, area.height), frame.0 as f32 / canvas.width());
-        }
-        #[cfg(not(windows))]
-        if self.picking_region {
-            self.pick_region(ui, &response, &painter, canvas, source);
-        } else if let Some(region) = self.config.region.and_then(|r| r.fit(source)) {
-            outline_region(&painter, canvas, region_rect(region, canvas, source));
         }
     }
 
@@ -2853,8 +2785,6 @@ impl App {
             });
             self.updating = Updating::Downloading(rx);
         }
-        #[cfg(not(windows))]
-        let _ = start;
         // While downloading, Escape or a click outside does not close it: it closes Mirilla.
         if response.should_close() && !downloading {
             self.update_dialog = false;
@@ -2864,10 +2794,7 @@ impl App {
 
 /// Opens a web page in the default browser (only the update check, on Windows, has any).
 fn open_url(url: &str) {
-    #[cfg(windows)]
     crate::platform::sys::open_url(url);
-    #[cfg(not(windows))]
-    let _ = url;
 }
 
 fn file_dialog(frame: &eframe::Frame) -> rfd::FileDialog {
