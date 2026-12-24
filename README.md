@@ -28,7 +28,7 @@
 Con un solo monitor, el juego ocupa toda la pantalla. Para saber si estás grabando o leer el chat
 tenés que salir del juego, o ponerlos encima y que los vea todo el mundo.
 
-Mirilla va a mostrar una ventanita flotante sobre el juego que no sale en la grabación ni en la
+Mirilla es para que la baje cualquiera. Va a mostrar una ventanita flotante sobre el juego que no sale en la grabación ni en la
 transmisión. Va a tener:
 
 - **Estado:** si estás grabando o en vivo, hace cuánto, y si se pierden cuadros.
@@ -59,8 +59,7 @@ Todavía no hay versiones para descargar.
 
 ## Requisitos
 
-- Windows 10 u 11 de 64 bits. Para ocultar ventanas de la captura hace falta Windows 10 versión
-  2004 o más nuevo.
+- Windows 10 versión 2004 o más nuevo, o Windows 11, de 64 bits.
 - Se recomienda una placa con codificador por hardware (NVIDIA NVENC, Intel Quick Sync o AMD AMF).
   Sin eso, el programa codifica con el procesador y usa mucha más CPU.
 - Microsoft Edge, para las fuentes de navegador.

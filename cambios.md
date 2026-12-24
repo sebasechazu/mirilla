@@ -10,6 +10,8 @@ Estados: **decidido**, **por definir** y **hecho**.
 | Fecha | Qué | Estado |
 | --- | --- | --- |
 | 24/12/2026 | El programa se llama Mirilla | Decidido |
+| 24/12/2026 | Mirilla es para que la baje cualquiera, no solo para uso propio | Decidido |
+| 24/12/2026 | Pide Windows 10 versión 2004 o más nuevo, o Windows 11 | Decidido |
 | 24/12/2026 | Repositorio propio: nombre, README, documentos y plantillas | Hecho |
 | 24/12/2026 | Maqueta de la ventanita [publicada](https://sebasechazu.github.io/mirilla/) | Hecho |
 | 24/12/2026 | Identidad propia en el programa: que deje de decir RustKam | Decidido |
@@ -26,7 +28,7 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | El chat se puede colapsar | Decidido |
 | 24/12/2026 | Con el chat colapsado, una campanita muestra cuántos mensajes nuevos entraron | Decidido |
 | 24/12/2026 | La campanita no suena: hace un movimiento cuando entra un mensaje nuevo | Decidido |
-| 24/12/2026 | Cómo se conecta el chat ([lo investigado](PRODUCT.md#el-chat)) | Por definir |
+| 24/12/2026 | Cómo se conecta el chat ([lo investigado y la recomendación](PRODUCT.md#cómo-se-conectaría)) | Por definir |
 | 24/12/2026 | Sacar TikTok LIVE | Decidido |
 | 24/12/2026 | Sacar el celular como fuente | Decidido |
 | 24/12/2026 | Sacar el código de Linux | Decidido |
@@ -41,7 +43,7 @@ Estados: **decidido**, **por definir** y **hecho**.
 
 | Fecha | Qué | Estado |
 | --- | --- | --- |
-| 24/12/2026 | Avisar si Windows no puede ocultar la ventanita: hoy el programa no dice nada | Por definir |
+| 24/12/2026 | Qué hacer si no se puede ocultar la ventanita en un Windows compatible. Hoy el programa no dice nada | Por definir |
 | 24/12/2026 | Que no busque actualizaciones de RustKam | Por definir |
 
 ## Ideas
