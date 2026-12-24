@@ -27,6 +27,8 @@ La cámara puede salir en la transmisión como una fuente más. La ventanita no 
 
 Al grabar sin transmitir, la ventanita va sin el estado de en vivo ni el chat.
 
+El diseño de la ventanita está cerrado: es el de la [maqueta](https://sebasechazu.github.io/mirilla/).
+
 ## Identidad
 
 - **Ícono:** [un ojo con la pupila roja de REC](docs/images/mirilla-icono.svg).

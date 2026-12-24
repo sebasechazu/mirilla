@@ -40,7 +40,7 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Antes de publicar, probar la ventanita con juegos que tengan anti-trampas | Decidido |
 | 24/12/2026 | La recomendación, en la maqueta | Hecho |
 | 24/12/2026 | La ventanita se mueve arrastrándola, como en la maqueta | Decidido |
-| 24/12/2026 | Diseño final de la ventanita | Por definir |
+| 24/12/2026 | El diseño de la ventanita queda como está en la [maqueta](https://sebasechazu.github.io/mirilla/) | Decidido |
 | 24/12/2026 | El chat sale solo de Twitch y YouTube | Decidido |
 | 24/12/2026 | El chat es solo para leer | Decidido |
 | 24/12/2026 | El chat se puede colapsar | Decidido |
@@ -67,6 +67,7 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Con el chat colapsado, una campanita muestra cuántos mensajes nuevos entraron | Decidido |
 | 24/12/2026 | La campanita no suena: hace un movimiento cuando entra un mensaje nuevo | Decidido |
 | 24/12/2026 | El chat arranca por Twitch. El de YouTube se suma después ([por qué](PRODUCT.md#cómo-se-conecta)). Transmitir a YouTube no cambia | Decidido |
+| 24/12/2026 | Más adelante, cómo se suma el chat de YouTube ([la recomendación](PRODUCT.md#cómo-se-conecta)) | Por definir |
 | 24/12/2026 | Sacar TikTok LIVE | Decidido |
 | 24/12/2026 | Sacar el celular como fuente | Decidido |
 | 24/12/2026 | Sacar el código de Linux | Decidido |
