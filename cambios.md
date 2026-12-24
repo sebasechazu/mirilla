@@ -13,6 +13,7 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Mirilla es para que la baje cualquiera, no solo para uso propio | Decidido |
 | 24/12/2026 | En Windows pide Windows 10 versión 2004 o más nuevo, o Windows 11 | Decidido |
 | 24/12/2026 | Mirilla es para Windows y Linux. Se conserva el código de Linux | Decidido |
+| 24/12/2026 | El plan por etapas, para Windows y Linux, está en [PRODUCT.md](PRODUCT.md#plan-por-etapas) | Decidido |
 | 24/12/2026 | Linux: qué versiones y escritorios se aceptan, y cómo se hace la ventanita en Wayland y X11 | Por definir |
 | 24/12/2026 | Repositorio propio: nombre, README, documentos y plantillas | Hecho |
 | 24/12/2026 | Maqueta de la ventanita [publicada](https://sebasechazu.github.io/mirilla/) | Hecho |

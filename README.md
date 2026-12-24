@@ -80,8 +80,9 @@ Todavía no hay versiones para descargar.
 
 ## Compilarlo
 
-Necesitás [Rust](https://rustup.rs/) 1.95 o más nuevo y las Build Tools de Visual Studio, con la
-opción *Desarrollo para el escritorio con C++*.
+Necesitás [Rust](https://rustup.rs/) 1.95 o más nuevo. En Windows, las Build Tools de Visual Studio, con la
+opción *Desarrollo para el escritorio con C++*. En Linux, las bibliotecas de GStreamer y de escritorio que pide cada
+dependencia (la lista exacta está por definir).
 
 ```sh
 git clone https://github.com/sebasechazu/mirilla.git
