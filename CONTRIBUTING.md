@@ -16,7 +16,7 @@ nadie trabaja en algo que después no se puede sumar. Lo que ya está planificad
 en [cambios.md](cambios.md).
 
 Hay partes que se van a sacar: TikTok LIVE, Kick, Facebook Live, el servidor personalizado, el celular como
-fuente, el código de Linux, el buscador de tipografías, la mejora de resolución y los idiomas que no
+fuente, el buscador de tipografías, la mejora de resolución y los idiomas que no
 son español ni inglés. No conviene mandar mejoras para ellas.
 
 ## Mandar un cambio

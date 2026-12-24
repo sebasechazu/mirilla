@@ -4,10 +4,12 @@ Qué es Mirilla. Lo que se va decidiendo y lo que falta definir está en [cambio
 
 ## Qué es
 
-Un programa de Windows para grabar y transmitir juegos con un solo monitor. Muestra los controles y
+Un programa de Windows y Linux para grabar y transmitir juegos con un solo monitor. Muestra los controles y
 el chat en una ventanita flotante que ve quien juega y no ve el público.
 
-Es para que la baje cualquiera. Pide Windows 10 versión 2004 o más nuevo, o Windows 11.
+Es para que la baje cualquiera. En Windows pide Windows 10 versión 2004 o más nuevo, o Windows 11. En Linux, las
+versiones y los escritorios que se acepten están **por definir**: la ventanita puede ser distinta en Wayland y en X11
+(ver [cambios.md](cambios.md)).
 
 El nombre viene de ahí: por la mirilla ves vos, y del otro lado no te ven.
 
