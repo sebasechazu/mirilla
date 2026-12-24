@@ -447,6 +447,12 @@ Nombre, ejecutable, `Cargo.toml` (`name` y `description`), instalador (con `Upgr
 (`%APPDATA%\mirilla` en `src/config.rs`), ícono y colores; quitar «RustKam» de todo; versiones nuevas desde el GitHub de
 Mirilla (`src/update.rs`, `release.yml`); chequeo de versión en Windows. No crear etiquetas `v*` hasta terminar.
 
+### Etapa 2.5: limpieza y reestructuración
+
+Antes de agregar los dos momentos y la ventanita, se parte `src/app.rs` (más de 5.700 líneas) en módulos más chicos
+para que lo nuevo no siga creciendo en un solo archivo, y se quitan restos de Linux (`cfg(not(windows))`, `cfg(unix)`)
+que ya no aplican. Sin cambiar comportamiento.
+
 ### Etapa 3: los dos momentos y la ventanita
 
 Se adelanta antes que los Ajustes para validar cuanto antes el riesgo técnico principal (foco, ocultarse de la captura y
