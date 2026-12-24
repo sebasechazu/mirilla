@@ -1,12 +1,12 @@
 # cargo-deny configuration: https://embarkstudios.github.io/cargo-deny/
 
 [graph]
-# rustkam builds for Windows only; ignore dependencies of other platforms.
+# mirilla builds for Windows only; ignore dependencies of other platforms.
 targets = ["x86_64-pc-windows-msvc"]
 
 [advisories]
 # Fail on any RustSec advisory (vulnerable, unmaintained, unsound or yanked) in any crate, not
-# only in rustkam itself as cargo-deny does by default for unmaintained and unsound ones.
+# only in mirilla itself as cargo-deny does by default for unmaintained and unsound ones.
 unmaintained = "all"
 unsound = "all"
 yanked = "deny"
@@ -21,7 +21,7 @@ ignore = [
 ]
 
 [licenses]
-# Every license here is compatible with distributing rustkam under MIT.
+# Every license here is compatible with distributing mirilla under MIT.
 # Keep in sync with `accepted` in about.toml.
 allow = [
     "Apache-2.0",

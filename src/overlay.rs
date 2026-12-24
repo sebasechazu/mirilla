@@ -672,7 +672,7 @@ mod tests {
 
     #[test]
     fn a_file_is_known_by_its_content_not_its_name() {
-        let dir = std::env::temp_dir().join(format!("rustkam-image-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-image-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let jpeg = encoded(image::ImageFormat::Jpeg, 32, 16, image::ExtendedColorType::Rgb8, &red_and_blue(), None);
         for name in ["photo.JPG", "photo.jpeg", "really-a-jpeg.png", "no-extension"] {
@@ -745,7 +745,7 @@ mod tests {
 
     #[test]
     fn a_text_file_is_read_again_when_it_changes() {
-        let dir = std::env::temp_dir().join(format!("rustkam-text-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-text-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("score.txt");
         std::fs::write(&path, "\u{feff}Home 1 - 0 Away\r\n").unwrap();
@@ -794,13 +794,13 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_text_is_drawn_with_smooth_edges_and_its_lines() {
-        let one = draw_text("RustKam", &look()).unwrap();
+        let one = draw_text("Mirilla", &look()).unwrap();
         assert!(one.width > 60 && one.height > 30, "{one:?}");
         let alphas: Vec<u8> = one.rgba.as_chunks::<4>().0.iter().map(|p| p[3]).collect();
         assert!(alphas.contains(&255), "some fully covered pixels");
         assert!(alphas.contains(&0), "a clear background");
         assert!(alphas.iter().any(|&a| a > 20 && a < 235), "smoothed edges");
-        let two = draw_text("RustKam\nsecond line", &look()).unwrap();
+        let two = draw_text("Mirilla\nsecond line", &look()).unwrap();
         assert!(two.height > one.height * 3 / 2, "{two:?} vs {one:?}");
         // Empty, it keeps a line's height to be grabbed by.
         let empty = draw_text("", &look()).unwrap();
@@ -810,12 +810,12 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_text_is_drawn_in_its_font_and_italic() {
-        let regular = draw_text("RustKam 123", &look()).unwrap();
-        let italic = draw_text("RustKam 123", &TextLook { italic: true, ..look() }).unwrap();
+        let regular = draw_text("Mirilla 123", &look()).unwrap();
+        let italic = draw_text("Mirilla 123", &TextLook { italic: true, ..look() }).unwrap();
         assert!(italic.rgba.iter().any(|&b| b != 0));
         assert_ne!(italic.rgba, regular.rgba, "italic differs from regular");
         // A monospaced system font: its own shapes and widths.
-        let mono = draw_text("RustKam 123", &TextLook { font_family: "Consolas".into(), ..look() }).unwrap();
+        let mono = draw_text("Mirilla 123", &TextLook { font_family: "Consolas".into(), ..look() }).unwrap();
         assert!(mono.rgba.iter().any(|&b| b != 0));
         assert!(mono.width != regular.width || mono.rgba != regular.rgba, "Consolas differs from Segoe UI");
         // An unknown or empty family still draws (GDI's nearest, or Segoe UI).

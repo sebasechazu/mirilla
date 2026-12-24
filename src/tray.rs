@@ -67,14 +67,14 @@ impl TrayState {
 
     fn tooltip(&self) -> &'static str {
         match (self.streaming, self.stream_connecting, self.recording, self.paused, self.replay) {
-            (true, true, ..) => tr!("RustKam · Conectando la transmisión…", "RustKam · Connecting the stream…"),
-            (true, false, true, true, _) => tr!("RustKam · En directo y en pausa", "RustKam · Live & Paused"),
-            (true, false, true, false, _) => tr!("RustKam · En directo y grabando", "RustKam · Live & Recording"),
-            (true, false, false, ..) => tr!("RustKam · En directo", "RustKam · Live"),
-            (false, _, true, true, _) => tr!("RustKam · En pausa", "RustKam · Paused"),
-            (false, _, true, false, _) => tr!("RustKam · Grabando", "RustKam · Recording"),
-            (false, _, false, _, true) => tr!("RustKam · Búfer de repetición", "RustKam · Replay Buffer"),
-            _ => "RustKam",
+            (true, true, ..) => tr!("Mirilla · Conectando la transmisión…", "Mirilla · Connecting the stream…"),
+            (true, false, true, true, _) => tr!("Mirilla · En directo y en pausa", "Mirilla · Live & Paused"),
+            (true, false, true, false, _) => tr!("Mirilla · En directo y grabando", "Mirilla · Live & Recording"),
+            (true, false, false, ..) => tr!("Mirilla · En directo", "Mirilla · Live"),
+            (false, _, true, true, _) => tr!("Mirilla · En pausa", "Mirilla · Paused"),
+            (false, _, true, false, _) => tr!("Mirilla · Grabando", "Mirilla · Recording"),
+            (false, _, false, _, true) => tr!("Mirilla · Búfer de repetición", "Mirilla · Replay Buffer"),
+            _ => "Mirilla",
         }
     }
 }
@@ -165,7 +165,7 @@ impl Tray {
         self.save_replay.set_text(tr!("Guardar repetición", "Save Replay"));
         self.save_replay.set_enabled(state.replay);
         self.screenshot.set_text(tr!("Hacer captura de pantalla", "Take Screenshot"));
-        self.show.set_text(tr!("Mostrar RustKam", "Show RustKam"));
+        self.show.set_text(tr!("Mostrar Mirilla", "Show Mirilla"));
         self.exit.set_text(tr!("Salir", "Exit"));
         let _ = self.icon.set_tooltip(Some(state.tooltip()));
         let icon = match state.icon() {
@@ -304,17 +304,17 @@ mod tests {
         crate::i18n::set(crate::i18n::Language::English);
         let live = state(true, false, false, false, false);
         assert_eq!(live.icon(), IconKind::Live, "live without recording is not the grey idle icon");
-        assert_eq!(live.tooltip(), "RustKam · Live");
-        assert_eq!(state(true, false, true, false, false).tooltip(), "RustKam · Live & Recording");
-        assert_eq!(state(true, false, true, true, true).tooltip(), "RustKam · Live & Paused");
-        assert_eq!(state(true, true, true, false, false).tooltip(), "RustKam · Connecting the stream…");
+        assert_eq!(live.tooltip(), "Mirilla · Live");
+        assert_eq!(state(true, false, true, false, false).tooltip(), "Mirilla · Live & Recording");
+        assert_eq!(state(true, false, true, true, true).tooltip(), "Mirilla · Live & Paused");
+        assert_eq!(state(true, true, true, false, false).tooltip(), "Mirilla · Connecting the stream…");
         assert_eq!(state(true, false, true, false, true).icon(), IconKind::Live);
         // Without a stream, as before.
         assert_eq!(state(false, false, true, false, false).icon(), IconKind::Recording);
-        assert_eq!(state(false, false, true, false, false).tooltip(), "RustKam · Recording");
+        assert_eq!(state(false, false, true, false, false).tooltip(), "Mirilla · Recording");
         assert_eq!(state(false, false, false, false, true).icon(), IconKind::Replay);
         assert_eq!(state(false, false, false, false, false).icon(), IconKind::Idle);
-        assert_eq!(state(false, false, false, false, false).tooltip(), "RustKam");
+        assert_eq!(state(false, false, false, false, false).tooltip(), "Mirilla");
         assert!(live != state(false, false, false, false, false), "a stream starting updates the tray");
         crate::i18n::set(crate::i18n::Language::Spanish);
     }

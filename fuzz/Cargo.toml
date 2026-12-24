@@ -1,5 +1,5 @@
 [package]
-name = "rustkam-fuzz"
+name = "mirilla-fuzz"
 version = "0.0.0"
 publish = false
 edition = "2024"
@@ -10,7 +10,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4.13"
 
-# Its own workspace: not part of rustkam's build.
+# Its own workspace: not part of mirilla's build.
 [workspace]
 
 [[bin]]

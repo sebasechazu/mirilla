@@ -41,7 +41,7 @@ jobs:
           }
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          Write-Host "Building RustKam $tag (version $ver)"
+          Write-Host "Building Mirilla $tag (version $ver)"
 
       - name: Install Rust
         run: |
@@ -63,7 +63,7 @@ jobs:
       - name: Stage release files
         run: |
           New-Item -ItemType Directory -Force -Path dist, release | Out-Null
-          Copy-Item 'target\release\rustkam.exe' 'dist\rustkam.exe' -Force
+          Copy-Item 'target\release\mirilla.exe' 'dist\mirilla.exe' -Force
           Copy-Item 'LICENSE' 'dist\LICENSE' -Force
           $PSNativeCommandUseErrorActionPreference = $false
           cargo about generate about.hbs -o 'dist\THIRD-PARTY-LICENSES.html'
@@ -72,9 +72,9 @@ jobs:
             $lic = [System.Net.WebUtility]::HtmlEncode((Get-Content 'LICENSE' -Raw))
             @"
           <!doctype html>
-          <html lang="en"><head><meta charset="utf-8"><title>RustKam Third-Party Licenses</title></head>
-          <body><h1>RustKam License Notice</h1><pre>$lic</pre>
-          <p>Full dependency metadata is recorded in Cargo.lock at https://github.com/IbnkbarProject/RustKam.</p>
+          <html lang="en"><head><meta charset="utf-8"><title>Mirilla Third-Party Licenses</title></head>
+          <body><h1>Mirilla License Notice</h1><pre>$lic</pre>
+          <p>Full dependency metadata is recorded in Cargo.lock at https://github.com/sebasechazu/mirilla.</p>
           </body></html>
           "@ | Set-Content -Path 'dist\THIRD-PARTY-LICENSES.html' -Encoding utf8
           }
@@ -91,8 +91,8 @@ jobs:
         run: |
           $ver = '${{ steps.meta.outputs.version }}'
           $binDir = (Resolve-Path 'dist').Path
-          $msi = Join-Path (Resolve-Path 'release').Path "rustkam-$ver-windows-x64.msi"
-          $upgradeMsi = Join-Path $env:TEMP 'rustkam-upgrade-test.msi'
+          $msi = Join-Path (Resolve-Path 'release').Path "mirilla-$ver-windows-x64.msi"
+          $upgradeMsi = Join-Path $env:TEMP 'mirilla-upgrade-test.msi'
           & '.\installer\build.ps1' -BinDir $binDir -Out $msi -Version $ver
           & '.\installer\build.ps1' -BinDir $binDir -Out $upgradeMsi -Version '99.0.0'
           & '.\installer\test.ps1' -Msi $msi -UpgradeMsi $upgradeMsi
@@ -101,9 +101,9 @@ jobs:
       - name: Package portable ZIP and checksums
         run: |
           $ver = '${{ steps.meta.outputs.version }}'
-          $zip = "release\rustkam-$ver-portable-windows-x64.zip"
-          $msi = "release\rustkam-$ver-windows-x64.msi"
-          Compress-Archive -Path 'dist\rustkam.exe','dist\LICENSE','dist\THIRD-PARTY-LICENSES.html' -DestinationPath $zip -Force
+          $zip = "release\mirilla-$ver-portable-windows-x64.zip"
+          $msi = "release\mirilla-$ver-windows-x64.msi"
+          Compress-Archive -Path 'dist\mirilla.exe','dist\LICENSE','dist\THIRD-PARTY-LICENSES.html' -DestinationPath $zip -Force
           $sums = foreach ($file in @($msi, $zip)) {
             $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $(Split-Path $file -Leaf)"
@@ -117,18 +117,18 @@ jobs:
         run: |
           $tag = '${{ steps.meta.outputs.tag }}'
           $ver = '${{ steps.meta.outputs.version }}'
-          $msi = "release\rustkam-$ver-windows-x64.msi"
-          $zip = "release\rustkam-$ver-portable-windows-x64.zip"
+          $msi = "release\mirilla-$ver-windows-x64.msi"
+          $zip = "release\mirilla-$ver-portable-windows-x64.zip"
           $sums = 'release\SHA256SUMS.txt'
           $checksumText = (Get-Content $sums -Raw).Trim()
           $notes = @"
-          ## RustKam $tag
+          ## Mirilla $tag
 
           Lightweight native Rust screen recorder and livestream studio for Windows (x64).
 
           ### Downloads
-          - **Installer (recommended):** ``rustkam-$ver-windows-x64.msi`` — installs per-user without administrator rights, adds Start Menu shortcut (optional Desktop shortcut), and supports built-in update checks.
-          - **Portable:** ``rustkam-$ver-portable-windows-x64.zip`` — extract anywhere and run ``rustkam.exe``.
+          - **Installer (recommended):** ``mirilla-$ver-windows-x64.msi`` — installs per-user without administrator rights, adds Start Menu shortcut (optional Desktop shortcut), and supports built-in update checks.
+          - **Portable:** ``mirilla-$ver-portable-windows-x64.zip`` — extract anywhere and run ``mirilla.exe``.
 
           ### SHA-256 Checksums
           ``````text
@@ -143,7 +143,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           if ($exists) {
             gh release upload $tag $msi $zip $sums --clobber
-            gh release edit $tag --title "RustKam $tag" --notes-file $notesFile
+            gh release edit $tag --title "Mirilla $tag" --notes-file $notesFile
           } else {
-            gh release create $tag $msi $zip $sums --title "RustKam $tag" --notes-file $notesFile
+            gh release create $tag $msi $zip $sums --title "Mirilla $tag" --notes-file $notesFile
           }

@@ -1202,7 +1202,7 @@ impl RtmpSession {
             ("audiosamplesize".into(), Amf0Value::Number(16.0)),
             ("stereo".into(), Amf0Value::Boolean(meta.has_audio)),
             ("audiocodecid".into(), Amf0Value::Number(if meta.has_audio { 10.0 } else { 0.0 })),
-            ("encoder".into(), Amf0Value::String("rustkam".into())),
+            ("encoder".into(), Amf0Value::String("mirilla".into())),
         ]);
         let payload = amf0_encode_command(&[
             Amf0Value::String("@setDataFrame".into()),

@@ -1,16 +1,16 @@
-//! Looks up the latest RustKam release on GitHub at start-up or from File › Check for updates.
+//! Looks up the latest Mirilla release on GitHub at start-up or from File › Check for updates.
 //! Settings › General can turn the start-up check off. The user is told, with a link to the
 //! website; a copy installed with the installer can
 //! also update itself, when the user asks: the new installer is downloaded, checked against its
-//! SHA-256 from GitHub and run once RustKam has closed.
+//! SHA-256 from GitHub and run once Mirilla has closed.
 
 use std::path::Path;
 #[cfg(windows)]
 use std::path::PathBuf;
 
-const LATEST: &str = "https://api.github.com/repos/IbnkbarProject/RustKam/releases/latest";
+const LATEST: &str = "https://api.github.com/repos/sebasechazu/mirilla/releases/latest";
 /// Where every release file is downloaded from: an installer link is taken only if it is one.
-const DOWNLOADS: &str = "https://github.com/IbnkbarProject/RustKam/releases/download/";
+const DOWNLOADS: &str = "https://github.com/sebasechazu/mirilla/releases/download/";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
@@ -31,9 +31,9 @@ pub struct Installer {
 /// The latest release, if it is newer than this build. Errors (no network, rate limit…) are
 /// returned so automatic checks can stay quiet and requested checks can report them.
 ///
-/// Only RustKam's own repository is asked ([`LATEST`]), and an installer is taken only when it is
-/// named `rustkam-<version>-windows-x64.msi`, is served from [`DOWNLOADS`] and carries a SHA-256:
-/// a release of the upstream project (Obs Lite) can never be offered or installed over RustKam.
+/// Only Mirilla's own repository is asked ([`LATEST`]), and an installer is taken only when it is
+/// named `mirilla-<version>-windows-x64.msi`, is served from [`DOWNLOADS`] and carries a SHA-256:
+/// a release of the upstream project (Obs Lite) can never be offered or installed over Mirilla.
 pub fn newer_release() -> Result<Option<Release>, String> {
     let json = crate::platform::sys::http_get(LATEST)?;
     let release = parse(&json).ok_or(crate::i18n::tr!("respuesta inesperada", "unexpected response"))?;
@@ -42,7 +42,7 @@ pub fn newer_release() -> Result<Option<Release>, String> {
 
 /// The latest release on GitHub, which offers both the installer and the portable zip.
 pub fn download_page() -> &'static str {
-    "https://github.com/IbnkbarProject/RustKam/releases/latest"
+    "https://github.com/sebasechazu/mirilla/releases/latest"
 }
 
 /// Whether this copy runs from where the installer puts it, so an installer can update it.
@@ -53,16 +53,16 @@ pub fn installed() -> bool {
     }
 }
 
-/// Whether `exe` is where the installer puts it: `%LOCALAPPDATA%\Programs\rustkam`.
+/// Whether `exe` is where the installer puts it: `%LOCALAPPDATA%\Programs\mirilla`.
 fn is_installed(exe: &Path, local_app_data: &Path) -> bool {
-    let folder = local_app_data.join("Programs").join("rustkam");
+    let folder = local_app_data.join("Programs").join("mirilla");
     exe.parent().is_some_and(|dir| dir.as_os_str().eq_ignore_ascii_case(folder.as_os_str()))
 }
 
 /// Where a downloaded installer waits to be run. Removed at the next start.
 #[cfg(windows)]
 pub fn installer_path() -> PathBuf {
-    std::env::temp_dir().join("rustkam-update.msi")
+    std::env::temp_dir().join("mirilla-update.msi")
 }
 
 /// Downloads `installer` to [`installer_path`] and checks it against its SHA-256.
@@ -87,7 +87,7 @@ pub fn install_on_exit(msi: PathBuf) {
     *PENDING.lock().unwrap() = Some(msi);
 }
 
-/// Runs the installer set by [`install_on_exit`], if any, and RustKam again after it. Called
+/// Runs the installer set by [`install_on_exit`], if any, and Mirilla again after it. Called
 /// last thing before exiting, so that nothing of this copy is in use any more.
 #[cfg(windows)]
 pub fn run_pending_install() {
@@ -107,7 +107,7 @@ fn hex(bytes: &[u8]) -> String {
 fn parse(json: &str) -> Option<Release> {
     let value: serde_json::Value = serde_json::from_str(json).ok()?;
     let version = value.get("tag_name")?.as_str()?.trim_start_matches('v').to_owned();
-    let name = format!("rustkam-{version}-windows-x64.msi");
+    let name = format!("mirilla-{version}-windows-x64.msi");
     let installer = value.get("assets").and_then(|a| a.as_array()).and_then(|assets| {
         let asset = assets.iter().find(|a| a.get("name").and_then(|n| n.as_str()) == Some(name.as_str()))?;
         let url = asset.get("browser_download_url")?.as_str().filter(|u| u.starts_with(DOWNLOADS))?;
@@ -142,7 +142,7 @@ mod tests {
 
     #[test]
     fn release_is_read_from_the_github_response() {
-        let json = r#"{"tag_name": "v0.3.0", "html_url": "https://github.com/IbnkbarProject/RustKam/releases/tag/v0.3.0", "assets": []}"#;
+        let json = r#"{"tag_name": "v0.3.0", "html_url": "https://github.com/sebasechazu/mirilla/releases/tag/v0.3.0", "assets": []}"#;
         assert_eq!(parse(json), Some(Release { version: "0.3.0".into(), installer: None }));
         assert_eq!(parse(r#"{"message": "Not Found"}"#), None);
     }
@@ -150,33 +150,33 @@ mod tests {
     const SHA: &str = "96fe2c45db29a4a758f426757d07f2d4b4025a63f5066c53dd473f1c80db23ae";
 
     fn with_asset(name: &str, url: &str, digest: &str) -> String {
-        let zip = serde_json::json!({"name": "rustkam-0.3.0-portable-windows-x64.zip", "browser_download_url": "https://github.com/IbnkbarProject/RustKam/releases/download/v0.3.0/rustkam-0.3.0-portable-windows-x64.zip", "digest": format!("sha256:{SHA}")});
+        let zip = serde_json::json!({"name": "mirilla-0.3.0-portable-windows-x64.zip", "browser_download_url": "https://github.com/sebasechazu/mirilla/releases/download/v0.3.0/mirilla-0.3.0-portable-windows-x64.zip", "digest": format!("sha256:{SHA}")});
         let asset = serde_json::json!({"name": name, "browser_download_url": url, "digest": digest});
         serde_json::json!({"tag_name": "v0.3.0", "assets": [zip, asset]}).to_string()
     }
 
     #[test]
     fn the_installer_and_its_sha256_are_read_from_the_github_response() {
-        let url = "https://github.com/IbnkbarProject/RustKam/releases/download/v0.3.0/rustkam-0.3.0-windows-x64.msi";
-        let release = parse(&with_asset("rustkam-0.3.0-windows-x64.msi", url, &format!("sha256:{SHA}"))).unwrap();
+        let url = "https://github.com/sebasechazu/mirilla/releases/download/v0.3.0/mirilla-0.3.0-windows-x64.msi";
+        let release = parse(&with_asset("mirilla-0.3.0-windows-x64.msi", url, &format!("sha256:{SHA}"))).unwrap();
         assert_eq!(release.installer, Some(Installer { url: url.into(), sha256: SHA.into() }));
     }
 
     #[test]
     fn an_installer_is_offered_only_from_this_repository_with_a_valid_sha256() {
-        let url = "https://github.com/IbnkbarProject/RustKam/releases/download/v0.3.0/rustkam-0.3.0-windows-x64.msi";
-        let name = "rustkam-0.3.0-windows-x64.msi";
+        let url = "https://github.com/sebasechazu/mirilla/releases/download/v0.3.0/mirilla-0.3.0-windows-x64.msi";
+        let name = "mirilla-0.3.0-windows-x64.msi";
         for (name, url, digest) in [
-            ("rustkam-0.2.0-windows-x64.msi", url, format!("sha256:{SHA}")), // another version's
-            (name, "https://example.com/rustkam-0.3.0-windows-x64.msi", format!("sha256:{SHA}")),
-            (name, "http://github.com/IbnkbarProject/RustKam/releases/download/v0.3.0/rustkam-0.3.0-windows-x64.msi", format!("sha256:{SHA}")),
+            ("mirilla-0.2.0-windows-x64.msi", url, format!("sha256:{SHA}")), // another version's
+            (name, "https://example.com/mirilla-0.3.0-windows-x64.msi", format!("sha256:{SHA}")),
+            (name, "http://github.com/sebasechazu/mirilla/releases/download/v0.3.0/mirilla-0.3.0-windows-x64.msi", format!("sha256:{SHA}")),
             (name, url, String::new()),
             (name, url, format!("sha512:{SHA}")),
             (name, url, format!("sha256:{}", &SHA[1..])),
             (name, url, format!("sha256:{}", SHA.to_uppercase())),
-            // The upstream project's installer, from its own repository: never installed over RustKam.
+            // The upstream project's installer, from its own repository: never installed over Mirilla.
             (name, "https://github.com/25Dark25/ObsLite/releases/download/v0.3.0/obs-lite-0.3.0-windows-x64.msi", format!("sha256:{SHA}")),
-            ("obs-lite-0.3.0-windows-x64.msi", "https://github.com/IbnkbarProject/RustKam/releases/download/v0.3.0/obs-lite-0.3.0-windows-x64.msi", format!("sha256:{SHA}")),
+            ("obs-lite-0.3.0-windows-x64.msi", "https://github.com/sebasechazu/mirilla/releases/download/v0.3.0/obs-lite-0.3.0-windows-x64.msi", format!("sha256:{SHA}")),
         ] {
             assert_eq!(parse(&with_asset(name, url, &digest)).unwrap().installer, None, "{name} {url} {digest}");
         }
@@ -202,9 +202,9 @@ mod tests {
         // Built with join so the separators are right on every platform the tests run on.
         let local = Path::new("Users").join("Ana").join("AppData").join("Local");
         let under = |parts: &[&str]| parts.iter().fold(local.clone(), |path, part| path.join(part));
-        assert!(is_installed(&under(&["Programs", "rustkam", "rustkam.exe"]), &local));
-        assert!(is_installed(&under(&["programs", "RUSTKAM", "rustkam.exe"]), &local), "Windows paths ignore case");
-        assert!(!is_installed(&under(&["Programs", "rustkam", "sub", "rustkam.exe"]), &local));
-        assert!(!is_installed(&Path::new("Users").join("Ana").join("Downloads").join("rustkam.exe"), &local));
+        assert!(is_installed(&under(&["Programs", "mirilla", "mirilla.exe"]), &local));
+        assert!(is_installed(&under(&["programs", "MIRILLA", "mirilla.exe"]), &local), "Windows paths ignore case");
+        assert!(!is_installed(&under(&["Programs", "mirilla", "sub", "mirilla.exe"]), &local));
+        assert!(!is_installed(&Path::new("Users").join("Ana").join("Downloads").join("mirilla.exe"), &local));
     }
 }
