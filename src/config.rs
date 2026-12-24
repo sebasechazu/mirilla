@@ -691,7 +691,7 @@ pub const HOTKEY_ACTIONS: usize = 8;
 /// Whether a second combination takes the place of a first one that was cleared. Not on Linux:
 /// the desktop keeps each shortcut's key under its id, the second one's under its own, so moved
 /// up it would be offered under the first one's id, which still has the key that was cleared.
-pub const SECONDS_MOVE_UP: bool = !cfg!(target_os = "linux");
+pub const SECONDS_MOVE_UP: bool = true;
 
 /// `second` as read, or none if it cannot be read.
 fn second_or_none<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<SecondHotkeys, D::Error> {

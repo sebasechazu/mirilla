@@ -3676,15 +3676,6 @@ fn settings_page(
             c.hotkeys.scenes = scene_keys;
             ui.add_space(6.0);
             ui.label(RichText::new(tr!("Funcionan aunque RustKam esté minimizado o en segundo plano.", "They work even when RustKam is minimized or in the background.")).small().color(TEXT_SECONDARY));
-            #[cfg(target_os = "linux")]
-            ui.label(
-                RichText::new(tr!(
-                    "El escritorio guarda los atajos: RustKam le propone estos, y se pueden cambiar en la configuración del sistema.",
-                    "The desktop keeps the shortcuts: RustKam proposes these, and they can be changed in the system settings."
-                ))
-                .small()
-                .color(TEXT_SECONDARY),
-            );
         }
     }
 }
