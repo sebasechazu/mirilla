@@ -37,7 +37,7 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Qué teclas usa cada atajo | Por definir |
 | 24/12/2026 | Antes de publicar, probar la ventanita con juegos que tengan anti-trampas | Decidido |
 | 24/12/2026 | La recomendación, en la maqueta | Hecho |
-| 24/12/2026 | La ventanita se mueve arrastrándola, como en la maqueta | Por definir |
+| 24/12/2026 | La ventanita se mueve arrastrándola, como en la maqueta | Decidido |
 | 24/12/2026 | Diseño final de la ventanita | Por definir |
 | 24/12/2026 | El chat sale solo de Twitch y YouTube | Decidido |
 | 24/12/2026 | El chat es solo para leer | Decidido |
@@ -49,7 +49,7 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Los controles y el chat pueden estar abiertos a la vez, pero nunca se abren juntos con un solo toque | Decidido |
 | 24/12/2026 | La tirita queda siempre a la vista y no cambia de lugar al abrir o cerrar | Decidido |
 | 24/12/2026 | Tocar la señal de que algo anda mal abre los controles | Decidido |
-| 24/12/2026 | Al empezar se ve la tirita sola, con todo cerrado, como en la maqueta | Por definir |
+| 24/12/2026 | Al empezar se ve la tirita sola, con todo cerrado, como en la maqueta | Decidido |
 | 24/12/2026 | La tirita y sus dos zonas, en la maqueta | Hecho |
 | 24/12/2026 | Con el chat colapsado, una campanita muestra cuántos mensajes nuevos entraron | Decidido |
 | 24/12/2026 | La campanita no suena: hace un movimiento cuando entra un mensaje nuevo | Decidido |
@@ -70,6 +70,9 @@ Estados: **decidido**, **por definir** y **hecho**.
 | --- | --- | --- |
 | 24/12/2026 | Qué hacer si Windows no logra ocultar la ventanita de la captura, aunque sea un Windows compatible. Propuesta: no mostrarla y avisar | Por definir |
 | 24/12/2026 | Que no busque actualizaciones de RustKam | Por definir |
+| 24/12/2026 | Con la ventanita, la vista previa se apaga, y vuelve al agrandar ([por qué](PRODUCT.md#rendimiento)) | Decidido |
+| 24/12/2026 | La tirita se redibuja solo si cambia algo, como el tiempo o un mensaje | Decidido |
+| 24/12/2026 | Mirilla avisa si el video lo codifica el procesador en lugar de la placa de video, porque gasta mucho más | Decidido |
 
 ## Ideas
 

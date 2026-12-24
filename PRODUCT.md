@@ -121,8 +121,7 @@ La ventanita es una tirita de una sola línea que abre lo que se le pide, y nada
   perdidos o poco disco. Tocarla abre los controles.
 - Al solo grabar no está la zona del chat.
 - Arrastrarla la mueve, y no cuenta como un toque.
-
-**Por definir:** que al empezar se vea la tirita sola, con todo cerrado, como en la maqueta.
+- Al empezar se ve la tirita sola, con todo cerrado.
 
 Lo que tapa en la maqueta, sobre una pantalla de 1920×1080:
 
@@ -210,6 +209,25 @@ cada uno.
   registra las ventanas encima del juego y si están ocultas para la captura. No dice que eso alcance para un bloqueo.
 - Nadie puede asegurar que no pase nada. Ayuda no tocar el juego ni leer su memoria, firmar el programa, probar primero
   con los juegos más usados y avisarle al usuario.
+
+## Rendimiento
+
+**Decidido:**
+
+- Con la ventanita, la vista previa se apaga: esa imagen no se arma. Vuelve al agrandar.
+- La tirita se redibuja solo si cambia algo, como el tiempo, un mensaje o una señal.
+- Mirilla avisa si el video lo codifica el procesador en lugar de la placa de video.
+
+Leído en el código heredado el 24/12/2026. Cuánto se gana no está medido: hay que medirlo cuando exista.
+
+- **Vista previa:** se arma hasta 30 veces por segundo de fábrica, cuando la imagen cambia
+  (`preview_loop` en `src/win/capture.rs`). Se apaga con la ventana minimizada o desde los ajustes (`logic` y
+  `preview_hidden` en `src/app.rs`). La ventanita no es una ventana minimizada, así que no se apagaría sola.
+- **Redibujado:** con sonido, los medidores hacen redibujar la ventana unas 15 veces por segundo. Sin sonido, al
+  grabar o transmitir, son 4 (`repaint_interval` en `src/app.rs`). La tirita no lleva medidores.
+- **Codificador:** en automático prueba primero la placa y, si ninguna arranca, sigue con el procesador
+  (`src/win/mf.rs`). Hoy la barra de estado muestra el nombre corto del que se usa, que no alcanza como aviso.
+- **Lo que ya está bien:** transmitir y grabar a la vez usan un solo codificador (`src/app.rs`).
 
 ## Etapas propuestas
 
