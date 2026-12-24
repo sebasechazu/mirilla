@@ -126,6 +126,62 @@ pub fn attach_console() {
     }
 }
 
+/// Minimum Windows build supported: Windows 10 version 2004 (build 19041), required for
+/// `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`.
+pub const MIN_WINDOWS_BUILD: u32 = 19041;
+
+/// Whether a `(major, build)` Windows version meets Mirilla's minimum requirement.
+pub fn is_supported_windows_version(major: u32, build: u32) -> bool {
+    major > 10 || (major == 10 && build >= MIN_WINDOWS_BUILD)
+}
+
+/// Real OS `(major, build)` via `RtlGetVersion` (ignores compatibility manifests).
+pub fn windows_version() -> Option<(u32, u32)> {
+    #[repr(C)]
+    struct OsVersionInfoW {
+        os_version_info_size: u32,
+        major_version: u32,
+        minor_version: u32,
+        build_number: u32,
+        platform_id: u32,
+        csd_version: [u16; 128],
+    }
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn RtlGetVersion(info: *mut OsVersionInfoW) -> i32;
+    }
+    let mut info = OsVersionInfoW {
+        os_version_info_size: std::mem::size_of::<OsVersionInfoW>() as u32,
+        major_version: 0,
+        minor_version: 0,
+        build_number: 0,
+        platform_id: 0,
+        csd_version: [0; 128],
+    };
+    let status = unsafe { RtlGetVersion(&mut info) };
+    (status == 0).then_some((info.major_version, info.build_number))
+}
+
+/// Verifies Windows 10 2004+ (or Windows 11). Shows a dialog and returns `false` if unsupported.
+pub fn check_windows_version() -> bool {
+    let Some((major, build)) = windows_version() else { return true };
+    if is_supported_windows_version(major, build) {
+        return true;
+    }
+    use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+    let text = windows::core::HSTRING::from(format!(
+        "Mirilla requiere Windows 10 versión 2004 (compilación {MIN_WINDOWS_BUILD}) o más nuevo, o Windows 11.
+         Tu versión detectada es {major}.0 (compilación {build}).
+
+         Mirilla requires Windows 10 version 2004 (build {MIN_WINDOWS_BUILD}) or newer, or Windows 11."
+    ));
+    let title = windows::core::w!("Mirilla");
+    unsafe {
+        let _ = MessageBoxW(None, &text, title, MB_OK | MB_ICONERROR);
+    }
+    false
+}
+
 /// The event another start of Mirilla sets to bring back this one's window; 0 when none.
 static SHOW_EVENT: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 static EXITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -786,6 +842,17 @@ mod tests {
         let free = free_disk_bytes(&temp).expect("the temp folder's drive");
         assert!(free > 0);
         assert!(free_disk_bytes(&temp.join("mirilla-not-made").join("yet")).is_some());
+    }
+
+    #[test]
+    fn windows_version_check_requires_win10_2004_or_newer() {
+        assert!(!is_supported_windows_version(6, 9600));
+        assert!(!is_supported_windows_version(10, 18363));
+        assert!(is_supported_windows_version(10, 19041));
+        assert!(is_supported_windows_version(10, 22000));
+        assert!(is_supported_windows_version(11, 26100));
+        let (major, build) = windows_version().expect("RtlGetVersion succeeds on Windows");
+        assert!(major >= 10 && build > 0);
     }
 
     #[test]

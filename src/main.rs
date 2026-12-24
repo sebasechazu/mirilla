@@ -42,6 +42,11 @@ fn main() -> eframe::Result {
         });
     }
 
+    #[cfg(windows)]
+    if !platform::sys::check_windows_version() {
+        return Ok(());
+    }
+
     // Started again while it runs (hidden in the tray, say): the open window comes back instead.
     #[cfg(windows)]
     if !platform::sys::single_instance(config::path()) {
