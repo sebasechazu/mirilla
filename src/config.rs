@@ -471,7 +471,7 @@ impl Default for StreamConfig {
     fn default() -> Self {
         Self {
             service: StreamService::Twitch,
-            server: String::new(),
+            server: StreamService::Twitch.default_server().unwrap().to_owned(),
             key: String::new(),
             video_bitrate_kbps: 4500,
             audio_bitrate_kbps: 160,

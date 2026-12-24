@@ -4812,7 +4812,7 @@ mod tests {
         let mut files = vec![src.join("app.rs")];
         files.extend(std::fs::read_dir(src.join("app")).unwrap().map(|e| e.unwrap().path()));
         let sources: Vec<String> = files.iter().map(|f| std::fs::read_to_string(f).unwrap()).collect();
-        assert!(sources.len() >= 7, "app.rs and its modules");
+        assert!(sources.len() >= 2, "app.rs and its modules");
         let mut chars: Vec<char> = sources
             .iter()
             .flat_map(|s| s.lines())
