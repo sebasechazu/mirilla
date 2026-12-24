@@ -61,7 +61,7 @@ el ícono y el ejecutable siguen diciendo RustKam.
 | Ocultar la ventana principal de la captura mientras grabás o transmitís | Heredado |
 | Nombre, ícono e instalador propios en el programa | Planeado |
 | Sacar TikTok LIVE y el celular como fuente | Planeado: hoy siguen en el código |
-| Seguir en Windows y en Linux | Decidido: se conserva el código de Linux |
+| Sacar el código de Linux (solo Windows) | Planeado: hoy sigue en el código |
 | Sacar el buscador de tipografías y la mejora de resolución después de grabar | Planeado: hoy siguen en el código |
 | Transmitir solo a Twitch y YouTube, sin Kick, Facebook Live ni servidor personalizado | Planeado: hoy siguen en el código |
 | Sacar las fuentes de navegador y dibujar las alertas de Twitch | Planeado |
@@ -73,16 +73,14 @@ Todavía no hay versiones para descargar.
 ## Requisitos
 
 - Windows 10 versión 2004 o más nuevo, o Windows 11, de 64 bits.
-- Linux: versiones y escritorios por definir.
 - Se recomienda una placa con codificador por hardware (NVIDIA NVENC, Intel Quick Sync o AMD AMF).
   Sin eso, el programa codifica con el procesador y usa mucha más CPU.
 - Microsoft Edge, para las fuentes de navegador, hasta que se saquen.
 
 ## Compilarlo
 
-Necesitás [Rust](https://rustup.rs/) 1.95 o más nuevo. En Windows, las Build Tools de Visual Studio, con la
-opción *Desarrollo para el escritorio con C++*. En Linux, las bibliotecas de GStreamer y de escritorio que pide cada
-dependencia (la lista exacta está por definir).
+Necesitás [Rust](https://rustup.rs/) 1.95 o más nuevo y las Build Tools de Visual Studio, con la
+opción *Desarrollo para el escritorio con C++*.
 
 ```sh
 git clone https://github.com/sebasechazu/mirilla.git

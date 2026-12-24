@@ -4,12 +4,10 @@ Qué es Mirilla. Lo que se va decidiendo y lo que falta definir está en [cambio
 
 ## Qué es
 
-Un programa de Windows y Linux para grabar y transmitir juegos con un solo monitor. Muestra los controles y
+Un programa de Windows para grabar y transmitir juegos con un solo monitor. Muestra los controles y
 el chat en una ventanita flotante que ve quien juega y no ve el público.
 
-Es para que la baje cualquiera. En Windows pide Windows 10 versión 2004 o más nuevo, o Windows 11. En Linux, las
-versiones y los escritorios que se acepten están **por definir**: la ventanita puede ser distinta en Wayland y en X11
-(ver [cambios.md](cambios.md)).
+Es para que la baje cualquiera. Pide Windows 10 versión 2004 o más nuevo, o Windows 11.
 
 El nombre viene de ahí: por la mirilla ves vos, y del otro lado no te ven.
 
@@ -239,9 +237,6 @@ Lo que tapa en la maqueta, sobre una pantalla de 1920×1080:
 
 ## La ventanita sobre el juego
 
-> Esta sección y [Límites conocidos](#límites-conocidos) se leyeron para **Windows**. Cómo se comporta en Linux está por
-> definir (etapa 0).
-
 **Decidido:**
 
 - Mirilla recomienda jugar en «ventana sin bordes» y avisa si la ventanita no se puede ver.
@@ -413,19 +408,14 @@ Leído en el código heredado el 24/12/2026. Cuánto se gana no está medido: ha
 
 ## Plan por etapas
 
-El programa todavía no empezó a cambiar. Todo es para **Windows y Linux**: lo común se escribe una vez, y lo que
-depende del sistema va en `src/win/` y `src/linux/`. Los detalles de cada cosa están en las secciones de arriba y en
-[cambios.md](cambios.md).
+El programa todavía no empezó a cambiar. Es solo para **Windows**. Los detalles de cada cosa están en las secciones de
+arriba y en [cambios.md](cambios.md).
 
 ### Etapa 0: pendientes que bloquean
 
-- **Linux:** qué versiones y escritorios se aceptan, cómo es la ventanita en Wayland y X11 (no hay un equivalente directo
-  de ocultar una ventana de la captura), qué atajos globales soporta cada escritorio, y cómo se prueba.
-- **Linux, guardar el permiso del chat cifrado:** en Windows se usa DPAPI (como ya hace el programa con las claves de
-  transmisión); en Linux hay que elegir cómo (por ejemplo el llavero del escritorio).
 - **Chat de YouTube:** queda fuera hasta decidir lo del cupo y la verificación de Google.
-- A investigar: detectar pantalla completa exclusiva sin Direct3D, contra qué servidor medir la subida, cómo leer el uso
-  de la placa, y si la calidad se cambia en caliente con cada placa.
+- **A investigar:** detectar pantalla completa exclusiva sin Direct3D, contra qué servidor medir la subida, cómo leer el
+  uso de la placa, y si la calidad se cambia en caliente con cada placa (NVENC, AMF, Quick Sync).
 
 ### Etapa 1: borrar lo que no se necesita
 
@@ -433,48 +423,55 @@ Antes de renombrar o agregar nada, se borra todo lo decidido como «sacar». Sol
 compilación y pruebas entre uno y otro, y una rama de respaldo antes de empezar. Primero lo más aislado y al final lo que
 toca `src/app.rs` y `src/config.rs`.
 
-TikTok LIVE, celular como fuente, Kick, Facebook Live y servidor personalizado, fuentes de navegador, buscador de
-tipografías, mejora de resolución, desenfoque de movimiento, perfiles, prender la repetición al abrir, «grabar con los
-ajustes de la transmisión», la opción de apagar «ocultarse de la captura» y los idiomas que no son español ni inglés.
+Código de Linux (`src/linux/` y sus dependencias), TikTok LIVE, celular como fuente, Kick, Facebook Live y servidor
+personalizado, fuentes de navegador, buscador de tipografías, mejora de resolución, desenfoque de movimiento, perfiles,
+prender la repetición al abrir, «grabar con los ajustes de la transmisión», la opción de apagar «ocultarse de la captura»
+y los idiomas que no son español ni inglés.
 
-**No se borra el código de Linux.** Tampoco la librería de WebSocket (`tungstenite`): la necesita el chat de Twitch. Las
-configuraciones viejas con campos borrados tienen que seguir cargando.
+**No se borra la librería de WebSocket (`tungstenite`),** pero hoy está compilada sin TLS (solo para `ws://` local): en
+la etapa 5 habrá que habilitarle TLS para conectarse por `wss://` al chat de Twitch. Las configuraciones viejas con
+campos borrados tienen que seguir cargando (aplica a copias portables o migradas, ya que en la etapa 2 la carpeta de
+datos pasa a ser la de Mirilla).
 
 ### Etapa 2: identidad
 
-Nombre, ejecutable, instalador (con `UpgradeCode` propio), carpeta de datos, ícono y colores; quitar «RustKam» de todo;
-versiones nuevas desde el GitHub de Mirilla (`src/update.rs`, `release.yml`); chequeo de versión en Windows;
-paquetes de Linux, y compilación y pruebas de los dos sistemas en `release.yml` y en `ci.yml` (hoy el CI corre solo en
-Windows). No crear etiquetas `v*` hasta terminar.
+Nombre, ejecutable, `Cargo.toml` (`name` y `description`), instalador (con `UpgradeCode` propio), carpeta de datos
+(`%APPDATA%\mirilla` en `src/config.rs`), ícono y colores; quitar «RustKam» de todo; versiones nuevas desde el GitHub de
+Mirilla (`src/update.rs`, `release.yml`); chequeo de versión en Windows. No crear etiquetas `v*` hasta terminar.
 
-### Etapa 3: ajustes y pantalla grande
+### Etapa 3: los dos momentos y la ventanita
 
-Las seis páginas de [Los ajustes](#los-ajustes), con el codificador igual en Transmisión y Grabación. En Linux la lista de
-codificadores sale de GStreamer.
+Se adelanta antes que los Ajustes para validar cuanto antes el riesgo técnico principal (foco, ocultarse de la captura y
+juegos reales):
 
-### Etapa 4: los dos momentos y la ventanita
-
-1. **Prototipo primero**, en Windows y en Linux (X11 y Wayland): foco, captura y un juego real.
-2. Los estados preparar, grabando, en vivo y pantalla grande durante la sesión: una sola vez para los dos sistemas.
+1. **Prototipo primero:** foco sin robarlo al juego, ocultarse de la captura y prueba con un juego real.
+2. Los estados preparar, grabando, en vivo y pantalla grande durante la sesión.
 3. La tirita y sus zonas, los atajos, el aviso si no se puede ocultar y el aviso de pantalla completa exclusiva.
-4. La ventana flotante, una por sistema.
+
+### Etapa 4: ajustes y pantalla grande
+
+Las seis páginas de [Los ajustes](#los-ajustes), con el codificador igual en Transmisión y Grabación.
 
 ### Etapa 5: chat y alertas de Twitch
 
-Login, chat con campanita y las cuatro alertas dibujadas por Mirilla. YouTube, después.
+Login de app pública (flujo PKCE o Device Code, renovación de tokens vencidos), conexión `wss://` a EventSub con
+reconexión y keepalive (`session_reconnect`), chat con campanita y las cuatro alertas dibujadas por Mirilla. YouTube,
+después.
 
 ### Etapa 6: rendimiento
 
-Calidad recomendada, calidad que se adapta, medida de la subida, aviso de placa al límite y de codificación por
-procesador, prioridad al grabar. Se miden los fps del juego con y sin Mirilla antes y después de cada punto.
+Calidad recomendada, calidad que se adapta (con respaldo si el driver de la placa ignora cambios de bitrate en caliente,
+y opción para desactivarla si no se quiere bajar la calidad de la grabación local), medida de la subida, aviso de placa
+al límite y de codificación por procesador, prioridad al grabar. Se miden los fps del juego con y sin Mirilla antes y
+después de cada punto.
 
 ### Etapa 7: antes de publicar
 
-Probar con juegos y anti-trampas, en Windows 10 2004, Windows 11 y las distribuciones de Linux elegidas; firmar en
-Windows; actualizar el CHANGELOG, el README y la maqueta.
+Probar con juegos y anti-trampas en Windows 10 2004 y Windows 11; firmar el ejecutable y el instalador; actualizar el
+CHANGELOG, el README y la maqueta.
 
-**Riesgos:** ocultar la ventanita de la captura (sobre todo en Wayland) y los anti-trampas; mantener dos sistemas
-duplica las pruebas; `src/app.rs` y `src/config.rs` son enormes; nada de rendimiento está medido.
+**Riesgos:** ocultar la ventanita de la captura y los anti-trampas; `src/app.rs` y `src/config.rs` son enormes; el cambio
+de bitrate en caliente depende del driver de cada placa; nada de rendimiento está medido.
 
 ## Límites conocidos
 
