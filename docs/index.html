@@ -829,16 +829,18 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   };
   // Los atajos de hoy, más los que faltan sin tecla. Los de cada escena siguen su nombre.
   const ATAJOS = [["Empezar o terminar de grabar", "Ctrl+Alt+R"], ["Pausar o seguir grabando", "Ctrl+Alt+P"], ["Empezar o terminar de transmitir"], ["Silenciar el micrófono"], ["Pulsar para hablar"], ["Sacar una foto"], ["Agrandar o volver a la ventanita"], ["Abrir los controles"], ["Abrir el chat"], ["Prender la repetición instantánea"], ["Guardar la repetición"]].map(([nombre, tecla = ""]) => ({ nombre, tecla }));
-  let esperando = null;
+  let esperando = null, rehaciendo = false;
   const dibujarAtajos = () => {
     const filas = [...ATAJOS, ...escenas.slice(0, 6).map(e => { e.atajo ??= { tecla: "" }; e.atajo.nombre = "Escena: " + e.nombre; return e.atajo; })];
     const donde = filas.indexOf(esperando ?? filas.find(a => a.boton === document.activeElement));
+    // Al rehacer la lista, el botón que tenía el foco lo pierde: eso no cuenta como irse.
+    rehaciendo = true;
     $("atajos").replaceChildren(...filas.map(a => {
       const b = a.boton = nuevo("button", { type: "button", textContent: a === esperando ? "Apretá las teclas…" : a.tecla || "Sin tecla" }), r = nuevo("div", { className: "ajuste" });
       if (!a.tecla && a !== esperando) b.className = "apagada";
       b.setAttribute("aria-label", a.nombre + ": " + b.textContent);
       b.addEventListener("click", () => { esperando = a; dibujarAtajos(); });
-      b.addEventListener("blur", () => { if (esperando === a && b.isConnected) { esperando = null; dibujarAtajos(); } });
+      b.addEventListener("blur", () => { if (esperando === a && !rehaciendo) { esperando = null; dibujarAtajos(); } });
       const c = nuevo("div"); c.append(b);
       if (a.tecla && a !== esperando) {
         const q = nuevo("button", { type: "button", className: "icono", textContent: "✕" });
@@ -849,6 +851,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       r.append(nuevo("span", { textContent: a.nombre }), c);
       return r;
     }));
+    rehaciendo = false;
     if (donde >= 0) filas[donde].boton.focus();
     return filas;
   };
@@ -946,7 +949,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   $("ajustes").addEventListener("cancel", e => { if (esperando) e.preventDefault(); });
   $("ajustes").addEventListener("close", () => { esperando = null; });
   // Con un atajo esperando teclas, Escape deja de esperar en lugar de cerrar.
-  $("ajustes").addEventListener("keydown", e => {
+  addEventListener("keydown", e => {
     if (!esperando) return;
     if (e.key === "Tab") return;
     e.preventDefault(); e.stopPropagation();
@@ -959,7 +962,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       a.tecla = tecla;
     }
     dibujarAtajos(); a.boton.focus();
-  });
+  }, true);
 
   let alAceptar = null;
   const preguntar = (texto, si, hacer) => {
