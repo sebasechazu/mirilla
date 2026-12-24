@@ -2756,11 +2756,12 @@ impl App {
                     ui.painter().vline(line.center().x, line.y_range(), Stroke::new(1.0, HAIRLINE_STRONG));
                     ui.allocate_ui_with_layout(vec2(ui.available_width(), body), Layout::top_down(Align::Min), |ui| {
                         ui.set_min_height(body);
-                        if recording {
-                            ui.label(RichText::new(tr!("Detén la grabación y el búfer de repetición para cambiar estos ajustes.", "Stop recording and the replay buffer to change these settings.")).color(AMBER));
+                        let page_locked = recording && settings_ui::locked_during_session(dialog.page);
+                        if page_locked {
+                            ui.label(RichText::new(tr!("Detén la grabación y la transmisión para cambiar estos ajustes.", "Stop recording and streaming to change these settings.")).color(AMBER));
                             ui.add_space(6.0);
                         }
-                        ui.add_enabled_ui(!recording, |ui| {
+                        ui.add_enabled_ui(!page_locked, |ui| {
                             // The stream page, with its extra targets, can be taller than the body.
                             egui::ScrollArea::vertical().id_salt("settings page").auto_shrink([false, false]).show(ui, |ui| {
                                 settings_page(

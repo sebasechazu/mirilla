@@ -77,8 +77,55 @@ fn list_encoders() -> EncoderCatalog {
     EncoderCatalog { adapters: Vec::new(), encoders: vec![((VideoCodec::H264, None), h264)] }
 }
 
-/// The codec, encoder and graphics card rows of Settings › Output (in its grid).
-pub(super) fn encoder_rows(ui: &mut egui::Ui, c: &mut Config) {
+/// Shared encoder picker row used in both Stream and Recording (same underlying preference).
+pub(super) fn encoder_picker_row(ui: &mut egui::Ui, c: &mut Config, id_salt: &str) {
+    let catalog = encoder_catalog(ui.ctx());
+    ui.label(tr!("Codificador", "Encoder"));
+    ui.vertical(|ui| {
+        let auto = tr!("Automático (hardware preferido)", "Auto (Hardware preferred)");
+        let software = tr!("Procesador (Software)", "CPU (Software)");
+        let shown = match &c.video_encoder {
+            EncoderPreference::Auto => auto.to_owned(),
+            EncoderPreference::Software => software.to_owned(),
+            EncoderPreference::Named(name) => name.clone(),
+        };
+        ComboBox::from_id_salt(id_salt).width(fit(ui, 360.0, 0.0)).selected_text(shown).show_ui(ui, |ui| {
+            ui.selectable_value(&mut c.video_encoder, EncoderPreference::Auto, auto);
+            match catalog {
+                None => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(tr!("Buscando codificadores…", "Looking for encoders…"));
+                    });
+                }
+                Some(catalog) => {
+                    for encoder in catalog.encoders(c.video_codec, c.gpu_adapter).iter().filter(|e| e.hardware) {
+                        ui.selectable_value(&mut c.video_encoder, EncoderPreference::Named(encoder.name.clone()), &encoder.name);
+                    }
+                }
+            }
+            ui.selectable_value(&mut c.video_encoder, EncoderPreference::Software, software);
+        });
+        if c.video_encoder == EncoderPreference::Software {
+            ui.set_max_width(fit(ui, 360.0, 0.0));
+            ui.add(
+                egui::Label::new(
+                    RichText::new(tr!(
+                        "Codificar con el procesador gasta más CPU y puede bajar los fps del juego.",
+                        "Encoding on the CPU uses more power and may lower game FPS."
+                    ))
+                    .small()
+                    .color(AMBER),
+                )
+                .wrap(),
+            );
+        }
+    });
+    ui.end_row();
+}
+
+/// Codec and GPU adapter rows shown under Recording › Advanced.
+pub(super) fn codec_and_gpu_rows(ui: &mut egui::Ui, c: &mut Config) {
     let catalog = encoder_catalog(ui.ctx());
     ui.label(tr!("Códec de vídeo", "Video Codec"));
     ui.vertical(|ui| {
@@ -93,11 +140,9 @@ pub(super) fn encoder_rows(ui: &mut egui::Ui, c: &mut Config) {
             }
         });
         if c.video_codec != before {
-            // A named encoder belongs to one codec.
             c.video_encoder = EncoderPreference::Auto;
         }
         if !c.video_codec.streamable() {
-            // Wrapped within the combo's width: a grid cell would otherwise grow to the text.
             ui.set_max_width(fit(ui, 360.0, 0.0));
             ui.add(
                 egui::Label::new(
@@ -114,34 +159,6 @@ pub(super) fn encoder_rows(ui: &mut egui::Ui, c: &mut Config) {
     });
     ui.end_row();
 
-    ui.label(tr!("Codificador de vídeo", "Video Encoder"));
-    let auto = tr!("Automático (hardware preferido)", "Auto (Hardware preferred)");
-    let software = tr!("Software", "Software");
-    let shown = match &c.video_encoder {
-        EncoderPreference::Auto => auto.to_owned(),
-        EncoderPreference::Software => software.to_owned(),
-        EncoderPreference::Named(name) => name.clone(),
-    };
-    ComboBox::from_id_salt("video_encoder").width(fit(ui, 360.0, 0.0)).selected_text(shown).show_ui(ui, |ui| {
-        ui.selectable_value(&mut c.video_encoder, EncoderPreference::Auto, auto);
-        match catalog {
-            None => {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(tr!("Buscando codificadores…", "Looking for encoders…"));
-                });
-            }
-            Some(catalog) => {
-                for encoder in catalog.encoders(c.video_codec, c.gpu_adapter).iter().filter(|e| e.hardware) {
-                    ui.selectable_value(&mut c.video_encoder, EncoderPreference::Named(encoder.name.clone()), &encoder.name);
-                }
-            }
-        }
-        ui.selectable_value(&mut c.video_encoder, EncoderPreference::Software, software);
-    });
-    ui.end_row();
-
-    // Only worth asking with more than one card.
     if let Some(catalog) = catalog
         && (catalog.adapters.len() > 1 || c.gpu_adapter.is_some())
     {
