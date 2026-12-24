@@ -79,7 +79,7 @@ Estados: **decidido**, **por definir** y **hecho**.
 
 | Fecha | Qué | Estado |
 | --- | --- | --- |
-| 24/12/2026 | Qué hacer si Windows no logra ocultar la ventanita de la captura, aunque sea un Windows compatible. Propuesta: no mostrarla y avisar | Por definir |
+| 24/12/2026 | Si Windows no logra ocultar la ventanita, no aparece: Mirilla avisa antes de empezar y se maneja con los atajos ([cómo](PRODUCT.md#si-windows-no-logra-ocultarla)) | Decidido |
 | 24/12/2026 | Que no busque actualizaciones de RustKam | Por definir |
 | 24/12/2026 | Con la ventanita, la vista previa se apaga, y vuelve al agrandar ([por qué](PRODUCT.md#rendimiento)) | Decidido |
 | 24/12/2026 | La tirita se redibuja solo si cambia algo, como el tiempo o un mensaje | Decidido |

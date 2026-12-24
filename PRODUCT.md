@@ -227,6 +227,18 @@ Windows [informa](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/n
 cuando hay un juego de Direct3D en pantalla completa exclusiva. Para los que usan otra cosa, como OpenGL, hay que
 ver cómo detectarlo.
 
+### Si Windows no logra ocultarla
+
+**Decidido:** el público nunca tiene que ver la ventanita, así que si no se puede ocultar, no aparece.
+
+- **Antes de achicarse:** Mirilla comprueba que Windows la oculta. Si no, avisa antes de empezar, y todo se maneja con
+  los atajos de teclado.
+- **Ya en vivo:** si deja de estar oculta, se esconde enseguida.
+- **La pantalla grande:** el mismo cuidado. En vivo tampoco debe salir.
+
+**Por definir:** las teclas. Hoy terminar la transmisión y silenciar el micrófono no tienen ninguna de fábrica, y sin la
+ventanita harían falta.
+
 ### Los atajos de teclado
 
 El programa ya tiene atajos que andan con el juego adelante, y se cambian en Ajustes.
@@ -311,8 +323,8 @@ El programa todavía no empezó a cambiar.
 - [Ocultar una ventana de la captura](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
   funciona desde Windows 10 versión 2004, y por eso ese es el mínimo. En uno anterior saldría un recuadro
   sin contenido en su lugar. Microsoft no lo garantiza como protección.
-- Si Windows no logra ocultar la ventana principal, hoy el programa no avisa. **Por definir** para la ventanita: la
-  propuesta es no mostrarla y avisar, como ya hace el código heredado con sus avisos chicos.
+- Si Windows no logra ocultar la ventana principal, hoy el programa no avisa. Mirilla
+  [va a hacerlo](#si-windows-no-logra-ocultarla), como ya hace el código heredado con sus avisos chicos (`src/win/sys.rs`).
 - El instalador y el programa todavía no revisan la versión de Windows.
 - Hoy se puede ocultar la ventana principal, solo mientras se graba o se transmite. Esa ventana mide
   como mínimo 900×620, demasiado para flotar sobre un juego.
