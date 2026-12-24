@@ -221,8 +221,7 @@ impl App {
         let all: HashSet<u64> = config.scenes.iter().flat_map(|s| &s.items).map(|i| i.id).collect();
         ui.overlays.retain(&all);
         let overlays = &mut ui.overlays;
-        let composition = scene.composition(canvas, |item| overlays.bitmap(item, canvas.1));
-        composition
+        scene.composition(canvas, |item| overlays.bitmap(item, canvas.1))
     }
 
     /// Tells the session what to draw when the scene changed (an item moved, a text file changed…).

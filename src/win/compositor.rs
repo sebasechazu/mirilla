@@ -536,10 +536,7 @@ impl Compositor {
 
     fn view_of(&self, content: &Content) -> Option<(ID3D11ShaderResourceView, Size)> {
         let l = match content {
-            Content::Capture => {
-                let capture = self.capture.as_ref()?;
-                capture
-            }
+            Content::Capture => self.capture.as_ref()?,
             Content::Camera => self.camera.as_ref()?,
             Content::Bitmap(b) => self.bitmaps.get(&b.id)?,
         };
