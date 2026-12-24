@@ -32,8 +32,8 @@ Mirilla es para que la baje cualquiera. Va a tener dos momentos:
 
 1. **Preparar:** una pantalla grande con vista previa, para acomodar el juego, la cámara y las demás
    fuentes, y elegir cómo transmitís.
-2. **En vivo:** al empezar, esa pantalla se achica sola y queda la ventanita. Un botón la agranda de nuevo
-   sin cortar la transmisión.
+2. **En vivo o grabando:** al empezar, esa pantalla se achica sola y queda la ventanita. Un botón la agranda
+   de nuevo sin cortar nada, y al terminar vuelve sola.
 
 Va a mostrar una ventanita flotante sobre el juego que no sale en la grabación ni en la
 transmisión. Va a tener:

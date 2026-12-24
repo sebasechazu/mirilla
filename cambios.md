@@ -26,8 +26,8 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Al empezar a transmitir, esa pantalla se transforma sola en la ventanita | Decidido |
 | 24/12/2026 | La cámara puede salir en la transmisión. Lo que no lleva cámara es la ventanita | Decidido |
 | 24/12/2026 | Un botón en la ventanita para volver a la pantalla grande sin cortar la transmisión. En vivo, la grande tampoco la ve el público y tiene cómo volver a la ventanita | Decidido |
-| 24/12/2026 | Que la pantalla también se achique al grabar sin transmitir (propuesta) | Por definir |
-| 24/12/2026 | Que al terminar vuelva la pantalla grande (propuesta) | Por definir |
+| 24/12/2026 | Al grabar sin transmitir, la pantalla también se achica. Ahí la ventanita va sin el estado de en vivo ni el chat | Decidido |
+| 24/12/2026 | Al terminar, vuelve la pantalla grande | Decidido |
 | 24/12/2026 | Los dos momentos, preparar y en vivo, en la maqueta | Hecho |
 | 24/12/2026 | Diseño final de la ventanita | Por definir |
 | 24/12/2026 | El chat sale solo de Twitch y YouTube | Decidido |

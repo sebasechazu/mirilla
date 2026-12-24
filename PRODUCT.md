@@ -15,14 +15,15 @@ El nombre viene de ahí: por la mirilla ves vos, y del otro lado no te ven.
 
 1. **Preparar:** una pantalla grande con vista previa. Ahí se acomodan el juego, la cámara y las demás fuentes, y se
    elige la configuración de la transmisión.
-2. **En vivo:** al empezar a transmitir, esa pantalla se transforma sola en la ventanita.
+2. **En vivo o grabando:** al empezar, esa pantalla se transforma sola en la ventanita. Al terminar, vuelve la
+   pantalla grande.
 
-Un botón en la ventanita vuelve a la pantalla grande sin cortar la transmisión, y desde ahí se vuelve a la
-ventanita. En vivo, el público no ve ninguna de las dos.
+Un botón en la ventanita vuelve a la pantalla grande sin cortar la transmisión ni la grabación, y
+desde ahí se vuelve a la ventanita. En vivo, el público no ve ninguna de las dos.
 
 La cámara puede salir en la transmisión como una fuente más. La ventanita no la muestra.
 
-**Por definir:** que pase lo mismo al grabar sin transmitir, y que al terminar vuelva la pantalla grande.
+Al grabar sin transmitir, la ventanita va sin el estado de en vivo ni el chat.
 
 ## Identidad
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Maqueta de Mirilla</title>
-<meta name="claude:search" content="Maqueta de Mirilla, un programa para grabar y transmitir juegos con un solo monitor. Arranca en una pantalla grande con vista previa, donde se acomodan la cámara y las demás fuentes, el audio y a dónde se transmite. Al empezar, la pantalla se achica y queda una ventanita flotante sobre el juego con controles y chat. Aparte se ve lo que recibe el público.">
+<meta name="claude:search" content="Maqueta de Mirilla, un programa para grabar y transmitir juegos con un solo monitor. Arranca en una pantalla grande con vista previa, donde se acomodan la cámara y las demás fuentes, el audio y a dónde se transmite. Al empezar a transmitir o a grabar, la pantalla se achica y queda una ventanita flotante sobre el juego con controles y, si se transmite, chat. Aparte se ve lo que recibe el público.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0f3b40">
@@ -35,6 +35,7 @@ button:focus-visible,a:focus-visible,.tocar:focus-visible{outline:3px solid #fff
 .cerca>div{flex:1 1 320px;min-width:0}
 [data-momento=vivo] .grande,body:not([data-momento=vivo]) .chica{display:none}
 .lugar{position:relative}
+body[data-solo] :is(.con-chat,#chat,[data-toque=chat],#salir){display:none}
 .fantasma{position:absolute;top:0;left:0;transform-origin:0 0;background:#0b2226;border:2px solid var(--sol);border-radius:14px;pointer-events:none}
 .grande{background:#0b2226;border:2px solid var(--sol);border-radius:14px;padding:14px;transform-origin:0 0}
 .grande header{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;margin-bottom:12px}
@@ -47,6 +48,7 @@ button:focus-visible,a:focus-visible,.tocar:focus-visible{outline:3px solid #fff
 .accion{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
 .accion .empezar{flex:1 1 220px}
 .empezar{background:var(--rojo);border-color:var(--rojo);color:#fff;font-weight:700;font-size:19px;min-height:52px;border-radius:12px}
+.grabar{min-height:52px;border-radius:12px;font-weight:700}
 .empezar:disabled{background:#1d454b;border-color:#1d454b;color:var(--suave);cursor:default}
 .volver{background:var(--sol);border-color:var(--sol);color:#1b2a22;font-weight:700;flex:1 1 220px;min-height:52px;border-radius:12px}
 .grande h3{font-size:18px;margin:0 0 8px}
@@ -86,9 +88,9 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
     <rect x="24" y="62" width="180" height="42" rx="8" fill="#e5484d" id="rec-fondo"/>
     <circle id="rec-punto" cx="44" cy="83" r="7" fill="#fff"/>
     <text id="rec" x="60" y="89" font-size="18" font-weight="700" fill="#fff"></text>
-    <rect x="216" y="62" width="180" height="42" rx="8" fill="#e5484d"/>
+    <g id="zona-vivo"><rect x="216" y="62" width="180" height="42" rx="8" fill="#e5484d"/>
     <path d="M230 74l15 9l-15 9z" fill="#fff"/>
-    <text x="254" y="89" font-size="18" font-weight="700" fill="#fff" id="vivo"></text>
+    <text x="254" y="89" font-size="18" font-weight="700" fill="#fff" id="vivo"></text></g>
 
     <text x="24" y="134" font-size="17" fill="#b9d0cc">60 fps</text>
     <text id="cuadros" x="104" y="134" font-size="17" fill="#b9d0cc">0 cuadros perdidos</text>
@@ -108,7 +110,7 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
     </g>
     <g font-size="13" fill="#f4f8f5" text-anchor="middle"><text x="58" y="225">Terminar</text><text id="pausa-texto" x="134" y="225">Pausar</text><text x="210" y="225">Mic</text><text x="286" y="225">Foto</text><text x="362" y="225">Agrandar</text></g>
 
-      <path d="M24 262H396" stroke="#2f5a60" stroke-width="2"/>
+      <g id="zona-chat"><path d="M24 262H396" stroke="#2f5a60" stroke-width="2"/>
       <path id="flecha" d="M26 293l8-9l8 9" fill="none" stroke="#f4f8f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
       <text x="54" y="296" font-size="18" font-weight="700" fill="#f4f8f5">Chat</text>
       <text id="lectura" x="396" y="296" font-size="16" fill="#b9d0cc" text-anchor="end">Solo para leer</text>
@@ -117,7 +119,7 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
         <path id="campana" d="M328 298h24c-3-3-4-6-4-13a8 8 0 0 0-16 0c0 7-1 10-4 13zM337 302a3.5 3.5 0 0 0 6 0" fill="none" stroke="#ffd35c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
         <g id="globo"><rect x="358" y="270" width="38" height="24" rx="12" fill="#ffd35c"/><text id="cuenta" x="377" y="288" font-size="16" font-weight="700" fill="#1b2a22" text-anchor="middle"></text></g>
       </g>
-      <g id="mensajes"></g>
+      <g id="mensajes"></g></g>
     </g>
     <g id="salida" font-family="'Segoe UI',system-ui,Inter,sans-serif">
       <rect width="1920" height="1080" fill="#0f3b40"/>
@@ -138,8 +140,8 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
 <main>
   <section class="banda">
     <h1><img class="icono" src="images/mirilla-icono.svg" width="56" height="56" alt=""><span data-nombre=""></span></h1>
-    <p>Es una maqueta para decidir el diseño. Acomodá todo, empezá a transmitir y mirá cómo la pantalla se achica.</p>
-    <div class="titulo"><h2 id="titulo" tabindex="-1">Antes de transmitir</h2><span id="resumen" role="status"></span></div>
+    <p>Es una maqueta para decidir el diseño. Acomodá todo, empezá a transmitir o a grabar, y mirá cómo la pantalla se achica.</p>
+    <div class="titulo"><h2 id="titulo" tabindex="-1">Antes de empezar</h2><span id="resumen" role="status"></span></div>
 
     <div class="lugar" id="lugar">
       <div class="grande" id="grande">
@@ -153,10 +155,11 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
             <p class="ayuda" id="ayuda"></p>
             <div class="accion">
               <button type="button" class="empezar" id="empezar">Empezar a transmitir</button>
+              <button type="button" class="grabar" id="solo">Solo grabar</button>
               <button type="button" class="volver" id="volver" hidden>Volver a la ventanita</button>
               <button type="button" id="terminar" hidden>Terminar</button>
             </div>
-            <section>
+            <section id="salir">
               <h3>A dónde transmitís</h3>
               <div class="accion" style="margin:0 0 4px;gap:4px 24px">
                 <label><input type="checkbox" id="d-Twitch" checked> Twitch</label>
@@ -186,7 +189,7 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
       </div>
 
       <div class="chica">
-        <svg class="escena" id="escena" viewBox="0 0 1920 1080" role="group" aria-label="El juego en 16:9 con la ventanita flotante encima: grabación, transmisión, controles y chat">
+        <svg class="escena" id="escena" viewBox="0 0 1920 1080" role="group" aria-label="El juego en 16:9 con la ventanita flotante encima">
           <image href="images/veloren-hunt-for-treasures.jpg" width="1920" height="1080"/>
           <g id="ventana" transform="translate(1468 32)"><use href="#dibujo"/><g class="toques"></g></g>
         </svg>
@@ -212,15 +215,15 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
         </div>
         <dl>
           <dt>Estado</dt><dd>Si estás grabando y en vivo, hace cuánto, y si se pierden cuadros o falta disco.</dd>
-          <dt>Controles</dt><dd>Terminar, pausar la grabación, silenciar el micrófono, sacar una foto y volver a la pantalla grande sin cortar la transmisión.</dd>
-          <dt>Chat</dt><dd>Solo para leer. Primero va a andar con Twitch, y el de YouTube llega más adelante. Si lo colapsás, una campanita cuenta los mensajes nuevos y se mueve cuando entra uno. No suena.</dd>
+          <dt>Controles</dt><dd>Terminar, pausar la grabación, silenciar el micrófono, sacar una foto y volver a la pantalla grande sin cortar nada. Al terminar, la pantalla grande vuelve sola.</dd>
+          <dt class="con-chat">Chat</dt><dd class="con-chat">Solo para leer. Primero va a andar con Twitch, y el de YouTube llega más adelante. Si lo colapsás, una campanita cuenta los mensajes nuevos y se mueve cuando entra uno. No suena.</dd>
         </dl>
       </div>
     </div>
   </section>
 
   <section class="banda publico">
-    <div class="titulo"><h2>Lo que ve tu público</h2><span id="publico-texto"></span></div>
+    <div class="titulo"><h2 id="publico-titulo">Lo que ve tu público</h2><span id="publico-texto"></span></div>
     <svg class="escena" id="publico" viewBox="0 0 1920 1080" role="img"></svg>
   </section>
 
@@ -228,8 +231,6 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
     <h2>Lo que falta definir</h2>
     <ul>
       <li>El diseño final.</li>
-      <li>Si la pantalla también se achica al grabar sin transmitir.</li>
-      <li>Si al terminar vuelve la pantalla grande, como acá.</li>
       <li>Qué pasa si no se puede ocultar la ventanita.</li>
     </ul>
     <p>Mirilla pide Windows 10 versión 2004 o más nuevo, o Windows 11. Todo se anota en <a href="https://github.com/sebasechazu/mirilla/blob/main/cambios.md">cambios.md</a>.</p>
@@ -275,8 +276,12 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
     charla: { juego: [false], camara: [true, 420, 60, 2.25], alertas: [false, 690, 40, 1], texto: [true, 640, 940, 1] },
   };
   let escena = "jugando", elegida = "camara";
-  // Lo que pasa en vivo. Los tiempos se cuentan en segundos.
+  // Lo que pasa después de empezar. Los tiempos se cuentan en segundos.
   const aire = { vivo: 0, rec: 0, pausa: false, mic: true, foto: 0 };
+  // Al solo grabar no hay transmisión: la ventanita va sin el estado de en vivo ni el chat.
+  const solo = () => "solo" in document.body.dataset;
+  const graba = () => solo() || $("grabar").checked;
+  const altura = () => solo() ? 264 : estado.v === "abierto" ? 560 : 320;
   const enVivo = () => document.body.dataset.momento !== "preparar";
   const destinos = () => ["Twitch", "YouTube"].filter(d => $("d-" + d).checked);
   const reloj = t => [t / 3600, t / 60 % 60, t % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":");
@@ -290,7 +295,7 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
   const mostrar = (id, si) => si ? $(id).removeAttribute("display") : $(id).setAttribute("display", "none");
 
   const dibujar = () => {
-    const abierto = estado.v === "abierto", alto = abierto ? 560 : 320;
+    const abierto = estado.v === "abierto", alto = altura();
     const x = estado.x === "i" ? 32 : 1920 - 420 - 32, y = estado.y === "a" ? 32 : 1080 - alto - 32;
     $("ventana").setAttribute("transform", `translate(${x} ${y})`);
     $("marco").setAttribute("height", alto - 2);
@@ -298,6 +303,8 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
     $("flecha").setAttribute("d", abierto ? "M26 293l8-9l8 9" : "M26 285l8 9l8-9");
     for (const id of ["lectura", "mensajes"]) mostrar(id, abierto);
     mostrar("aviso", !abierto);
+    mostrar("zona-chat", !solo()); mostrar("zona-vivo", !solo());
+    $("rec-fondo").setAttribute("width", solo() ? 372 : 180);
     mostrar("globo", nuevos > 0);
     $("cuenta").textContent = nuevos > 99 ? "99+" : nuevos;
     $("nuevos").textContent = nuevos === 0 ? "Sin mensajes nuevos" : nuevos === 1 ? "Mensaje nuevo" : "Mensajes nuevos";
@@ -325,17 +332,16 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
   };
 
   const dibujarAire = () => {
-    const graba = $("grabar").checked;
     $("vivo").textContent = "Vivo " + reloj(aire.vivo);
-    $("rec").textContent = !graba ? "Sin grabar" : aire.pausa ? "En pausa" : "REC " + reloj(aire.rec);
-    $("rec-fondo").setAttribute("fill", graba && !aire.pausa ? "#e5484d" : "#1d454b");
+    $("rec").textContent = !graba() ? "Sin grabar" : aire.pausa ? "En pausa" : "REC " + reloj(aire.rec);
+    $("rec-fondo").setAttribute("fill", graba() && !aire.pausa ? "#e5484d" : "#1d454b");
     mostrar("pausa", !aire.pausa); mostrar("seguir", aire.pausa);
     $("pausa-texto").textContent = aire.pausa ? "Seguir" : "Pausar";
     mostrar("mic-raya", !aire.mic);
     $("cuadros").textContent = aire.foto > 0 ? "Foto guardada" : "0 cuadros perdidos";
     $("mic").setAttribute("aria-pressed", String(!aire.mic));
     $("mic").textContent = aire.mic ? "Silenciar" : "Silenciado";
-    $("aire").textContent = "En vivo " + reloj(aire.vivo);
+    $("aire").textContent = !solo() ? "En vivo " + reloj(aire.vivo) : aire.pausa ? "En pausa" : "Grabando " + reloj(aire.rec);
     for (const t of document.querySelectorAll("[data-toque=mic]")) t.setAttribute("aria-label", aire.mic ? "Silenciar el micrófono" : "Activar el micrófono");
     for (const t of document.querySelectorAll("[data-toque=pausa]")) t.setAttribute("aria-label", aire.pausa ? "Seguir grabando" : "Pausar la grabación");
   };
@@ -372,16 +378,17 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
   const dibujarMomento = () => {
     const vivo = enVivo(), d = destinos(), donde = d.join(" y ");
     for (const id of ["aire", "volver", "terminar"]) $(id).hidden = !vivo;
-    $("empezar").hidden = vivo;
+    $("empezar").hidden = $("solo").hidden = vivo;
     $("empezar").disabled = !d.length;
     $("empezar").textContent = d.length ? "Empezar a transmitir" : "Elegí Twitch o YouTube";
     for (const id of ["d-Twitch", "d-YouTube", "calidad", "grabar"]) $(id).disabled = vivo;
-    $("titulo").textContent = vivo ? "En vivo: lo que ves vos" : "Antes de transmitir";
+    $("titulo").textContent = !vivo ? "Antes de empezar" : solo() ? "Grabando: lo que ves vos" : "En vivo: lo que ves vos";
     $("resumen").textContent = !vivo ? "Una pantalla grande para acomodar todo"
-      : document.body.dataset.momento === "vivo" ? `El juego, con la ventanita encima. Salís por ${donde}`
-      : `La pantalla grande, sin cortar la transmisión por ${donde}`;
+      : document.body.dataset.momento === "vivo" ? "El juego, con la ventanita encima. " + (solo() ? "No transmitís" : `Salís por ${donde}`)
+      : "La pantalla grande, sin cortar " + (solo() ? "la grabación" : `la transmisión por ${donde}`);
     $("publico-texto").textContent = vivo ? "La cámara sale si la pusiste. Lo de Mirilla, no" : "Así va a salir cuando empieces";
-    $("publico").setAttribute("aria-label", "Lo que recibe el público, sin la ventanita ni la pantalla grande");
+    $("publico-titulo").textContent = solo() ? "Lo que queda grabado" : "Lo que ve tu público";
+    $("publico").setAttribute("aria-label", (solo() ? "Lo que queda en la grabación" : "Lo que recibe el público") + ", sin la ventanita ni la pantalla grande");
   };
 
   const menosMovimiento = matchMedia("(prefers-reduced-motion: reduce)");
@@ -389,8 +396,10 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
   const ir = momento => {
     const antes = document.body.dataset.momento, chica = momento === "vivo";
     const marco = () => $("ventana").getBoundingClientRect();
-    const desde = chica ? null : marco();
+    // Dónde estaba la ventanita, antes de que desaparezca.
+    const pantalla = $("escena").getBoundingClientRect(), desde = marco();
     document.body.dataset.momento = momento;
+    if (momento === "preparar") delete document.body.dataset.solo;
     if (momento === "preparar") Object.assign(aire, { vivo: 0, rec: 0, pausa: false, foto: 0 });
     if (antes === "preparar") nuevos = 0;
     dibujarMomento(); dibujar(); dibujarSalida();
@@ -411,17 +420,11 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
         { transform: `translate(${b.left - a.left}px,${b.top - a.top}px) scale(${b.width / a.width},${b.height / a.height})`, opacity: 0 },
       ], { ...tiempo, fill: "forwards" }).onfinish = () => f.remove();
     } else if (antes === "vivo") {
-      const a = $("grande").getBoundingClientRect(), e = escenaDe(desde, a);
+      const a = $("grande").getBoundingClientRect();
+      const e = `translate(${desde.left - pantalla.left}px,${desde.top - pantalla.top}px) scale(${desde.width / a.width},${desde.height / a.height})`;
       $("grande").animate([{ transform: e, opacity: .3 }, { transform: "none", opacity: 1 }], tiempo);
     }
   };
-  // La ventanita se fue de la página: se calcula dónde estaba dentro de una pantalla del mismo ancho.
-  const escenaDe = (v, a) => {
-    const k = a.width / 1920, alto = estado.v === "abierto" ? 560 : 320;
-    const x = (estado.x === "i" ? 32 : 1468) * k, y = (estado.y === "a" ? 32 : 1048 - alto) * k;
-    return `translate(${x}px,${y}px) scale(${v.width / a.width},${v.height / a.height})`;
-  };
-
   const cambiar = nuevo => {
     Object.assign(estado, nuevo);
     if (estado.v === "abierto") nuevos = 0;
@@ -429,7 +432,7 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
   };
   const HACER = {
     terminar: () => ir("preparar"),
-    pausa: () => { if ($("grabar").checked) aire.pausa = !aire.pausa; dibujarAire(); },
+    pausa: () => { if (graba()) aire.pausa = !aire.pausa; dibujarAire(); },
     mic: () => { aire.mic = !aire.mic; dibujarAire(); },
     foto: () => { aire.foto = 2; dibujarAire(); },
     agrandar: () => ir("agrandada"),
@@ -437,7 +440,7 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
   };
 
   // Zonas para tocar, en las dos copias de la ventanita.
-  const ETIQUETAS = { terminar: "Terminar la transmisión", pausa: "", mic: "", foto: "Sacar una foto", agrandar: "Volver a la pantalla grande" };
+  const ETIQUETAS = { terminar: "Terminar", pausa: "", mic: "", foto: "Sacar una foto", agrandar: "Volver a la pantalla grande" };
   for (const g of document.querySelectorAll(".toques")) {
     const toque = (que, medidas) => {
       const t = crear("rect", { class: "tocar", fill: "#fff", "fill-opacity": 0, role: "button", tabindex: 0, "data-toque": que, ...medidas });
@@ -479,6 +482,7 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
   });
 
   $("empezar").addEventListener("click", () => ir("vivo"));
+  $("solo").addEventListener("click", () => { document.body.dataset.solo = ""; ir("vivo"); });
   $("volver").addEventListener("click", () => ir("vivo"));
   $("terminar").addEventListener("click", () => ir("preparar"));
   $("mic").addEventListener("click", HACER.mic);
@@ -503,7 +507,7 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
   setInterval(() => {
     if (document.hidden || !enVivo()) return;
     ultimo++;
-    if (estado.v !== "abierto") { nuevos++; mover(); }
+    if (estado.v !== "abierto" && !solo()) { nuevos++; mover(); }
     dibujar();
   }, CADA);
   setInterval(() => {
