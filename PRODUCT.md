@@ -21,6 +21,8 @@ El nombre viene de ahí: por la mirilla ves vos, y del otro lado no te ven.
 Un botón en la ventanita vuelve a la pantalla grande sin cortar la transmisión ni la grabación, y
 desde ahí se vuelve a la ventanita. En vivo, el público no ve ninguna de las dos.
 
+Se transmite solo a Twitch y YouTube.
+
 La cámara puede salir en la transmisión como una fuente más. La ventanita no la muestra.
 
 Al grabar sin transmitir, la ventanita va sin el estado de en vivo ni el chat.
@@ -29,8 +31,10 @@ Al grabar sin transmitir, la ventanita va sin el estado de en vivo ni el chat.
 
 - **Ícono:** [un ojo con la pupila roja de REC](docs/images/mirilla-icono.svg).
 - **Colores:** verde azulado oscuro `#0f3b40`, amarillo `#ffd35c` y rojo `#e5484d` para lo que se graba o está en vivo.
+- **Nombres:** el ejecutable, el instalador y la carpeta de datos se llaman Mirilla, separados de los de RustKam.
 
-Por ahora están en la maqueta y el README. El programa sigue con el ícono y los colores de RustKam.
+Por ahora el ícono y los colores están en la maqueta y el README. El programa sigue con los de RustKam, y con
+sus nombres.
 
 ## El chat
 
@@ -98,6 +102,54 @@ Mostrar en la ventanita la página de chat de cada plataforma no gasta cupo ni l
 - YouTube prohíbe poner sus credenciales en proyectos de código abierto. Se guardarían en los secretos de
   GitHub y se agregarían recién al compilar. Aun así, quien abra el ejecutable las puede encontrar.
 - El permiso de cada usuario se guarda cifrado en su propia computadora y nunca va al repositorio.
+
+## La ventanita sobre el juego
+
+**Recomendación, por definir:** pedir el modo «ventana sin bordes» y no meterse dentro del juego. La ventanita
+no toma el foco al tocarla, y todo se puede hacer con atajos de teclado.
+
+Leído el 24/12/2026. No se probó con ningún juego.
+
+### Si se ve
+
+| Modo del juego | Qué pasa |
+| --- | --- |
+| Ventana, o ventana sin bordes | Se ve. El juego comparte la pantalla con Windows |
+| Pantalla completa, con las optimizaciones de Windows | Debería verse. Windows [lo corre como ventana sin bordes](https://devblogs.microsoft.com/directx/demystifying-full-screen-optimizations) aunque el juego crea que no |
+| Pantalla completa exclusiva | No se ve. El juego se queda con toda la pantalla |
+
+- Las optimizaciones de Windows se pueden apagar en cada juego, y no alcanzan a todos: el código heredado nombra a
+  Minecraft Java como uno que usa la pantalla exclusiva. Por eso no hay que contar con ellas.
+- El código heredado ya tiene un aviso chico que flota con esta misma técnica. Un comentario de sus autores dice que
+  queda arriba de todo, menos de la pantalla completa exclusiva (`src/win/sys.rs`).
+- El modo sin bordes rinde [casi igual](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/for-best-performance--use-dxgi-flip-model)
+  en juegos modernos, según Microsoft. En Windows 11, una
+  [opción de Windows](https://support.microsoft.com/en-us/topic/3f006843-2c7e-4ed0-9a5e-f9389e535952) mejora los de
+  DirectX 10 y 11. Tener algo encima puede costar un poco de rendimiento; cuánto, hay que medirlo.
+- Los programas que se ven en pantalla completa exclusiva lo logran metiéndose en el dibujo del juego. Microsoft
+  avisa que eso trae problemas de estabilidad y con los anti-trampas. Mirilla no debería hacerlo.
+
+### El clic y el foco
+
+- Una ventana común le saca el foco al juego. En pantalla completa exclusiva, perderlo
+  [corta el dibujo del juego](https://learn.microsoft.com/en-us/windows/uwp/graphics-concepts/lost-devices), y muchos se
+  minimizan (esto último es una suposición).
+- Se puede evitar: Windows permite una ventana que
+  [recibe el clic sin tomar el foco](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-mouseactivate).
+- Queda otro problema: muchos juegos esconden o atrapan el mouse, y ahí no se llega a la ventanita. Para eso van
+  los atajos de teclado, que el programa ya tiene.
+
+### Los anti-trampas
+
+- No se encontró una regla oficial contra una ventana así. [BattlEye](https://www.battleye.com/support/faq/) dice que en
+  general acepta las que no son trampas, salvo que el juego decida otra cosa, y que puede echar de la partida sin
+  bloquear la cuenta. [Riot](https://support.riotgames.com/riot/events/third-party-applications) no habla de este caso y
+  aconseja no usar un programa si hay dudas.
+- **El riesgo propio de Mirilla:** algunas trampas también se esconden de la grabación. Un
+  [análisis independiente](https://ssno.cc/posts/reversing-tac-1-4-2025/) cuenta que el anti-trampas de Call of Duty
+  registra las ventanas encima del juego y si están ocultas para la captura. No dice que eso alcance para un bloqueo.
+- Nadie puede asegurar que no pase nada. Ayuda no tocar el juego ni leer su memoria, firmar el programa, probar primero
+  con los juegos más usados y avisarle al usuario.
 
 ## Etapas propuestas
 

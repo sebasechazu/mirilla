@@ -59,6 +59,7 @@ el ícono y el ejecutable siguen diciendo RustKam.
 | Nombre, ícono e instalador propios en el programa | Planeado |
 | Sacar TikTok LIVE, el celular como fuente y el código de Linux | Planeado: hoy siguen en el código |
 | Sacar el buscador de tipografías y la mejora de resolución después de grabar | Planeado: hoy siguen en el código |
+| Transmitir solo a Twitch y YouTube, sin Kick, Facebook Live ni servidor personalizado | Planeado: hoy siguen en el código |
 | Dejar solo español e inglés | Planeado: hoy tiene 12 idiomas |
 | La pantalla para preparar y la ventanita flotante | Planeado: por ahora son una maqueta |
 

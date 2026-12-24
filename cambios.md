@@ -15,7 +15,7 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Repositorio propio: nombre, README, documentos y plantillas | Hecho |
 | 24/12/2026 | Maqueta de la ventanita [publicada](https://sebasechazu.github.io/mirilla/) | Hecho |
 | 24/12/2026 | Identidad propia en el programa: que deje de decir RustKam | Decidido |
-| 24/12/2026 | Nombre del ejecutable, del instalador y de la carpeta de datos | Por definir |
+| 24/12/2026 | El ejecutable, el instalador y la carpeta de datos se llaman Mirilla, separados de los de RustKam | Decidido |
 | 24/12/2026 | Ícono: [un ojo con la pupila roja de REC](docs/images/mirilla-icono.svg) | Decidido |
 | 24/12/2026 | Colores: verde azulado oscuro `#0f3b40`, amarillo `#ffd35c` y rojo `#e5484d` para lo que se graba o está en vivo | Decidido |
 | 24/12/2026 | Ícono y colores nuevos en la maqueta y el README | Hecho |
@@ -39,8 +39,8 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Sacar TikTok LIVE | Decidido |
 | 24/12/2026 | Sacar el celular como fuente | Decidido |
 | 24/12/2026 | Sacar el código de Linux | Decidido |
-| 24/12/2026 | Transmitir también solo a Twitch y YouTube, y sacar Kick y Facebook Live (interpretación, falta confirmar) | Por definir |
-| 24/12/2026 | Si queda el servidor de transmisión personalizado | Por definir |
+| 24/12/2026 | Transmitir solo a Twitch y YouTube: se sacan Kick y Facebook Live | Decidido |
+| 24/12/2026 | Sacar el servidor de transmisión personalizado | Decidido |
 | 24/12/2026 | Se quedan las escenas y las fuentes de navegador, que sirven para mostrar alertas | Decidido |
 | 24/12/2026 | Sacar el buscador de tipografías. Las fuentes de texto siguen, con las tipografías instaladas en Windows | Decidido |
 | 24/12/2026 | Sacar la mejora de resolución después de grabar | Decidido |
@@ -52,6 +52,9 @@ Estados: **decidido**, **por definir** y **hecho**.
 | --- | --- | --- |
 | 24/12/2026 | Qué hacer si no se puede ocultar la ventanita en un Windows compatible. Hoy el programa no dice nada | Por definir |
 | 24/12/2026 | Que no busque actualizaciones de RustKam | Por definir |
+| 24/12/2026 | Juegos en pantalla completa: recomendar el modo sin bordes y avisar que la ventanita puede no verse ([lo investigado](PRODUCT.md#la-ventanita-sobre-el-juego)) | Por definir |
+| 24/12/2026 | Que un clic en la ventanita no le saque el foco al juego, y atajos de teclado para usarla sin mouse | Por definir |
+| 24/12/2026 | Probar la ventanita con juegos que tienen anti-trampas antes de publicarla | Por definir |
 
 ## Ideas
 
