@@ -451,7 +451,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     mostrar("pausa", !aire.pausa); mostrar("seguir", aire.pausa);
     $("pausa-texto").textContent = aire.pausa ? "Seguir" : "Pausar";
     mostrar("mic-raya", !aire.mic);
-    $("datos").textContent = aire.foto > 0 ? "Foto guardada" : "60 fps · 0 perdidos · 121 GB";
+    $("datos").textContent = aire.foto > 0 ? "Foto guardada" : $("a-fps").value + " fps · 0 perdidos · 121 GB";
     $("tiempo").textContent = reloj(solo() ? aire.rec : aire.vivo);
     $("punto").setAttribute("fill", solo() && aire.pausa ? "#b9d0cc" : "#e5484d");
     $("mic").setAttribute("aria-pressed", String(!aire.mic));
