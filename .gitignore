@@ -12,7 +12,7 @@
 *.tmp
 *.orig
 *.swp
-# Local settings of a portable copy, and files RustKam keeps next to them
+# Local settings of a portable copy, and files Mirilla keeps next to them
 /settings.json
 /settings.json.bad
 /settings.*.new

@@ -707,7 +707,7 @@ impl Compositor {
 
 /// Carries capture pictures from the capture's graphics device to the stage's: through a texture
 /// both share, guarded by its keyed mutex, on the same graphics card; read back to memory and
-/// uploaded again from another card (a laptop's screen on one GPU, RustKam's on the other).
+/// uploaded again from another card (a laptop's screen on one GPU, Mirilla's on the other).
 pub struct Bridge {
     /// The capture device it serves (its pointer, to notice another one).
     from: usize,

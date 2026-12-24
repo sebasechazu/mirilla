@@ -158,7 +158,7 @@ struct Recording;
 #[cfg_attr(not(windows), allow(dead_code))]
 enum Updating {
     No,
-    /// The installer is being downloaded and checked; then RustKam closes to run it.
+    /// The installer is being downloaded and checked; then Mirilla closes to run it.
     Downloading(Receiver<Result<PathBuf, String>>),
     /// Why it could not be done; the dialog then links to the website instead.
     Failed(String),
@@ -383,9 +383,9 @@ pub struct App {
     native_window: Option<isize>,
     /// Whether the window is currently kept out of screen captures: the setting is on and a
     /// recording, the replay buffer or a stream is running. While idle it is left in captures,
-    /// so screenshots of RustKam show the window instead of a see-through hole.
+    /// so screenshots of Mirilla show the window instead of a see-through hole.
     capture_excluded: bool,
-    /// Where the window is, kept as it moves and saved when RustKam closes.
+    /// Where the window is, kept as it moves and saved when Mirilla closes.
     window_place: Option<WindowPlace>,
     tray: Option<Tray>,
     tray_commands: Arc<Mutex<Vec<TrayCommand>>>,
@@ -519,7 +519,7 @@ impl App {
             Ok(tray) => app.tray = Some(tray),
             Err(e) => app.set_status(tr!("Icono de la bandeja no disponible: {}", "Tray icon unavailable: {}", e), None, true),
         }
-        // RustKam started again: as if its tray icon were clicked.
+        // Mirilla started again: as if its tray icon were clicked.
         #[cfg(windows)]
         {
             let (commands, ctx) = (app.tray_commands.clone(), cc.egui_ctx.clone());
@@ -559,14 +559,14 @@ impl App {
                 true,
             );
         }
-        // Another RustKam may still be writing that recording.
+        // Another Mirilla may still be writing that recording.
         if crate::config::first_instance() {
             app.recover_last_recording();
         }
         app
     }
 
-    /// A recording RustKam was writing when it stopped (a crash, a power cut) is still a
+    /// A recording Mirilla was writing when it stopped (a crash, a power cut) is still a
     /// fragmented MP4: make it a regular one. A finished recording is left as it is.
     fn recover_last_recording(&mut self) {
         let Some(path) = self.config.last_recording.take() else { return };
@@ -577,14 +577,14 @@ impl App {
                 let shown = crate::platform::sys::display_path(&path);
                 self.set_status(tr!("Se recuperó la grabación interrumpida '{}'", "Recovered the interrupted recording '{}'", shown.display()), Some(path), false);
             }
-            // Another RustKam is still writing it: kept, in case that one stops before finishing it.
+            // Another Mirilla is still writing it: kept, in case that one stops before finishing it.
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => self.config.last_recording = Some(path),
             _ => {}
         }
     }
 
     /// `path` was finished whole: there is nothing to repair at the next start. Saved with the
-    /// settings on exit; if RustKam stops before that, the repair finds a regular file.
+    /// settings on exit; if Mirilla stops before that, the repair finds a regular file.
     fn recording_finished(&mut self, path: &Path) {
         if self.config.last_recording.as_deref() == Some(path) {
             self.config.last_recording = None;
@@ -1032,7 +1032,7 @@ impl App {
         }
         *recording = Some(Recording);
         self.status = None;
-        // Saved now, so the next start can repair the file if RustKam stops while writing it.
+        // Saved now, so the next start can repair the file if Mirilla stops while writing it.
         self.config.last_recording = Some(path);
         let _ = self.config.save();
         // One encoder for both: the recording is made at the stream's bitrate.
@@ -1163,8 +1163,8 @@ impl App {
     fn output_dir_problem(&self) -> Option<String> {
         crate::platform::sys::volatile(&self.config.output_dir).then(|| {
             tr!(
-                "La ruta de grabación no está compartida con RustKam: lo que se guardara ahí se perdería al cerrarlo. Elige la carpeta con Examinar.",
-                "The recording path is not shared with RustKam: anything saved there would be lost when it closes. Choose the folder with Browse."
+                "La ruta de grabación no está compartida con Mirilla: lo que se guardara ahí se perdería al cerrarlo. Elige la carpeta con Examinar.",
+                "The recording path is not shared with Mirilla: anything saved there would be lost when it closes. Choose the folder with Browse."
             )
             .to_owned()
         })
@@ -1604,7 +1604,7 @@ impl App {
                         }
                         self.update_dialog = release.as_ref().is_some_and(|r| manual || self.config.skipped_version.as_ref() != Some(&r.version));
                         if manual && release.is_none() {
-                            self.set_status(tr!("RustKam está actualizado.", "RustKam is up to date."), None, false);
+                            self.set_status(tr!("Mirilla está actualizado.", "Mirilla is up to date."), None, false);
                         } else if manual && self.status.as_ref().is_some_and(|s| s.text == tr!("Buscando actualizaciones…", "Checking for updates…")) {
                             // The dialog opens, and the status bar's link names the new version.
                             self.status = None;
@@ -1949,7 +1949,7 @@ impl App {
     }
 
     /// Saves the settings once a second when they changed (a volume, a mute, the region…):
-    /// signing out or shutting down Windows ends RustKam without its exit, which saved them.
+    /// signing out or shutting down Windows ends Mirilla without its exit, which saved them.
     fn save_changed_settings(&mut self) {
         if self.settings_checked.elapsed() < Duration::from_secs(1) {
             return;
@@ -2781,8 +2781,8 @@ impl App {
                 ui.heading(tr!("Nueva versión disponible", "New version available"));
                 ui.add_space(8.0);
                 ui.label(tr!(
-                    "Ya está disponible RustKam {}. Tienes la {}.",
-                    "RustKam {} is available. You have {}.",
+                    "Ya está disponible Mirilla {}. Tienes la {}.",
+                    "Mirilla {} is available. You have {}.",
                     release.version,
                     env!("CARGO_PKG_VERSION")
                 ));
@@ -2793,7 +2793,7 @@ impl App {
                     }
                     _ if installer.is_some() => {
                         ui.add_space(6.0);
-                        ui.label(RichText::new(tr!("RustKam se cierra, se actualiza y se vuelve a abrir.", "RustKam closes, updates and opens again.")).color(TEXT_SECONDARY));
+                        ui.label(RichText::new(tr!("Mirilla se cierra, se actualiza y se vuelve a abrir.", "Mirilla closes, updates and opens again.")).color(TEXT_SECONDARY));
                     }
                     _ => {}
                 }
@@ -2855,7 +2855,7 @@ impl App {
         }
         #[cfg(not(windows))]
         let _ = start;
-        // While downloading, Escape or a click outside does not close it: it closes RustKam.
+        // While downloading, Escape or a click outside does not close it: it closes Mirilla.
         if response.should_close() && !downloading {
             self.update_dialog = false;
         }
@@ -3147,7 +3147,7 @@ fn settings_page(
             }
             c.hotkeys.scenes = scene_keys;
             ui.add_space(6.0);
-            ui.label(RichText::new(tr!("Funcionan aunque RustKam esté minimizado o en segundo plano.", "They work even when RustKam is minimized or in the background.")).small().color(TEXT_SECONDARY));
+            ui.label(RichText::new(tr!("Funcionan aunque Mirilla esté minimizado o en segundo plano.", "They work even when Mirilla is minimized or in the background.")).small().color(TEXT_SECONDARY));
         }
     }
 }
@@ -3331,7 +3331,7 @@ fn unused_name(dir: &Path, stem: &str, ext: &str, named: &mut HashSet<PathBuf>) 
     path
 }
 
-/// A typed recording path that is empty or relative would put recordings wherever RustKam was
+/// A typed recording path that is empty or relative would put recordings wherever Mirilla was
 /// started from: the previous folder is kept instead.
 fn typed_output_dir(typed: PathBuf, previous: &Path) -> PathBuf {
     if typed.is_absolute() { typed } else { previous.to_owned() }
@@ -4257,7 +4257,7 @@ mod tests {
 
     #[test]
     fn exit_waits_for_the_screenshot_being_written() {
-        let dir = std::env::temp_dir().join(format!("rustkam-shot-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-shot-{}", std::process::id()));
         let mut app = test_app();
         app.config.output_dir = dir.clone();
         app.save_screenshot(&egui::Context::default(), 2, 2, vec![255; 2 * 2 * 4]);
@@ -4295,20 +4295,20 @@ mod tests {
         let _settings = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         let mut app = test_app();
         app.saved_settings = serde_json::to_string(&app.config).unwrap();
-        // Signing out or shutting down Windows ends RustKam without its exit, which saved them.
+        // Signing out or shutting down Windows ends Mirilla without its exit, which saved them.
         app.config.mic_muted = true;
         app.config.system_volume = 0.25;
         app.settings_checked -= Duration::from_secs(2);
         app.save_changed_settings();
         let saved = Config::load();
-        let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("rustkam-test-{}", std::process::id())));
+        let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("mirilla-test-{}", std::process::id())));
         assert!(saved.mic_muted && saved.system_volume == 0.25, "not saved");
     }
 
     #[test]
     fn a_failed_background_save_is_retried_without_another_edit() {
         let _settings = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = std::env::temp_dir().join(format!("rustkam-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-test-{}", std::process::id()));
         let path = dir.join("settings.json");
         let mut app = test_app();
         app.config.save().unwrap();
@@ -4333,7 +4333,7 @@ mod tests {
     #[test]
     fn applying_settings_reports_a_failed_write_and_the_new_choice_can_be_saved_later() {
         let _settings = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = std::env::temp_dir().join(format!("rustkam-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-test-{}", std::process::id()));
         let path = dir.join("settings.json");
         let mut app = test_app();
         app.config.save().unwrap();
@@ -4546,7 +4546,7 @@ mod tests {
     #[test]
     fn application_audio_follows_the_application_to_its_new_process() {
         // (process captured, process of that application running now, capture failed)
-        assert!(app_audio_stale(None, Some(2), false), "started after rustkam");
+        assert!(app_audio_stale(None, Some(2), false), "started after mirilla");
         assert!(app_audio_stale(Some(1), Some(2), false), "restarted: a new process");
         assert!(app_audio_stale(Some(1), None, false), "exited: desktop audio must take it back");
         assert!(app_audio_stale(Some(1), Some(1), true), "its capture failed");
@@ -4719,7 +4719,7 @@ mod tests {
         i18n::set(Language::English);
         let ctx = egui::Context::default();
         for (result, expected, error) in [
-            (Some(Ok(None)), "RustKam is up to date.", false),
+            (Some(Ok(None)), "Mirilla is up to date.", false),
             (Some(Err("offline".into())), "Could not check for updates: offline", true),
             (None, "Could not check for updates: The update check stopped.", true),
         ] {
@@ -5031,7 +5031,7 @@ mod tests {
     #[test]
     fn a_recording_cut_short_is_repaired_at_start_up() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = std::env::temp_dir().join(format!("rustkam-recover-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-recover-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("cut.mp4");
         // Writing stopped inside the last fragment's data.
@@ -5045,7 +5045,7 @@ mod tests {
         app.recover_last_recording();
         // Cleared on disk at once, not at exit: a file that crashed the repair would crash every start.
         let on_disk = Config::load().last_recording;
-        let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("rustkam-test-{}", std::process::id())));
+        let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("mirilla-test-{}", std::process::id())));
         assert!(on_disk.is_none(), "still on disk: {on_disk:?}");
         let status = app.status.as_ref().expect("a status");
         assert!(status.text.starts_with("Se recuperó la grabación interrumpida"), "status: {}", status.text);
@@ -5062,7 +5062,7 @@ mod tests {
             assert!(app.config.last_recording.is_none());
         }
         std::fs::remove_dir_all(&dir).unwrap();
-        let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("rustkam-test-{}", std::process::id())));
+        let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("mirilla-test-{}", std::process::id())));
     }
 
     /// One pass of the settings dialog with `events` as input.
@@ -5543,7 +5543,7 @@ mod tests {
 
     #[test]
     fn outputs_named_in_the_same_second_get_different_names() {
-        let dir = std::env::temp_dir().join(format!("rustkam-names-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-names-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let name = |n: &str| dir.join(n);
         let mut named = HashSet::new();
@@ -5710,7 +5710,7 @@ mod tests {
     #[test]
     fn the_webcam_is_pasted_on_a_screenshot_of_any_size() {
         let frame = CameraFrame { width: 4, height: 3, bgra: [10, 20, 30, 255].repeat(12) };
-        // A window 1 pixel wide or high crashed RustKam on the screenshot.
+        // A window 1 pixel wide or high crashed Mirilla on the screenshot.
         for (width, height) in [(1, 1), (1, 500), (500, 1), (2, 2), (640, 360)] {
             let mut rgba = vec![0; width as usize * height as usize * 4];
             paste_camera(&mut rgba, width, height, &frame, Place::default());

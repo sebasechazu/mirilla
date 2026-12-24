@@ -1851,7 +1851,7 @@ mod tests {
         let log = Arc::new(Mutex::new(PartLog::default()));
         let mut outputs = Outputs::<Parts>::default();
         outputs.set_split(crate::config::SplitMode::ByMinutes(1));
-        let dir = std::env::temp_dir().join(format!("rustkam-parts-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-parts-{}", std::process::id()));
         outputs.start_file(dir.join("2026-12-13 10-00-00.mp4"));
         record_parts(&mut outputs, &log, 150, 4);
         assert_eq!(outputs.part(), 3);

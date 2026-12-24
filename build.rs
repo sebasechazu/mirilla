@@ -170,8 +170,8 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut res = winresource::WindowsResource::new();
         res.set_icon(ico_path.to_str().unwrap());
-        res.set("FileDescription", "RustKam");
-        res.set("ProductName", "RustKam");
+        res.set("FileDescription", "Mirilla");
+        res.set("ProductName", "Mirilla");
         res.compile().expect("embed Windows resources");
     }
 }

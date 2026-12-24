@@ -126,13 +126,69 @@ pub fn attach_console() {
     }
 }
 
-/// The event another start of RustKam sets to bring back this one's window; 0 when none.
+/// Minimum Windows build supported: Windows 10 version 2004 (build 19041), required for
+/// `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`.
+pub const MIN_WINDOWS_BUILD: u32 = 19041;
+
+/// Whether a `(major, build)` Windows version meets Mirilla's minimum requirement.
+pub fn is_supported_windows_version(major: u32, build: u32) -> bool {
+    major > 10 || (major == 10 && build >= MIN_WINDOWS_BUILD)
+}
+
+/// Real OS `(major, build)` via `RtlGetVersion` (ignores compatibility manifests).
+pub fn windows_version() -> Option<(u32, u32)> {
+    #[repr(C)]
+    struct OsVersionInfoW {
+        os_version_info_size: u32,
+        major_version: u32,
+        minor_version: u32,
+        build_number: u32,
+        platform_id: u32,
+        csd_version: [u16; 128],
+    }
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn RtlGetVersion(info: *mut OsVersionInfoW) -> i32;
+    }
+    let mut info = OsVersionInfoW {
+        os_version_info_size: std::mem::size_of::<OsVersionInfoW>() as u32,
+        major_version: 0,
+        minor_version: 0,
+        build_number: 0,
+        platform_id: 0,
+        csd_version: [0; 128],
+    };
+    let status = unsafe { RtlGetVersion(&mut info) };
+    (status == 0).then_some((info.major_version, info.build_number))
+}
+
+/// Verifies Windows 10 2004+ (or Windows 11). Shows a dialog and returns `false` if unsupported.
+pub fn check_windows_version() -> bool {
+    let Some((major, build)) = windows_version() else { return true };
+    if is_supported_windows_version(major, build) {
+        return true;
+    }
+    use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+    let text = windows::core::HSTRING::from(format!(
+        "Mirilla requiere Windows 10 versión 2004 (compilación {MIN_WINDOWS_BUILD}) o más nuevo, o Windows 11.
+         Tu versión detectada es {major}.0 (compilación {build}).
+
+         Mirilla requires Windows 10 version 2004 (build {MIN_WINDOWS_BUILD}) or newer, or Windows 11."
+    ));
+    let title = windows::core::w!("Mirilla");
+    unsafe {
+        let _ = MessageBoxW(None, &text, title, MB_OK | MB_ICONERROR);
+    }
+    false
+}
+
+/// The event another start of Mirilla sets to bring back this one's window; 0 when none.
 static SHOW_EVENT: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 static EXITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// The thread waiting on that event, joined before the event is closed.
 static SHOW_WAITER: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> = std::sync::Mutex::new(None);
 
-/// Whether this is the only RustKam running with the settings at `settings`. Started again while
+/// Whether this is the only Mirilla running with the settings at `settings`. Started again while
 /// one runs (hidden in the tray, say), it asks that one to show its window and returns `false`.
 /// A portable copy, with its own settings, runs on its own. When the event cannot be made, both
 /// run, as before.
@@ -143,7 +199,7 @@ pub fn single_instance(settings: Option<&Path>) -> bool {
     let key = settings.map_or(String::new(), |p| p.to_string_lossy().to_lowercase());
     // FNV-1a: the same name in every version, unlike the standard library's hasher.
     let hash = key.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
-    let name = windows::core::HSTRING::from(format!("Local\\rustkam-{hash:016x}"));
+    let name = windows::core::HSTRING::from(format!("Local\\mirilla-{hash:016x}"));
     let Ok(event) = (unsafe { CreateEventW(None, false, false, &name) }) else { return true };
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         unsafe {
@@ -156,7 +212,7 @@ pub fn single_instance(settings: Option<&Path>) -> bool {
     true
 }
 
-/// Calls `show` each time another start of RustKam asks for the window. The thread waits on the
+/// Calls `show` each time another start of Mirilla asks for the window. The thread waits on the
 /// event and costs nothing until then.
 pub fn on_show_request(show: impl Fn() + Send + 'static) {
     use std::sync::atomic::Ordering;
@@ -175,7 +231,7 @@ pub fn on_show_request(show: impl Fn() + Send + 'static) {
     *SHOW_WAITER.lock().unwrap_or_else(|e| e.into_inner()) = waiter.ok();
 }
 
-/// RustKam is closing (finishing a recording can take a while): a start from now on opens a new
+/// Mirilla is closing (finishing a recording can take a while): a start from now on opens a new
 /// window instead of asking this one, which would never show it.
 pub fn stop_show_requests() {
     use std::sync::atomic::Ordering;
@@ -223,7 +279,7 @@ pub fn open_url(url: &str) {
     });
 }
 
-/// Explorer from the Windows folder. Found by name, it would be looked for first in rustkam's
+/// Explorer from the Windows folder. Found by name, it would be looked for first in mirilla's
 /// own folder, which for the portable build may be a downloads folder.
 fn explorer() -> Command {
     use windows::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
@@ -276,7 +332,7 @@ fn http_client() -> windows::core::Result<windows::Web::Http::HttpClient> {
     init_com();
     let client = windows::Web::Http::HttpClient::new()?;
     // GitHub's API rejects requests without a User-Agent.
-    let agent = concat!("rustkam/", env!("CARGO_PKG_VERSION"));
+    let agent = concat!("mirilla/", env!("CARGO_PKG_VERSION"));
     client.DefaultRequestHeaders()?.TryAppendWithoutValidation(&HSTRING::from("User-Agent"), &HSTRING::from(agent))?;
     Ok(client)
 }
@@ -380,7 +436,7 @@ fn show_flash(text: Vec<u16>, on: bool, number: u64) -> windows::core::Result<()
     use windows::core::{PCWSTR, w};
 
     let instance = unsafe { GetModuleHandleW(None) }?;
-    let class = w!("RustKamFlash");
+    let class = w!("MirillaFlash");
     let window_class = WNDCLASSW { lpfnWndProc: Some(flash_procedure), hInstance: instance.into(), lpszClassName: class, ..Default::default() };
     // Fails once the class is registered, which is fine.
     unsafe { RegisterClassW(&window_class) };
@@ -583,9 +639,9 @@ fn show_toast(text: &str) -> windows::core::Result<()> {
     use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
     use windows::core::HSTRING;
 
-    const AUMID: &str = "io.github.IbnkbarProject.RustKam";
+    const AUMID: &str = "io.github.sebasechazu.Mirilla";
     static REGISTERED: Once = Once::new();
-    REGISTERED.call_once(|| register_aumid(AUMID, "RustKam"));
+    REGISTERED.call_once(|| register_aumid(AUMID, "Mirilla"));
 
     let xml = format!("<toast><visual><binding template=\"ToastGeneric\"><text>{}</text></binding></visual></toast>", escape_xml(text));
     let doc = XmlDocument::new()?;
@@ -683,7 +739,7 @@ pub fn free_disk_bytes(path: &Path) -> Option<u64> {
     Some(free)
 }
 
-/// System32, so that cmd and msiexec are never looked for in rustkam's own folder first.
+/// System32, so that cmd and msiexec are never looked for in mirilla's own folder first.
 fn system_dir() -> Option<PathBuf> {
     use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
     let mut dir = [0u16; 260];
@@ -704,7 +760,7 @@ mod tests {
 
     #[test]
     fn a_second_start_shows_the_first_window_until_it_closes() {
-        let dir = std::env::temp_dir().join(format!("rustkam-instance-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-instance-{}", std::process::id()));
         let (settings, portable) = (dir.join("settings.json"), dir.join("portable").join("settings.json"));
         assert!(single_instance(Some(&settings)));
         let (tx, rx) = std::sync::mpsc::channel();
@@ -785,7 +841,18 @@ mod tests {
         let temp = std::env::temp_dir();
         let free = free_disk_bytes(&temp).expect("the temp folder's drive");
         assert!(free > 0);
-        assert!(free_disk_bytes(&temp.join("rustkam-not-made").join("yet")).is_some());
+        assert!(free_disk_bytes(&temp.join("mirilla-not-made").join("yet")).is_some());
+    }
+
+    #[test]
+    fn windows_version_check_requires_win10_2004_or_newer() {
+        assert!(!is_supported_windows_version(6, 9600));
+        assert!(!is_supported_windows_version(10, 18363));
+        assert!(is_supported_windows_version(10, 19041));
+        assert!(is_supported_windows_version(10, 22000));
+        assert!(is_supported_windows_version(11, 26100));
+        let (major, build) = windows_version().expect("RtlGetVersion succeeds on Windows");
+        assert!(major >= 10 && build > 0);
     }
 
     #[test]
@@ -796,8 +863,8 @@ mod tests {
 
     #[test]
     fn the_installer_is_not_run_from_a_path_cmd_would_change() {
-        let exe = Path::new(r"C:\Users\Ana\AppData\Local\Programs\rustkam\rustkam.exe");
-        assert!(install_and_restart(Path::new(r"C:\Temp\100%TEMP%\rustkam-update.msi"), exe).is_err());
+        let exe = Path::new(r"C:\Users\Ana\AppData\Local\Programs\mirilla\mirilla.exe");
+        assert!(install_and_restart(Path::new(r"C:\Temp\100%TEMP%\mirilla-update.msi"), exe).is_err());
         assert!(install_and_restart(Path::new(r#"C:\Temp\a"b.msi"#), exe).is_err());
         let system = system_dir().unwrap();
         assert!(system.join("msiexec.exe").exists() && system.join("cmd.exe").exists(), "{system:?}");

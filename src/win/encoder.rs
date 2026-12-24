@@ -276,7 +276,7 @@ impl Encoder {
         self.inner.stop.store(true, Ordering::Release);
         self.inner.queued.notify_all();
         // A hardware encoder that stops answering (a hung driver) would keep its thread waiting
-        // for good, and with it the end of the recording and RustKam's exit. After a while it is
+        // for good, and with it the end of the recording and Mirilla's exit. After a while it is
         // left behind, and the file is finished with what was written.
         let deadline = Instant::now() + STOP_WAIT;
         while self.threads.iter().any(|t| !t.is_finished()) && Instant::now() < deadline {

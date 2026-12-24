@@ -1,66 +1,65 @@
-//! "The Control Room", in matte charcoal: the palette, the egui visuals and the small painted
-//! parts every dock and dialog shares (see DESIGN.md). Soft warm-grey surfaces layered by luminance
-//! and split by 1 px hairlines; a Rustcord blue fill for the main action; a calm slate blue for
-//! selection, focus and what is on; red only for what is going out (LIVE, REC), clipping, mute
-//! and errors.
+//! Mirilla palette, egui visuals and small painted parts every dock and dialog shares.
+//! Dark teal surfaces around #0f3b40 layered by luminance and split by 1 px hairlines;
+//! warm yellow #ffd35c for selection, focus and the main action; red #e5484d for what is
+//! going out (LIVE, REC), clipping, mute and errors.
 
 use eframe::egui::{self, Align, Button, Color32, CornerRadius, FontId, Layout, Margin, Rect, RichText, Sense, Stroke, Vec2, pos2, vec2};
 
 // ------------------------------------------------------------------ surfaces, darkest first
 
 /// Behind the preview's canvas and between the docks.
-pub(super) const VOID: Color32 = Color32::from_rgb(0x1E, 0x1F, 0x22);
+pub(super) const VOID: Color32 = Color32::from_rgb(0x09, 0x23, 0x26);
 /// Menu bar, status bar, text fields, boxes inside a window.
-pub(super) const BASE: Color32 = Color32::from_rgb(0x26, 0x27, 0x2C);
+pub(super) const BASE: Color32 = Color32::from_rgb(0x0C, 0x2F, 0x33);
 /// The docks' and dialogs' body.
-pub(super) const SURFACE: Color32 = Color32::from_rgb(0x2C, 0x2D, 0x31);
+pub(super) const SURFACE: Color32 = Color32::from_rgb(0x0F, 0x3B, 0x40);
 /// Dock headers, buttons, the preview's info strip.
-pub(super) const RAISED: Color32 = Color32::from_rgb(0x33, 0x34, 0x3A);
+pub(super) const RAISED: Color32 = Color32::from_rgb(0x15, 0x49, 0x4F);
 /// Hover, and raised controls.
-pub(super) const OVERLAY: Color32 = Color32::from_rgb(0x3B, 0x3D, 0x45);
+pub(super) const OVERLAY: Color32 = Color32::from_rgb(0x1C, 0x56, 0x5D);
 /// Behind the selected row (Scenes, Sources, the Settings page): a neutral slate.
-pub(super) const SELECTED: Color32 = Color32::from_rgb(0x3B, 0x3E, 0x48);
+pub(super) const SELECTED: Color32 = Color32::from_rgb(0x1F, 0x59, 0x60);
 /// Every 1 px line.
-pub(super) const HAIRLINE: Color32 = Color32::from_rgb(0x43, 0x45, 0x4E);
+pub(super) const HAIRLINE: Color32 = Color32::from_rgb(0x26, 0x62, 0x69);
 /// Lines under the pointer, the meter's reference marks, the Settings sidebar's edge.
-pub(super) const HAIRLINE_STRONG: Color32 = Color32::from_rgb(0x55, 0x58, 0x63);
+pub(super) const HAIRLINE_STRONG: Color32 = Color32::from_rgb(0x35, 0x7A, 0x82);
 
 // ------------------------------------------------------------------ text
 
-pub(super) const TEXT: Color32 = Color32::from_rgb(0xF2, 0xF3, 0xF5);
-pub(super) const TEXT_SECONDARY: Color32 = Color32::from_rgb(0xB5, 0xBA, 0xC1);
+pub(super) const TEXT: Color32 = Color32::from_rgb(0xF4, 0xF8, 0xF5);
+pub(super) const TEXT_SECONDARY: Color32 = Color32::from_rgb(0xB8, 0xCC, 0xCC);
 /// Scales, disabled controls; never for text that must be read.
-pub(super) const TEXT_FAINT: Color32 = Color32::from_rgb(0x80, 0x84, 0x8E);
+pub(super) const TEXT_FAINT: Color32 = Color32::from_rgb(0x7E, 0x9C, 0x9E);
 
 // ------------------------------------------------------------------ the main action
 
-/// Start Streaming, OK: Rustcord's blue (#337ACA), a shade deeper so white text on it stays
-/// above 4.5:1 (4.7:1); kin to the slate blue of the sliders and the selected rows.
-pub(super) const PRIMARY_FILL: Color32 = Color32::from_rgb(0x31, 0x75, 0xC5);
-pub(super) const PRIMARY_HOVER: Color32 = Color32::from_rgb(0x42, 0x89, 0xDB);
-pub(super) const PRIMARY_PRESSED: Color32 = Color32::from_rgb(0x27, 0x62, 0xA8);
+/// Start Streaming, OK: Mirilla teal accent deeper than the yellow highlight so white text keeps
+/// strong contrast, while selection and focus shine in yellow (#ffd35c).
+pub(super) const PRIMARY_FILL: Color32 = Color32::from_rgb(0x1E, 0x6A, 0x72);
+pub(super) const PRIMARY_HOVER: Color32 = Color32::from_rgb(0x27, 0x7F, 0x88);
+pub(super) const PRIMARY_PRESSED: Color32 = Color32::from_rgb(0x16, 0x55, 0x5C);
 /// Text on the primary and red fills.
 pub(super) const ON_FILL: Color32 = Color32::WHITE;
 
 // ------------------------------------------------------------------ selection, focus, what is on
 
 /// Soft slate blue: the selected row's bar, the sliders, the selected layer, focus.
-pub(super) const ACCENT: Color32 = Color32::from_rgb(0x47, 0x82, 0xD6);
+pub(super) const ACCENT: Color32 = Color32::from_rgb(0xFF, 0xD3, 0x5C);
 /// Small accent text and badges (FX, MON, the encoder), links.
-pub(super) const ACCENT_BRIGHT: Color32 = Color32::from_rgb(0x63, 0x9A, 0xF0);
+pub(super) const ACCENT_BRIGHT: Color32 = Color32::from_rgb(0xFF, 0xDE, 0x7D);
 /// Selected text and the selected entry of a list in a drop-down.
-pub(super) const ACCENT_WASH: Color32 = Color32::from_rgb(0x2E, 0x3A, 0x4D);
+pub(super) const ACCENT_WASH: Color32 = Color32::from_rgb(0x3D, 0x4B, 0x2F);
 
 // ------------------------------------------------------------------ meaning
 
 /// LIVE and REC fills, the preview's edge while going out.
-pub(super) const TALLY_RED: Color32 = Color32::from_rgb(0xC9, 0x3B, 0x46);
-pub(super) const TALLY_RED_HOVER: Color32 = Color32::from_rgb(0xDA, 0x4A, 0x55);
-pub(super) const TALLY_RED_PRESSED: Color32 = Color32::from_rgb(0xA8, 0x2E, 0x38);
+pub(super) const TALLY_RED: Color32 = Color32::from_rgb(0xE5, 0x48, 0x4D);
+pub(super) const TALLY_RED_HOVER: Color32 = Color32::from_rgb(0xEF, 0x5A, 0x5F);
+pub(super) const TALLY_RED_PRESSED: Color32 = Color32::from_rgb(0xC7, 0x36, 0x3B);
 /// Red text and dots on the surfaces; the meter's clipping zone.
-pub(super) const RED: Color32 = Color32::from_rgb(0xED, 0x5E, 0x68);
+pub(super) const RED: Color32 = Color32::from_rgb(0xF0, 0x65, 0x6A);
 /// Behind the mute button while muted, error notes, the meter's dimmed clipping zone.
-pub(super) const RED_WASH: Color32 = Color32::from_rgb(0x47, 0x26, 0x2B);
+pub(super) const RED_WASH: Color32 = Color32::from_rgb(0x47, 0x24, 0x27);
 pub(super) const AMBER: Color32 = Color32::from_rgb(0xE5, 0xB0, 0x21);
 pub(super) const AMBER_WASH: Color32 = Color32::from_rgb(0x46, 0x3A, 0x1D);
 /// The meter's safe zone and a healthy connection.

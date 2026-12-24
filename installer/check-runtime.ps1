@@ -1,6 +1,6 @@
-# Fails if rustkam.exe needs the Visual C++ runtime (VCRUNTIME140.dll and the like): a fresh
-# Windows does not have it, and rustkam would not start there.
-param([string]$Exe = "target/release/rustkam.exe")
+# Fails if mirilla.exe needs the Visual C++ runtime (VCRUNTIME140.dll and the like): a fresh
+# Windows does not have it, and mirilla would not start there.
+param([string]$Exe = "target/release/mirilla.exe")
 $ErrorActionPreference = "Stop"
 $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
 $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1

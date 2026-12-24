@@ -75,7 +75,7 @@ struct Row {
 }
 
 /// Desktop audio leaves out the applications captured on their own, which it would otherwise
-/// repeat, or else RustKam's own monitor output (`exclude_self`), which it would record again
+/// repeat, or else Mirilla's own monitor output (`exclude_self`), which it would record again
 /// (an echo). Windows leaves out one process per stream: with several applications only the first
 /// is left out (the mixer says so). Leaving a process out is not tied to an output device, so
 /// with a chosen one (`system_device`) desktop audio stays that device's whole output.
@@ -145,7 +145,7 @@ impl App {
         self.app_inputs.iter().map(|(_, i)| i.kind).collect()
     }
 
-    /// Whether desktop audio has to leave RustKam's own monitor output out: something is
+    /// Whether desktop audio has to leave Mirilla's own monitor output out: something is
     /// monitored on the output desktop audio records.
     pub(super) fn monitor_echoes(&self) -> bool {
         self.config.monitoring() && same_output(self.config.monitor_device.as_deref(), self.system_device(), self.default_output.as_deref())
@@ -157,7 +157,7 @@ impl App {
     }
 
     /// Monitoring may be heard again by desktop audio: it records the output monitored on and
-    /// does not leave RustKam out (it leaves out an application, or records a chosen device).
+    /// does not leave Mirilla out (it leaves out an application, or records a chosen device).
     pub(super) fn echo_risk(&self) -> bool {
         self.monitor_echoes()
             && self.config.system_audio
@@ -692,12 +692,12 @@ mod tests {
     use crate::config::{AppAudioConfig, MAX_APP_AUDIO};
 
     #[test]
-    fn desktop_audio_leaves_out_one_application_or_else_rustkam_itself() {
+    fn desktop_audio_leaves_out_one_application_or_else_mirilla_itself() {
         let me = InputKind::SystemExcept(std::process::id());
         assert_eq!(system_kind(&[InputKind::Application(42)], None, false), InputKind::SystemExcept(42));
         assert_eq!(system_kind(&[], None, false), InputKind::System, "no application captured");
         assert_eq!(system_kind(&[InputKind::Application(42)], Some("speakers"), true), InputKind::System, "a chosen output device");
-        // Monitoring on the output it records: RustKam's own sound is left out, no echo.
+        // Monitoring on the output it records: Mirilla's own sound is left out, no echo.
         assert_eq!(system_kind(&[], None, true), me);
         // Windows leaves out one process: the first application (the mixer warns of the rest).
         assert_eq!(system_kind(&[InputKind::Application(1), InputKind::Application(2)], None, true), InputKind::SystemExcept(1));

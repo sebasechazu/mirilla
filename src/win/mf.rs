@@ -1300,7 +1300,7 @@ mod tests {
                 let subtype = output.GetGUID(&MF_MT_SUBTYPE).unwrap();
                 assert_eq!(subtype, super::subtype(codec));
                 // And it goes into an MP4 as H.264 does.
-                let path = std::env::temp_dir().join(format!("rustkam-{}-{}.mp4", codec.label().len(), std::process::id()));
+                let path = std::env::temp_dir().join(format!("mirilla-{}-{}.mp4", codec.label().len(), std::process::id()));
                 let aac = Aac::new(192_000).unwrap();
                 let mp4 = Mp4::create(&path, &output, &[aac.output_type().unwrap()], 0).unwrap_or_else(|e| panic!("{}: {e}", codec.label()));
                 for packet in &packets {

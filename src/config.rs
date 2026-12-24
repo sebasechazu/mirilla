@@ -1,4 +1,4 @@
-//! Persistent user settings stored as JSON in %APPDATA%\rustkam\settings.json, or in a
+//! Persistent user settings stored as JSON in %APPDATA%\mirilla\settings.json, or in a
 //! settings.json next to the executable when there is one (a portable copy).
 
 use std::collections::BTreeMap;
@@ -742,7 +742,7 @@ impl AppAudioConfig {
     }
 }
 
-/// Where the main window was and how big when RustKam last closed.
+/// Where the main window was and how big when Mirilla last closed.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WindowPlace {
     /// Top-left corner of the window's frame on the desktop, in pixels. Only Windows places a
@@ -842,11 +842,11 @@ pub struct Config {
     /// Seconds the replay buffer keeps.
     pub replay_seconds: u32,
     pub stream: StreamConfig,
-    /// Saved when RustKam closes, so the window opens again where it was.
+    /// Saved when Mirilla closes, so the window opens again where it was.
     pub window: Option<WindowPlace>,
-    /// The last recording started, repaired at start-up in case rustkam stopped while writing it.
+    /// The last recording started, repaired at start-up in case mirilla stopped while writing it.
     pub last_recording: Option<PathBuf>,
-    /// `last_recording` as this rustkam last read or wrote it (see `save_to`).
+    /// `last_recording` as this mirilla last read or wrote it (see `save_to`).
     #[serde(skip)]
     last_recording_on_disk: Option<PathBuf>,
     /// Ask before Start Streaming goes live (button, tray or hotkey).
@@ -949,14 +949,14 @@ impl Default for Config {
     }
 }
 
-/// Where the settings are, decided once at start: a `settings.json` next to rustkam makes it
+/// Where the settings are, decided once at start: a `settings.json` next to mirilla makes it
 /// portable, its settings kept with it; otherwise the user's config folder.
 pub fn path() -> Option<&'static Path> {
     static PATH: OnceLock<Option<PathBuf>> = OnceLock::new();
     PATH.get_or_init(|| {
         // Tests never touch the user's settings.
         if cfg!(test) {
-            return Some(std::env::temp_dir().join(format!("rustkam-test-{}", std::process::id())).join("settings.json"));
+            return Some(std::env::temp_dir().join(format!("mirilla-test-{}", std::process::id())).join("settings.json"));
         }
         std::env::current_exe().ok().and_then(|exe| portable(&exe)).or_else(usual_path)
     })
@@ -965,10 +965,10 @@ pub fn path() -> Option<&'static Path> {
 
 /// The settings file in the user's config folder.
 fn usual_path() -> Option<PathBuf> {
-    Some(dirs::config_dir()?.join("rustkam").join("settings.json"))
+    Some(dirs::config_dir()?.join("mirilla").join("settings.json"))
 }
 
-/// The config folder of Obs Lite, the project RustKam grew from (`%APPDATA%\obs-lite`).
+/// The config folder of Obs Lite, the project Mirilla grew from (`%APPDATA%\obs-lite`).
 const LEGACY_FOLDER: &str = "obs-lite";
 
 /// What lives next to `settings.json` and belongs to the user's set-up: carried over from the
@@ -1037,8 +1037,8 @@ impl Config {
         Self::load_from(path)
     }
 
-    /// Writes the settings in use to `target`, for a backup or another copy of RustKam (as the
-    /// `settings.json` next to a portable `rustkam.exe`). A recording to repair stays with this
+    /// Writes the settings in use to `target`, for a backup or another copy of Mirilla (as the
+    /// `settings.json` next to a portable `mirilla.exe`). A recording to repair stays with this
     /// copy, unless `target` is its own settings file.
     pub fn export_to(&mut self, target: &Path) -> std::io::Result<()> {
         self.export_with_settings(target, path())
@@ -1061,7 +1061,7 @@ impl Config {
     }
 
     /// This copy of the settings as a profile file (`profiles`): stream keys encrypted, as in
-    /// settings.json, and without what belongs to this copy of RustKam rather than to a profile
+    /// settings.json, and without what belongs to this copy of Mirilla rather than to a profile
     fn for_disk(&self) -> Self {
         let mut copy = self.clone();
         for key in copy.stream.keys_mut() {
@@ -1203,7 +1203,7 @@ impl Config {
     }
 
     /// Settings edited by hand brought within limits: a replay buffer of a day would fill
-    /// the memory, and a relative folder would put recordings wherever rustkam was started from.
+    /// the memory, and a relative folder would put recordings wherever mirilla was started from.
     fn within_range(mut self) -> Self {
         self.migrate_app_audio();
         self.hotkeys.move_seconds_up();
@@ -1269,7 +1269,7 @@ impl Config {
         self.save_to(path)
     }
 
-    /// Another rustkam may run with the same settings and have started a recording since this
+    /// Another mirilla may run with the same settings and have started a recording since this
     /// one read them: its `last_recording` is kept, unless this one started a recording since
     /// (the newer one), or cleared the very recording still saved there.
     fn save_to(&mut self, path: &Path) -> std::io::Result<()> {
@@ -1377,13 +1377,13 @@ fn write_replacing(path: &Path, data: &[u8]) -> std::io::Result<()> {
     }
 }
 
-/// The new file `write_replacing` writes first: one per process, as another rustkam saving at the
+/// The new file `write_replacing` writes first: one per process, as another mirilla saving at the
 /// same moment would otherwise write into the same one and leave a mix of both.
 fn new_file(path: &Path) -> PathBuf {
     path.with_extension(format!("{}.new", std::process::id()))
 }
 
-/// Whether no other rustkam runs with these settings: the first holds a lock on a file next to
+/// Whether no other mirilla runs with these settings: the first holds a lock on a file next to
 /// them until it exits. Only that one repairs a recording cut short, which another may still be
 /// writing.
 pub fn first_instance() -> bool {
@@ -1406,7 +1406,7 @@ mod tests {
 
     #[test]
     fn another_instance_does_not_lose_the_recording_to_repair() {
-        let dir = std::env::temp_dir().join(format!("rustkam-two-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-two-{}", std::process::id()));
         let file = dir.join("settings.json");
         Config::default().save_to(&file).unwrap();
         let (mut first, mut second) = (Config::load_from(&file), Config::load_from(&file));
@@ -1424,11 +1424,11 @@ mod tests {
 
     #[test]
     fn the_newest_recording_and_a_repair_are_saved() {
-        let dir = std::env::temp_dir().join(format!("rustkam-repair-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-repair-{}", std::process::id()));
         let file = dir.join("settings.json");
         let mut config = Config { last_recording: Some(PathBuf::from("cut.mp4")), ..Config::default() };
         config.save_to(&file).unwrap();
-        // The first rustkam repairs the recording cut short; another one records meanwhile.
+        // The first mirilla repairs the recording cut short; another one records meanwhile.
         let (mut first, mut second) = (Config::load_from(&file), Config::load_from(&file));
         first.last_recording = None;
         second.last_recording = Some(PathBuf::from("new.mp4"));
@@ -1449,7 +1449,7 @@ mod tests {
 
     #[test]
     fn only_one_process_holds_the_instance_lock() {
-        let path = std::env::temp_dir().join(format!("rustkam-lock-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("mirilla-lock-{}", std::process::id()));
         let held = try_lock(&path).expect("free at first");
         // A second open file is what a second process would have.
         assert!(try_lock(&path).is_none());
@@ -1460,7 +1460,7 @@ mod tests {
 
     #[test]
     fn settings_are_replaced_whole() {
-        let dir = std::env::temp_dir().join(format!("rustkam-settings-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-settings-{}", std::process::id()));
         let path = dir.join("settings.json");
         write_replacing(&path, b"old").unwrap();
         write_replacing(&path, b"new").unwrap();
@@ -1475,7 +1475,7 @@ mod tests {
 
     #[test]
     fn a_failed_save_does_not_forget_the_recording_before_a_retry() {
-        let dir = std::env::temp_dir().join(format!("rustkam-retry-save-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-retry-save-{}", std::process::id()));
         let path = dir.join("settings.json");
         let mut config = Config::default();
         config.save_to(&path).unwrap();
@@ -1493,7 +1493,7 @@ mod tests {
 
     #[test]
     fn a_failed_save_does_not_replace_a_newer_recording_from_another_instance() {
-        let dir = std::env::temp_dir().join(format!("rustkam-retry-other-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-retry-other-{}", std::process::id()));
         let path = dir.join("settings.json");
         let (mut first, mut second) = (Config::default(), Config::default());
         second.last_recording = Some(PathBuf::from("one.mp4"));
@@ -1511,7 +1511,7 @@ mod tests {
 
     #[test]
     fn a_failed_save_retries_clearing_a_repaired_recording() {
-        let dir = std::env::temp_dir().join(format!("rustkam-retry-clear-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-retry-clear-{}", std::process::id()));
         let path = dir.join("settings.json");
         let mut config = Config { last_recording: Some(PathBuf::from("repaired.mp4")), ..Config::default() };
         config.save_to(&path).unwrap();
@@ -1623,7 +1623,7 @@ mod tests {
 
     #[test]
     fn an_unreadable_settings_file_is_kept_aside() {
-        let dir = std::env::temp_dir().join(format!("rustkam-bad-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-bad-{}", std::process::id()));
         let path = dir.join("settings.json");
         // A hand edit that left a missing quote.
         write_replacing(&path, br#"{"fps": 30, "output_dir": "D:\Videos}"#).unwrap();
@@ -1638,8 +1638,8 @@ mod tests {
 
     #[test]
     fn exported_settings_next_to_the_executable_make_it_portable() {
-        let dir = std::env::temp_dir().join(format!("rustkam-portable-{}", std::process::id()));
-        let exe = dir.join("rustkam.exe");
+        let dir = std::env::temp_dir().join(format!("mirilla-portable-{}", std::process::id()));
+        let exe = dir.join("mirilla.exe");
         fs::create_dir_all(&dir).unwrap();
         let without = portable(&exe);
         // Exported there: the same settings, without the recording this copy has to repair.
@@ -1658,7 +1658,7 @@ mod tests {
 
     #[test]
     fn exporting_to_a_folder_that_cannot_be_written_says_so() {
-        let dir = std::env::temp_dir().join(format!("rustkam-export-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-export-{}", std::process::id()));
         // A folder where the file should go: it cannot be replaced by a file.
         fs::create_dir_all(dir.join("settings.json")).unwrap();
         let exported = Config::default().export_to(&dir.join("settings.json"));
@@ -1668,7 +1668,7 @@ mod tests {
 
     #[test]
     fn exporting_over_the_settings_in_use_reports_failure_and_keeps_recovery_state() {
-        let dir = std::env::temp_dir().join(format!("rustkam-export-own-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-export-own-{}", std::process::id()));
         let path = dir.join("settings.json");
         let mut config = Config { fps: 30, last_recording: Some(PathBuf::from("cut.mp4")), ..Config::default() };
         config.save_to(&path).unwrap();
@@ -1690,7 +1690,7 @@ mod tests {
 
     #[test]
     fn exporting_through_a_path_alias_preserves_the_recording_to_repair() {
-        let dir = std::env::temp_dir().join(format!("rustkam-export-alias-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-export-alias-{}", std::process::id()));
         fs::create_dir_all(dir.join("nested")).unwrap();
         let path = dir.join("settings.json");
         let mut aliases = vec![dir.join("nested").join("..").join("settings.json")];
@@ -1726,7 +1726,7 @@ mod tests {
 
     #[test]
     fn settings_edited_by_hand_stay_within_limits() {
-        let dir = std::env::temp_dir().join(format!("rustkam-range-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-range-{}", std::process::id()));
         let path = dir.join("settings.json");
         let absolute = std::env::temp_dir().join("recordings");
         let load = |json: String| {
@@ -1737,7 +1737,7 @@ mod tests {
         let huge = load(r#"{"replay_seconds": 1, "fps": 3000000000, "preview_fps": 240, "system_volume": -1.0, "output_dir": "videos"}"#.to_owned());
         let fine = load(serde_json::json!({"replay_seconds": 90, "fps": 30, "mic_volume": 0.5, "output_dir": absolute}).to_string());
         fs::remove_dir_all(&dir).unwrap();
-        // A day of video in memory, and recordings wherever rustkam was started from.
+        // A day of video in memory, and recordings wherever mirilla was started from.
         assert_eq!((wild.replay_seconds, wild.fps, wild.preview_fps, wild.mic_volume), (600, 1, 1, MAX_VOLUME));
         assert_eq!(wild.output_dir, Config::default().output_dir);
         assert_eq!((huge.replay_seconds, huge.fps, huge.preview_fps, huge.system_volume), (5, 240, 60, 0.0));
@@ -1747,7 +1747,7 @@ mod tests {
 
     #[test]
     fn the_microphone_turns_on_once_for_settings_from_before_it_was_on() {
-        let dir = std::env::temp_dir().join(format!("rustkam-audio-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-audio-{}", std::process::id()));
         let path = dir.join("settings.json");
         // Written before the microphone was on by default: no audio_setup flag.
         write_replacing(&path, br#"{"mic": false, "mic_volume": 0.75, "mic_muted": true}"#).unwrap();
@@ -1836,7 +1836,7 @@ mod tests {
 
     #[test]
     fn stream_keys_are_encrypted_in_the_file_and_read_back() {
-        let dir = std::env::temp_dir().join(format!("rustkam-sealed-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-sealed-{}", std::process::id()));
         let path = dir.join("settings.json");
         with_keys().save_to(&path).unwrap();
         let text = fs::read_to_string(&path).unwrap();
@@ -1854,7 +1854,7 @@ mod tests {
 
     #[test]
     fn a_plain_text_key_from_an_older_version_is_read_and_encrypted_at_the_next_save() {
-        let dir = std::env::temp_dir().join(format!("rustkam-plain-key-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-plain-key-{}", std::process::id()));
         let path = dir.join("settings.json");
         write_replacing(&path, br#"{"fps": 30, "stream": {"service": "Twitch", "key": "live_plain", "profiles": {"kick": {"server": "rtmps://k", "key": "kick_plain"}}}}"#).unwrap();
         let mut config = Config::load_from(&path);
@@ -1873,7 +1873,7 @@ mod tests {
 
     #[test]
     fn a_key_that_cannot_be_decrypted_is_cleared_and_the_rest_kept() {
-        let dir = std::env::temp_dir().join(format!("rustkam-lost-key-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-lost-key-{}", std::process::id()));
         let path = dir.join("settings.json");
         // Encrypted by another user or computer (here: not DPAPI data), and not base64 at all.
         let foreign = format!("dpapi:{}", base64_encode(b"someone else's blob"));
@@ -1893,7 +1893,7 @@ mod tests {
 
     #[test]
     fn exported_settings_carry_no_stream_keys() {
-        let dir = std::env::temp_dir().join(format!("rustkam-export-keys-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-export-keys-{}", std::process::id()));
         let (settings, backup) = (dir.join("settings.json"), dir.join("backup.json"));
         let mut config = with_keys();
         config.save_to(&settings).unwrap();
@@ -1925,7 +1925,7 @@ mod tests {
 
     #[test]
     fn extra_target_keys_are_encrypted_in_the_file_and_read_back() {
-        let dir = std::env::temp_dir().join(format!("rustkam-extra-sealed-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-extra-sealed-{}", std::process::id()));
         let path = dir.join("settings.json");
         with_extra_targets().save_to(&path).unwrap();
         let text = fs::read_to_string(&path).unwrap();
@@ -1944,7 +1944,7 @@ mod tests {
 
     #[test]
     fn a_plain_or_undecryptable_extra_target_key_is_handled_like_the_main_one() {
-        let dir = std::env::temp_dir().join(format!("rustkam-extra-plain-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-extra-plain-{}", std::process::id()));
         let path = dir.join("settings.json");
         let foreign = format!("dpapi:{}", base64_encode(b"someone else's blob"));
         let json = serde_json::json!({"fps": 30, "stream": {"extra_targets": [
@@ -1970,7 +1970,7 @@ mod tests {
 
     #[test]
     fn exported_settings_carry_no_extra_target_keys() {
-        let dir = std::env::temp_dir().join(format!("rustkam-extra-export-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-extra-export-{}", std::process::id()));
         let (settings, backup) = (dir.join("settings.json"), dir.join("backup.json"));
         let mut config = with_extra_targets();
         config.save_to(&settings).unwrap();
@@ -2038,10 +2038,10 @@ mod tests {
 
     #[test]
     fn settings_from_before_scenes_get_one_scene_with_their_source_and_webcam() {
-        let dir = std::env::temp_dir().join(format!("rustkam-scenes-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-scenes-{}", std::process::id()));
         let file = dir.join("settings.json");
         std::fs::create_dir_all(&dir).unwrap();
-        // As a Fase 1 rustkam wrote it: no scenes, a window with a region, a webcam.
+        // As a Fase 1 mirilla wrote it: no scenes, a window with a region, a webcam.
         let old = r#"{"source_label": "Game — game.exe", "cursor": false, "region": {"x": 10, "y": 20, "width": 800, "height": 600},
             "camera": {"device": "cam-1", "name": "Webcam", "place": {"x": 0.9, "y": 0.9, "width": 0.25}},
             "hotkeys": {"record": "Ctrl+F9"}}"#;
@@ -2068,7 +2068,7 @@ mod tests {
 
     #[test]
     fn the_one_application_of_old_settings_becomes_the_first_of_several() {
-        let dir = std::env::temp_dir().join(format!("rustkam-apps-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-apps-{}", std::process::id()));
         let file = dir.join("settings.json");
         std::fs::create_dir_all(&dir).unwrap();
         // Settings from before: one application, its volume and mute, and RNNoise on.
@@ -2084,7 +2084,7 @@ mod tests {
         let saved = std::fs::read_to_string(&file).unwrap();
         assert!(!saved.contains("\"app_audio\"") && !saved.contains("app_volume"), "the old fields stay behind");
         assert_eq!(Config::load_from(&file).app_audios, c.app_audios);
-        // An old field next to the new list (an older RustKam wrote it since): not doubled.
+        // An old field next to the new list (an older Mirilla wrote it since): not doubled.
         std::fs::write(&file, r#"{"app_audio": "spotify.EXE", "app_audios": [{"exe": "Spotify.exe", "volume": 1.0}]}"#).unwrap();
         assert_eq!(Config::load_from(&file).app_audios.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
@@ -2092,7 +2092,7 @@ mod tests {
 
     #[test]
     fn hand_edited_audio_settings_are_brought_within_range() {
-        let dir = std::env::temp_dir().join(format!("rustkam-audio-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-audio-{}", std::process::id()));
         let file = dir.join("settings.json");
         std::fs::create_dir_all(&dir).unwrap();
         let apps: Vec<String> = (0..12).map(|n| format!(r#"{{"exe": "app{n}.exe", "volume": 9}}"#)).collect();
@@ -2137,7 +2137,7 @@ mod tests {
 
     #[test]
     fn the_old_preview_default_becomes_30_once_and_up_to_60_is_kept() {
-        let dir = std::env::temp_dir().join(format!("rustkam-preview-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mirilla-preview-{}", std::process::id()));
         let file = dir.join("settings.json");
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(Config::default().preview_fps, 30, "smooth out of the box");
@@ -2301,9 +2301,9 @@ mod tests {
 
     #[test]
     fn obs_lite_settings_are_carried_over_once_without_touching_them() {
-        let root = std::env::temp_dir().join(format!("rustkam-legacy-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("mirilla-legacy-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let (old, new) = (root.join("obs-lite"), root.join("rustkam"));
+        let (old, new) = (root.join("obs-lite"), root.join("mirilla"));
         std::fs::create_dir_all(old.join("profiles")).unwrap();
         std::fs::create_dir_all(old.join("fonts")).unwrap();
         std::fs::create_dir_all(old.join("tiktok-edge")).unwrap();
@@ -2336,7 +2336,7 @@ mod tests {
     #[test]
     #[ignore]
     fn the_settings_in_use_still_load() {
-        let Some(path) = std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("rustkam").join("settings.json")) else { return };
+        let Some(path) = std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("mirilla").join("settings.json")) else { return };
         let Ok(text) = std::fs::read_to_string(&path) else { return };
         let raw: serde_json::Value = serde_json::from_str(&text).unwrap();
         let mut config = Config::parse(&text).expect("the settings in use parse");
