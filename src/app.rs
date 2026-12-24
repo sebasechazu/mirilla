@@ -499,7 +499,6 @@ impl App {
             scene_ui: SceneUi::default(),
             stream_ui: StreamUi::default(),
         };
-        app.stream_ui.auto_replay_pending = app.config.auto_start_replay_on_launch;
         // Still hidden: shown where it was, not first where the system puts a new window.
         #[cfg(windows)]
         if let (Some(window), Some(place)) = (app.native_window, app.config.window)
@@ -1741,7 +1740,6 @@ impl App {
                 return;
             }
         }
-        self.auto_start_replay(ctx);
         if self.active_session().is_some_and(Session::is_finished) {
             return self.stop_session(ctx, StopReason::Ended);
         }
@@ -1880,7 +1878,6 @@ impl App {
         c.record_with_stream_settings = new.record_with_stream_settings;
         c.auto_record_when_streaming = new.auto_record_when_streaming;
         c.keep_recording_when_stream_stops = new.keep_recording_when_stream_stops;
-        c.auto_start_replay_on_launch = new.auto_start_replay_on_launch;
         c.check_updates = new.check_updates;
         c.hide_from_capture = new.hide_from_capture;
         c.quality = new.quality;
@@ -2927,7 +2924,6 @@ fn settings_page(
                     ui.add_enabled_ui(c.auto_record_when_streaming, |ui| {
                         ui.checkbox(&mut c.keep_recording_when_stream_stops, tr!("Seguir grabando al detener la transmisión", "Keep recording when the stream stops"));
                     });
-                    ui.checkbox(&mut c.auto_start_replay_on_launch, tr!("Iniciar el búfer de repetición al abrir", "Start the replay buffer at launch"));
                 });
                 ui.end_row();
                 // Neither applies on Linux: the Flatpak has no network access, and Wayland

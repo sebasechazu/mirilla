@@ -863,8 +863,6 @@ pub struct Config {
     pub auto_record_when_streaming: bool,
     /// A recording started by a stream goes on when the stream stops; off, it stops with it.
     pub keep_recording_when_stream_stops: bool,
-    /// Start the replay buffer once RustKam has started and has a source.
-    pub auto_start_replay_on_launch: bool,
     /// The scenes, the one shown first; none in settings from before scenes, which become one
     /// (see `load_from`).
     pub scenes: Vec<Scene>,
@@ -946,7 +944,6 @@ impl Default for Config {
             record_with_stream_settings: false,
             auto_record_when_streaming: false,
             keep_recording_when_stream_stops: false,
-            auto_start_replay_on_launch: false,
             scenes: Vec::new(),
             active_scene: 0,
             transition: TransitionKind::default(),
@@ -2027,12 +2024,12 @@ mod tests {
         assert_eq!(c.app_audios[0].exe, "Spotify.exe");
         assert!(c.stream.extra_targets.is_empty() && !c.stream.delay_enabled && c.stream.delay_secs == 15);
         assert_eq!(c.stream.delay(), None);
-        assert!(!c.auto_record_when_streaming && !c.keep_recording_when_stream_stops && !c.auto_start_replay_on_launch);
+        assert!(!c.auto_record_when_streaming && !c.keep_recording_when_stream_stops);
         // Written without the empty list, so older versions see what they wrote.
         let json = serde_json::to_string(&c).unwrap();
         assert!(!json.contains("extra_targets"));
-        let flags = Config::parse(r#"{"auto_record_when_streaming": true, "keep_recording_when_stream_stops": true, "auto_start_replay_on_launch": true}"#).unwrap();
-        assert!(flags.auto_record_when_streaming && flags.keep_recording_when_stream_stops && flags.auto_start_replay_on_launch);
+        let flags = Config::parse(r#"{"auto_record_when_streaming": true, "keep_recording_when_stream_stops": true}"#).unwrap();
+        assert!(flags.auto_record_when_streaming && flags.keep_recording_when_stream_stops);
     }
 
     #[test]

@@ -29,8 +29,6 @@ pub(super) struct StreamUi {
     pub flushing: bool,
     /// The recording was started by the stream (auto-record).
     pub auto_recording: bool,
-    /// The replay buffer is to start once there is a source (Settings › General).
-    pub auto_replay_pending: bool,
     /// The main target failed while other targets go on.
     pub primary_error: Option<String>,
 }
@@ -229,19 +227,6 @@ impl App {
         self.finish_stop_streaming(ctx);
         self.set_status(format!("Stream error: {err}"), None, true);
         true
-    }
-
-    /// Starts the replay buffer once RustKam has started and has something to record.
-    pub(super) fn auto_start_replay(&mut self, ctx: &egui::Context) {
-        if !self.stream_ui.auto_replay_pending || self.settings.is_some() || !matches!(self.rec, RecState::Idle) {
-            return;
-        }
-        let layers = cfg!(windows) && self.config.scene().items.iter().any(|i| i.visible);
-        if self.selected.is_none() && !layers {
-            return;
-        }
-        self.stream_ui.auto_replay_pending = false;
-        self.start_replay(ctx);
     }
 
     /// "Flushing stream delay (12 s)…", while the delay is still sent.
