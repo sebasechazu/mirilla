@@ -1,24 +1,24 @@
-name: Feature request
-description: Suggest something RustKam could do.
+name: Idea
+description: Proponé algo que Mirilla podría hacer.
 labels: [enhancement]
 body:
   - type: markdown
     attributes:
       value: |
-        RustKam aims to stay light: describe the problem first, and check CONTRIBUTING.md before starting a large pull request.
+        Contá primero el problema. En [PRODUCT.md](https://github.com/sebasechazu/mirilla/blob/main/PRODUCT.md) está lo que ya se decidió y lo que falta definir.
   - type: textarea
     id: problem
     attributes:
-      label: What would you use it for
-      description: The problem or the situation, more than the solution.
+      label: Para qué lo usarías
+      description: El problema o la situación, más que la solución.
     validations:
       required: true
   - type: textarea
     id: idea
     attributes:
-      label: How it could work
+      label: Cómo podría funcionar
   - type: textarea
     id: more
     attributes:
-      label: Anything else
-      description: Other programs that do it, screenshots...
+      label: Algo más
+      description: Otros programas que lo hacen, capturas...

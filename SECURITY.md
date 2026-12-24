@@ -1,65 +1,68 @@
-# Security policy
+# Seguridad
 
-## Reporting a vulnerability
+## Avisar de una vulnerabilidad
 
-Report vulnerabilities privately through
-[GitHub private vulnerability reporting](https://github.com/IbnkbarProject/RustKam/security/advisories/new).
-**Do not open a public issue.**
+No cuentes los detalles en un issue público. Abrí un
+[issue](https://github.com/sebasechazu/mirilla/issues/new) que diga solo que encontraste un problema
+de seguridad y pedí un contacto privado. Los detalles van después, por ese medio.
 
-Please include the RustKam version (or commit), your Windows version, the steps to reproduce and
-what an attacker gains. RustKam is maintained on a best-effort basis: the aim is a first answer in
-the advisory thread within 14 days, but there is no guaranteed time for a fix.
+Ahí contá el commit que usaste, tu versión de Windows, los pasos y qué podría lograr un atacante. El
+proyecto se mantiene en ratos libres, así que no hay un plazo prometido para la respuesta.
 
-## Supported versions
+Si el problema también está en [RustKam](https://github.com/IbnkbarProject/RustKam), conviene avisar
+también a sus autores: hoy el código es el mismo.
 
-Only the latest release receives fixes.
+## Qué versión recibe arreglos
 
-## Scope
+Mirilla todavía no publicó versiones. Los arreglos van a la rama `main`.
 
-RustKam is a local desktop application for Windows. It runs with the privileges of the user who
-starts it. A portable copy needs no installation. The optional MSI installs for the current user
-under `%LOCALAPPDATA%\Programs\rustkam`, with a Start menu shortcut and an optional desktop
-shortcut.
+## Qué hace el programa hoy
 
-Settings are read from and written to `%APPDATA%\rustkam\settings.json`, or a `settings.json`
-next to the executable for a portable copy. Stream keys in it are encrypted with Windows DPAPI for
-the current user. On the first start without RustKam settings, the settings, profiles and
-installed fonts of an existing `%APPDATA%\obs-lite` folder are copied (read only, never changed).
-At start-up RustKam repairs the last recording named in `settings.json` if it was cut short: it
-reads and rewrites that file, and may shorten it.
+Es una aplicación de escritorio para Windows que corre con los permisos de quien la abre. Todavía usa
+los nombres de RustKam.
 
-Network access:
+**Archivos.** La configuración está en `%APPDATA%\rustkam\settings.json`, o en un `settings.json` al
+lado del ejecutable. Las claves de transmisión se guardan cifradas con Windows DPAPI para ese
+usuario. Si no hay configuración, la primera vez copia la de `%APPDATA%\obs-lite`, sin modificarla.
+Al abrir, repara la última grabación si quedó cortada: lee y reescribe ese archivo, y puede
+acortarlo.
 
-- **Streaming**: RTMP/RTMPS connections to the servers the user configures.
-- **Update check** (Settings › General can turn it off): HTTPS to `api.github.com` for the latest
-  RustKam release. An installed copy offers *Update now*: only when the user asks, it downloads the
-  release's MSI from `github.com/IbnkbarProject/RustKam/releases/download/`, checks its SHA-256
-  against the digest in the API response, and runs it after RustKam closes.
-- **Font Browser**: the font catalog and the chosen font files, only when the user opens it.
-- **Browser sources** and the **TikTok LIVE** sign-in run Microsoft Edge with profiles of their own
-  under `%APPDATA%\rustkam`. The TikTok profile holds the user's TikTok session.
-- **Post-record upscale** runs a user-provided `ffmpeg.exe` on the finished recording.
+**Red.**
 
-In scope:
+- **Transmisión:** se conecta por RTMP o RTMPS a los servidores que configures.
+- **Actualizaciones:** consulta en GitHub las versiones de RustKam, no las de Mirilla. Al iniciar
+  viene apagado. Una copia instalada puede descargar y ejecutar el instalador de RustKam, solo si se
+  lo pedís y después de comprobar su SHA-256.
+- **Tipografías:** descarga el catálogo y las fuentes elegidas, solo si abrís ese buscador.
+- **Fuentes de navegador y TikTok LIVE:** abren Microsoft Edge con perfiles propios dentro de
+  `%APPDATA%\rustkam`. El de TikTok guarda tu sesión.
+- **Celular como fuente:** al activarlo, recibe video de la red local por el puerto 1935, con una
+  clave. La clave inicial es siempre la misma, así que conviene generar una al azar. También puede
+  descargar scrcpy desde GitHub, si se lo pedís.
+- **Mejora de resolución:** ejecuta el `ffmpeg.exe` que vos indiques.
 
-- Code in this repository and the release files published on its Releases page.
-- A crafted `settings.json`, profile or MP4 that causes memory corruption or code execution.
-- Recording or streaming something other than the selected sources, or after it was stopped.
-- Writing recordings or settings anywhere other than the configured paths.
-- Stream keys or the TikTok session leaking to anything other than the configured service.
+TikTok LIVE y el celular se van a sacar.
 
-Out of scope:
+## Ocultar una ventana no es una protección
 
-- An attacker who can already run code as the same user or as an administrator.
-- That recordings are unencrypted files containing whatever was on screen. That is what the
-  program is for.
-- Bugs in Windows, Edge, GPU drivers, FFmpeg or third-party crates, unless RustKam uses them
-  incorrectly.
+Mirilla oculta ventanas de la captura con una función de Windows. Microsoft
+[aclara](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
+que no garantiza proteger el contenido. No pongas ahí nada que sería grave que se vea.
 
-## Audit status
+## Qué cuenta como vulnerabilidad
 
-RustKam has not been audited. Much of the code was written with an AI coding assistant and has had
-no independent review. It uses `unsafe` Rust to call Windows APIs directly (Direct3D 11, Media
-Foundation, COM, DPAPI and other Win32 functions), almost all of it in `src/win/`. CI runs the
-test suite and Clippy on every push and pull request. The start-up repair of a recording
-(`src/mp4.rs`) can be fuzzed locally with cargo-fuzz (`fuzz/`).
+- Un `settings.json`, un perfil o un MP4 preparado que cause corrupción de memoria o ejecute código.
+- Grabar o transmitir algo distinto de lo elegido, o seguir haciéndolo después de detenerlo.
+- Escribir grabaciones o ajustes fuera de las carpetas configuradas.
+- Que las claves de transmisión o la sesión de TikTok lleguen a otro servicio.
+
+No cuentan los ataques de quien ya puede ejecutar programas con tu usuario, que las grabaciones no
+estén cifradas, ni los errores de Windows, Edge, las placas de video, FFmpeg u otras bibliotecas,
+salvo que el programa las use mal.
+
+## Auditoría
+
+El código no fue auditado. Según los autores de RustKam, buena parte se escribió con ayuda de una IA y
+no tuvo una revisión independiente. Usa `unsafe` para llamar a funciones de Windows, casi siempre en
+`src/win/`. En cada push a `main` y en cada pull request, GitHub corre las pruebas y Clippy. La
+reparación de grabaciones (`src/mp4.rs`) se puede probar con cargo-fuzz (`fuzz/`).

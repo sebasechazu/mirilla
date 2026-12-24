@@ -7,4 +7,7 @@ Veloren, de los colaboradores de Veloren.
 - Licencia: GPL-3.0, la del repositorio de origen. El texto está en `licencias/GPL-3.0.txt`.
 - Cambios (24/12/2026): se achicó de 1920×1080 a 1600×900 y se volvió a comprimir.
 
-La licencia MIT del resto del repositorio no se aplica a esa imagen.
+`images/mirilla-maqueta.jpg`, la imagen del README, es una captura de la maqueta e incluye esa misma
+imagen, así que también queda bajo GPL-3.0.
+
+La licencia MIT del resto del repositorio no se aplica a esas dos imágenes.

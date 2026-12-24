@@ -15,5 +15,4 @@ cargo +nightly fuzz run repair fuzz/corpus/repair fuzz/seeds/repair -- -max_tota
 ```
 
 A failing input is saved in `fuzz/artifacts/repair/`; `cargo +nightly fuzz run repair <file>`
-runs it again. CI runs this for two minutes on pull requests that change `src/mp4.rs` or `fuzz/`
-and for twenty minutes once a week (`.github/workflows/fuzz.yml`).
+runs it again.

@@ -1,12 +1,12 @@
-<!-- What changes and why. Link the issue if there is one. -->
+<!-- Qué cambia y por qué. Si hay un issue, enlazalo. -->
 
-## How it was tested
+## Cómo se probó
 
-<!-- Commands run, what was tried by hand and on which system. For changes on the recording path: CPU, memory and exe size before and after. -->
+<!-- Qué comandos corriste, qué probaste a mano y en qué Windows. Si toca la grabación o la transmisión: CPU, memoria y tamaño del ejecutable, antes y después. -->
 
-## Not tested
+## Qué no se probó
 
-<!-- For example the other operating system, or hardware you do not have. -->
+<!-- Por ejemplo, una placa de video que no tenés. -->
 
-- [ ] `cargo test --locked` and `cargo clippy --locked --all-targets -- -D warnings` pass
-- [ ] User-visible changes have a line in CHANGELOG.md, and new interface texts are translated
+- [ ] Pasan `cargo test --locked` y `cargo clippy --locked --all-targets -- -D warnings`
+- [ ] Lo que se nota al usar el programa está en CHANGELOG.md, y los textos nuevos están traducidos

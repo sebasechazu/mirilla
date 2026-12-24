@@ -1,10 +1,26 @@
-# Changelog
+# Cambios
 
-All notable changes to RustKam are listed here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[Semantic Versioning](https://semver.org/).
+Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
+[Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [Unreleased]
+## Sin publicar
+
+Mirilla todavía no tiene versiones propias. El programa es el de RustKam 1.1.0, sin cambios.
+
+### Agregado
+
+- Maqueta de la ventanita flotante, en <https://sebasechazu.github.io/mirilla/>.
+
+### Cambiado
+
+- El README, los documentos y las plantillas del repositorio son de Mirilla.
+
+---
+
+# Historial heredado de RustKam
+
+Lo que sigue es el historial original de [RustKam](https://github.com/IbnkbarProject/RustKam), el
+proyecto en el que se basa Mirilla, sin modificar. Describe trabajo de sus autores, no de Mirilla.
 
 ## [1.1.0] - 2026-12-15
 
@@ -142,7 +158,6 @@ First standalone release of **RustKam**, built on the MIT-licensed
   (`github.com/IbnkbarProject/RustKam`). An upstream Obs Lite release is never offered or
   installed.
 
-[Unreleased]: https://github.com/IbnkbarProject/RustKam/compare/v1.1.0...HEAD
 [1.1.0]: https://github.com/IbnkbarProject/RustKam/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/IbnkbarProject/RustKam/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/IbnkbarProject/RustKam/releases/tag/v1.0.0

@@ -1,44 +1,46 @@
-# Contributing to RustKam
+# Colaborar con Mirilla
 
-Thanks for helping! RustKam is maintained on a best-effort basis, so answers can take a few days.
+Gracias por querer ayudar. El proyecto recién arranca y se mantiene en ratos libres, así que las
+respuestas pueden tardar.
 
-## Reporting a bug
+## Avisar de un error
 
-Open an issue with the *Bug report* form. The version, your Windows version and GPU, how you
-installed it and the steps that make it happen save a lot of back-and-forth. Security problems go
-privately through [SECURITY.md](SECURITY.md), never in a public issue.
+Abrí un issue con el formulario *Informe de error*. Ayudan mucho la versión de Windows, la placa de
+video y los pasos para que pase. Los problemas de seguridad no se cuentan en un issue: mirá
+[SECURITY.md](SECURITY.md).
 
-## Proposing a feature
+## Proponer una idea
 
-RustKam aims to stay light: small executable, low CPU and memory while recording or streaming.
-For anything bigger than a small fix, open an issue first and describe the problem it solves, so
-no work is lost on a pull request that cannot be merged.
+Para algo más grande que un arreglo chico, abrí primero un issue y contá qué problema resuelve. Así
+nadie trabaja en algo que después no se puede sumar. Lo que ya está decidido está en
+[PRODUCT.md](PRODUCT.md).
 
-## Pull requests
+TikTok LIVE, el celular como fuente y el código de Linux se van a sacar. No conviene mandar mejoras
+para esas partes.
 
-- One topic per pull request, with a description of what changes, why, how you tested it and
-  what you could not test (for example hardware you do not have).
-- Build and test as described in the README's
-  [Building from source](README.md#building-from-source) section, and run before pushing:
+## Mandar un cambio
+
+- Un solo tema por pull request. Contá qué cambia, por qué, cómo lo probaste y qué no pudiste probar.
+- Compilá y probá como dice el [README](README.md#compilarlo). Antes de subirlo, corré:
 
   ```sh
   cargo test --locked
   cargo clippy --locked --all-targets -- -D warnings
   ```
 
-- New behaviour comes with a test where it can be tested without a screen or a device. Changes
-  that only a person can check (capture, encoding, the interface) say in the pull request what was
-  tried by hand.
-- Changes on the recording or streaming path say what they cost: CPU and memory, and the size of
-  `rustkam.exe`, measured before and after.
-- Every text in the interface goes through `tr!` in Spanish and English, and needs its
-  translation in each table in `src/i18n/`. A test checks that none is missing.
-- User-visible changes get a line under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md).
-- The code is not formatted with rustfmt: please do not reformat code you do not change.
-- New dependencies need a good reason, as they add to the size and to what has to be trusted.
-  Their licenses must be accepted by `deny.toml`.
+- Si se puede probar sin pantalla ni dispositivos, el cambio lleva su prueba. Si solo lo puede
+  comprobar una persona (captura, codificación, interfaz), contá qué probaste a mano.
+- Si toca la grabación o la transmisión, decí cuánto cuesta: CPU, memoria y tamaño del ejecutable,
+  antes y después.
+- Los textos de la interfaz pasan por `tr!`, en español e inglés, y llevan traducción en cada tabla
+  de `src/i18n/`. Una prueba revisa que no falte ninguna.
+- Lo que se note al usar el programa lleva una línea en [CHANGELOG.md](CHANGELOG.md), en
+  *Sin publicar*.
+- El código no usa rustfmt: no reformatees lo que no cambiás.
+- Una dependencia nueva necesita un buen motivo, y su licencia tiene que estar aceptada en
+  `deny.toml`.
 
-Code written with an AI assistant is welcome on the same terms: you have read it, built it and
-tested it, and you say so in the pull request.
+Se acepta código escrito con ayuda de una IA, con las mismas condiciones: que lo hayas leído,
+compilado y probado, y que lo digas en el pull request.
 
-By contributing you agree that your contribution is licensed under the [MIT license](LICENSE).
+Al colaborar aceptás que tu aporte quede bajo la [licencia MIT](LICENSE).

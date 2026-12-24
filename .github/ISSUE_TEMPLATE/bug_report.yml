@@ -1,53 +1,43 @@
-name: Bug report
-description: Something does not work as it should.
+name: Informe de error
+description: Algo no funciona como debería.
 labels: [bug]
 body:
   - type: input
     id: version
     attributes:
-      label: RustKam version
-      description: The version you downloaded (it is in the file name and in Windows' Installed apps). Please check that the latest release still has the problem.
-      placeholder: "1.0.0"
-    validations:
-      required: true
-  - type: dropdown
-    id: install
-    attributes:
-      label: How it was installed
-      options:
-        - Windows installer (MSI)
-        - Windows portable zip
-        - Built from source
+      label: Commit de Mirilla
+      description: Todavía no hay versiones publicadas. Poné el commit que compilaste, el que muestra `git rev-parse --short HEAD`.
+      placeholder: "ee27944"
     validations:
       required: true
   - type: input
     id: system
     attributes:
-      label: System
-      description: Windows version and the graphics card(s).
+      label: Tu computadora
+      description: La versión de Windows y la placa de video.
       placeholder: "Windows 11 24H2, Intel UHD + NVIDIA RTX 4060"
     validations:
       required: true
   - type: textarea
     id: what
     attributes:
-      label: What happened
-      description: What you expected, and what happened instead. Messages in the status bar help.
+      label: Qué pasó
+      description: Qué esperabas y qué pasó en cambio. Ayudan los mensajes de la barra de estado.
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Steps to reproduce
-      description: The source (Display Capture, Window Capture...), the settings that differ from the defaults, and what you did.
+      label: Pasos para que pase
+      description: La fuente que usaste, los ajustes que cambiaste y qué hiciste.
       placeholder: |
-        1. Add Display Capture of the second screen
-        2. Start Recording
+        1. Agregué una captura de pantalla
+        2. Toqué Iniciar grabación
         3. ...
     validations:
       required: true
   - type: textarea
     id: more
     attributes:
-      label: Anything else
-      description: Screenshots, a short sample recording, or whether an older version worked.
+      label: Algo más
+      description: Capturas, una grabación corta o si pasa lo mismo en RustKam 1.1.0. No pegues claves de transmisión.

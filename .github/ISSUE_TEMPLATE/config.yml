@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Report a security vulnerability
-    url: https://github.com/IbnkbarProject/RustKam/security/advisories/new
-    about: Privately, never in a public issue (see SECURITY.md).
+  - name: Avisar de un problema de seguridad
+    url: https://github.com/sebasechazu/mirilla/blob/main/SECURITY.md
+    about: Leé esto antes de abrir un issue, para no publicar los detalles.

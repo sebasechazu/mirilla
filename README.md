@@ -1,129 +1,104 @@
-<p align="center">
-  <img src="assets/icon.png" width="120" alt="RustKam logo">
-</p>
-
-<h1 align="center">RustKam</h1>
+<h1 align="center">Mirilla</h1>
 
 <p align="center">
-  <b>A lightweight, native Rust screen recorder and livestream studio for Windows.</b><br>
-  Scenes, multistreaming and TikTok LIVE in a single small executable, with hardware encoding and the frames kept on the GPU.
+  <b>Grabá y transmití tus juegos con un solo monitor.</b><br>
+  Los controles y el chat en una ventanita que ves vos y tu público no.
 </p>
 
 <p align="center">
-  <a href="https://www.rust-lang.org/"><img alt="Rust" src="https://img.shields.io/badge/Rust-2024_edition-000000?logo=rust&logoColor=white"></a>
-  <a href="https://github.com/IbnkbarProject/RustKam/releases"><img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white"></a>
-  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-green.svg"></a>
+  <a href="https://sebasechazu.github.io/mirilla/"><img src="docs/images/mirilla-maqueta.jpg" width="860" alt="Maqueta: la ventanita de Mirilla con la grabación, los controles y el chat, sobre un videojuego"></a>
 </p>
 
 <p align="center">
-  <img src="docs/images/main-window.png" width="860" alt="The RustKam main window: preview, scenes, sources, audio mixer and controls">
+  <sub>Es una maqueta: la ventanita todavía no existe en el programa. La imagen del juego es de <a href="docs/CREDITOS.md">Veloren</a>.</sub>
+</p>
+
+<p align="center">
+  <a href="https://sebasechazu.github.io/mirilla/"><b>Ver la maqueta</b></a>
 </p>
 
 ---
 
-## Features
+## La idea
 
-**Scenes & capture**
-- **Multi-scene GPU compositor (Direct3D 11).** Build scenes from display, window, webcam, image,
-  text and browser sources, then move, resize, crop and arrange them in the preview.
-  Switch scenes with transitions.
-- **GPU smooth motion blur** for capture sources, computed in the compositor.
-- **Font Browser.** Search a font catalog and download a family only when you pick it for a text
-  source. Nothing is bundled, so the executable stays small.
-- **Headless Edge browser source.** Web overlays (alerts, chat widgets) are rendered by a headless
-  Microsoft Edge with its own profile, and are closed together with RustKam.
+Con un solo monitor, el juego ocupa toda la pantalla. Para saber si estás grabando o leer el chat
+tenés que salir del juego, o ponerlos encima y que los vea todo el mundo.
 
-**Streaming**
-- **RTMP / RTMPS**, with presets for common platforms or a custom server.
-- **Multistream** to several targets at once, each with its own key.
-- **Stream delay** for streams that must not be live to the second.
-- **TikTok LIVE.** Sign in, set up the room, and choose the **category / game tag** from inside
-  the app.
+Mirilla va a mostrar una ventanita flotante sobre el juego que no sale en la grabación ni en la
+transmisión. Va a tener:
 
-**Audio**
-- **Audio DSP per channel**: noise suppression and the usual mixer filters, with meters.
-- **Audio monitoring** to hear a source while you record or stream.
-- **Multi-track MP4**: separate audio tracks for editing later, and per-application audio capture.
+- **Estado:** si estás grabando o en vivo, hace cuánto, y si se pierden cuadros.
+- **Controles:** detener, pausar, silenciar el micrófono y sacar una captura.
+- **Chat:** los últimos mensajes, con la opción de esconderlo.
 
-**Encoding & output**
-- **H.264, HEVC (H.265) and AV1**, with a choice of **GPU and encoder**: NVIDIA NVENC, Intel
-  Quick Sync or AMD AMF through Media Foundation, with a software fallback.
-- Recording, pause, **replay buffer** and screenshots, all on **global hotkeys** (plus
-  push-to-talk). A tray icon shows **REC** and **LIVE** at a glance.
-- Recordings cut short by a crash or a power cut are repaired at the next start.
-- **Auto post-record upscale** to **1440p or 4K** with FFmpeg (Lanczos scaling plus CAS
-  sharpening), run in the background after a recording ends.
+## En qué estado está
 
-**Everything else**
-- **Named profiles** to switch between complete set-ups at once, with profile import and settings export.
-- **Stream keys encrypted at rest** with Windows DPAPI: they are tied to your Windows account, not
-  stored as plain text.
-- **12 interface languages**: English, Español, Deutsch, Français, Italiano, Polski, Русский,
-  日本語, 简体中文, 繁體中文, Português (Brasil) and **Bahasa Indonesia**.
-- **Portable mode.** Put a `settings.json` next to `rustkam.exe` and the settings stay with it.
+El proyecto recién arranca. El código de hoy es el de [RustKam](https://github.com/IbnkbarProject/RustKam)
+1.1.0, el programa en el que se basa, y todavía no tiene cambios. Por eso, al abrirlo, la ventana,
+el ícono y el ejecutable siguen diciendo RustKam.
 
-## Quick start
+| | Estado |
+| --- | --- |
+| Grabar la pantalla, una ventana o la cámara | Heredado |
+| Transmitir por RTMP o RTMPS, también a varios destinos | Heredado |
+| Escenas, mezclador de audio, repetición instantánea y atajos globales | Heredado |
+| Codificar con la placa de video (H.264, HEVC y AV1) | Heredado |
+| Ocultar la ventana principal de la captura mientras grabás o transmitís | Heredado |
+| Nombre, ícono e instalador propios en el programa | Planeado |
+| Sacar TikTok LIVE, el celular como fuente y el código de Linux | Planeado: hoy siguen en el código |
+| La ventanita flotante | Planeado: por ahora es una maqueta |
 
-1. Download the latest release from
-   **[github.com/IbnkbarProject/RustKam/releases](https://github.com/IbnkbarProject/RustKam/releases)**.
-2. Run `rustkam.exe`. No administrator rights are needed.
-3. Add a source to the default scene, for example **Display Capture**.
-4. Press **Start Recording**. Or open **Settings › Stream**, choose a service, paste your
-   stream key and press **Start Streaming**.
+Todavía no hay versiones para descargar.
 
-Settings are stored in `%APPDATA%\rustkam\settings.json`. If you used Obs Lite before, the first
-start copies its settings, profiles and installed fonts from `%APPDATA%\obs-lite`. That folder is
-left unchanged.
+## Requisitos
 
-## Requirements
+- Windows 10 u 11 de 64 bits. Para ocultar ventanas de la captura hace falta Windows 10 versión
+  2004 o más nuevo.
+- Se recomienda una placa con codificador por hardware (NVIDIA NVENC, Intel Quick Sync o AMD AMF).
+  Sin eso, el programa codifica con el procesador y usa mucha más CPU.
+- Microsoft Edge, para las fuentes de navegador.
 
-- **Windows 10 or Windows 11, 64-bit.**
-- **A hardware encoder is recommended**: NVIDIA NVENC, Intel Quick Sync or AMD AMF. Without one,
-  RustKam falls back to software encoding, which uses much more CPU. HEVC and AV1 depend on what
-  your GPU supports.
-- **Microsoft Edge** (preinstalled on Windows) for browser sources and the TikTok LIVE sign-in.
-- **FFmpeg (optional)**, only for *Auto post-record upscale*. Put `ffmpeg.exe` next to
-  `rustkam.exe`, add it to `PATH`, or choose it in Settings. RustKam does not ship FFmpeg.
+## Compilarlo
 
-> The codebase also contains Linux code (GStreamer and desktop portals), inherited from upstream.
-> This release is built and tested on Windows only. Linux is not supported or packaged yet.
-
-## Building from source
-
-You need [Rust](https://rustup.rs/) 1.95 or newer and the MSVC build tools (Visual Studio Build
-Tools with the *Desktop development with C++* workload).
+Necesitás [Rust](https://rustup.rs/) 1.95 o más nuevo y las Build Tools de Visual Studio, con la
+opción *Desarrollo para el escritorio con C++*.
 
 ```sh
-git clone https://github.com/IbnkbarProject/RustKam.git
-cd RustKam
+git clone https://github.com/sebasechazu/mirilla.git
+cd mirilla
 cargo build --release
 ```
 
-The executable is `target\release\rustkam.exe`. It links the C runtime statically, so it runs on a
-fresh Windows install with no extra runtime.
+El ejecutable queda en `target\release\rustkam.exe`.
 
-Before sending a change, run:
+Hasta que el programa tenga su propia identidad, tené en cuenta dos cosas:
+
+- Guarda la configuración en `%APPDATA%\rustkam`, la misma carpeta que RustKam. Si tenés RustKam
+  instalado, los dos comparten los ajustes.
+- **Archivo › Buscar actualizaciones** busca versiones de RustKam, no de Mirilla.
+
+Para correr las pruebas:
 
 ```sh
-cargo test
-cargo clippy --all-targets -- -D warnings
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
 ```
 
-The app icon comes from `assets/icon.png`: `build.rs` scales it down to the window, tray and
-`.ico` sizes at build time. To change the logo, replace that file.
+## Colaborar
 
-An optional per-user MSI installer can be built with [WiX](https://wixtoolset.org/) v6
-(`installer/build.ps1`). It installs to `%LOCALAPPDATA%\Programs\rustkam`.
+Los errores y las ideas van en los [issues](https://github.com/sebasechazu/mirilla/issues). Antes de
+mandar un cambio, leé [CONTRIBUTING.md](CONTRIBUTING.md). Lo que ya está decidido y lo que falta
+definir está en [PRODUCT.md](PRODUCT.md).
 
-## Credits & License
+## Créditos y licencia
 
-RustKam is built on top of **[Obs Lite](https://github.com/25Dark25/ObsLite)** by Darkk
-(`25Dark25/ObsLite`), released under the MIT License. Thank you for the solid foundation: capture,
-encoding, recording repair and much of the interface come from that project. RustKam is an
-independent project. It is not affiliated with or endorsed by Obs Lite or the OBS Project.
+Mirilla se basa en [RustKam](https://github.com/IbnkbarProject/RustKam), de IbnkbarProject, que a su
+vez se basa en [Obs Lite](https://github.com/25Dark25/ObsLite), de Darkk. La captura, la
+codificación, el audio y la interfaz de hoy son trabajo de esos proyectos. Gracias a los dos.
 
-RustKam is released under the [MIT License](LICENSE). The original copyright notice is kept
-alongside RustKam's own.
+Mirilla es un proyecto independiente. No está afiliado a RustKam, a Obs Lite ni a OBS Project, y
+ninguno de ellos lo respalda.
 
-Third-party crates keep their own licenses, which can be listed with
-[cargo-about](https://github.com/EmbarkStudios/cargo-about) (`cargo about generate about.hbs`).
+El código tiene licencia [MIT](LICENSE), con los avisos de autor originales. La imagen del juego
+usada en la maqueta tiene [su propia licencia](docs/CREDITOS.md). Las bibliotecas que usa el programa
+conservan las suyas.
