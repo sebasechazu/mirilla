@@ -63,6 +63,7 @@ el ícono y el ejecutable siguen diciendo RustKam.
 | Sacar TikTok LIVE, el celular como fuente y el código de Linux | Planeado: hoy siguen en el código |
 | Sacar el buscador de tipografías y la mejora de resolución después de grabar | Planeado: hoy siguen en el código |
 | Transmitir solo a Twitch y YouTube, sin Kick, Facebook Live ni servidor personalizado | Planeado: hoy siguen en el código |
+| Sacar las fuentes de navegador y dibujar las alertas de Twitch | Planeado |
 | Dejar solo español e inglés | Planeado: hoy tiene 12 idiomas |
 | La pantalla para preparar y la ventanita flotante | Planeado: por ahora son una maqueta |
 
@@ -73,7 +74,7 @@ Todavía no hay versiones para descargar.
 - Windows 10 versión 2004 o más nuevo, o Windows 11, de 64 bits.
 - Se recomienda una placa con codificador por hardware (NVIDIA NVENC, Intel Quick Sync o AMD AMF).
   Sin eso, el programa codifica con el procesador y usa mucha más CPU.
-- Microsoft Edge, para las fuentes de navegador.
+- Microsoft Edge, para las fuentes de navegador, hasta que se saquen.
 
 ## Compilarlo
 

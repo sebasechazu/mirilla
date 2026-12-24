@@ -80,6 +80,7 @@ dialog{color:var(--tinta);background:#0b2226;border:2px solid var(--sol);border-
 .ajuste{display:grid;grid-template-columns:minmax(0,9.5rem) minmax(0,1fr);gap:4px 12px;align-items:center;min-height:52px}.ajuste label,.marca{white-space:normal;line-height:1.3}
 .ajuste>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ajuste>div>input[type=text]{flex:1 1 130px}.ajuste button{border-radius:12px;padding:8px 12px}
 .hojas input[type=text],.hojas input[type=number]{font:inherit;font-size:16px;min-height:44px;min-width:0;padding:8px 12px;border-radius:10px;border:1px solid #4f7d7f;background:var(--fondo);color:var(--tinta)}.hojas input[type=number]{width:110px}
+#subida{font-size:15px;line-height:1.3;margin:8px 0 0;color:var(--suave)}#subida.falta{color:var(--sol)}
 .ajuste[hidden]{display:none}.aviso{color:var(--sol);font-size:15px;line-height:1.3;margin:0 0 8px}.filtro{border-top:1px solid #1d454b}.pistas{gap:4px 16px!important}
 #atajos .ajuste{grid-template-columns:minmax(0,1fr) auto;line-height:1.3;min-height:56px}#atajos .ajuste>div{flex-wrap:nowrap;justify-content:flex-end}.marca{min-height:48px}.marca input{flex:none}.hojas :disabled,.apagada{opacity:.55}.hojas fieldset:disabled :disabled{opacity:1}
 .hojas h3{font-size:17px;margin:14px 0 2px}.hojas details{border-top:1px solid #2f5a60;margin-top:14px}.hojas summary{padding:12px 0;font-weight:600;cursor:pointer}summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
@@ -154,6 +155,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
               </div>
               <div class="fila calidad"><span><label for="calidad">Calidad</label></span><select id="calidad"><option>1080p a 60 fps</option><option>1080p a 30 fps</option><option>720p a 60 fps</option><option>720p a 30 fps</option></select><button type="button" id="probar">Probar mi PC</button></div>
               <progress id="avance" max="100" value="0" aria-label="Probando la PC" hidden></progress>
+              <p id="subida" role="status" hidden></p>
             </section>
           </div>
           <div>
@@ -194,6 +196,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
           <circle id="punto" cx="20" cy="22" r="7"/>
           <text id="tiempo" x="36" y="29" font-size="20" font-weight="700" fill="#f4f8f5"></text>
           <g id="t-mic" fill="none" stroke="#ffd35c" stroke-width="2.4" stroke-linecap="round"><rect x="9" y="10" width="10" height="14" rx="5"/><path d="M5 20a9 9 0 0 0 18 0M14 29v4M4 33L24 10"/></g>
+          <g id="t-placa" fill="none" stroke="#ffd35c" stroke-width="2.2" stroke-linecap="round"><rect x="6" y="14" width="16" height="16" rx="2.5"/><path d="M10 10v2M14 10v2M18 10v2M10 32v2M14 32v2M18 32v2M2 18h2M2 26h2M24 18h2M24 26h2"/></g>
           <g id="t-pausa" fill="#ffd35c"><rect x="7" y="13" width="5" height="18" rx="1.5"/><rect x="16" y="13" width="5" height="18" rx="1.5"/></g>
           <g id="t-chat">
             <path d="M0 11V33" stroke="#4f7d7f" stroke-width="2"/>
@@ -216,6 +219,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
             <circle id="rec-punto" cx="31" cy="121" r="6"/>
             <text id="rec" x="44" y="126" font-size="16" font-weight="700" fill="#f4f8f5"></text>
             <text id="datos" x="396" y="126" font-size="15" fill="#b9d0cc" text-anchor="end"></text>
+            <g id="aviso-placa"><path d="M24 142H396" stroke="#1d454b" stroke-width="2"/><text id="placa" x="24" y="167" font-size="16" fill="#ffd35c"></text><path d="M380 156l12 12M392 156l-12 12" stroke="#f4f8f5" stroke-width="2.4" stroke-linecap="round"/></g>
           </g>
           <g id="lista"></g>
         </g>
@@ -277,7 +281,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     camara: ["Cámara", "Cámara", 480, 360],
     imagen: ["Imagen", "Imagen", 480, 320],
     texto: ["Texto", "Texto", 640, 96],
-    alertas: ["Alerta o página web", "Alertas", 540, 120],
+    alertas: ["Alertas", "Alertas", 540, 120],
   };
   let numero = 0;
   const fuente = (tipo, x, y, t = 1, se = true) => ({ id: ++numero, tipo, nombre: TIPOS[tipo][1], x, y, t, se });
@@ -291,13 +295,13 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   const elegida = () => actual.fuentes.find(f => f.id === actual.elegida);
   const LIMITE = { escenas: 32, fuentes: 64 };
   // Lo que pasa después de empezar. Los tiempos se cuentan en segundos.
-  const aire = { vivo: 0, rec: 0, pausa: false, mic: true, foto: 0, graba: false, aparte: false };
+  const aire = { vivo: 0, rec: 0, pausa: false, mic: true, foto: 0, graba: false, aparte: false, placa: false, avisada: false };
   // Al solo grabar no hay transmisión: la ventanita va sin el estado de en vivo ni el chat.
   const solo = () => "solo" in document.body.dataset;
   const graba = () => solo() || aire.graba;
   const controles = () => estado.controles, chat = () => !solo() && estado.chat;
   // Una señal por cada cosa que anda mal. Van del lado de los controles, que es donde se arregla.
-  const senales = () => ({ "t-mic": !aire.mic, "t-pausa": aire.pausa });
+  const senales = () => ({ "t-mic": !aire.mic, "t-pausa": aire.pausa, "t-placa": aire.placa });
   const mitad = () => 144 + 30 * Object.values(senales()).filter(Boolean).length;
   const ALTO = 44, SEPARA = 8, PANEL = 420, MENSAJE = 59;
   const ancho = () => mitad() + (solo() ? 0 : 90);
@@ -309,7 +313,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   const primera = () => Math.min(pagina * (CELDAS - 1), escenas.length - CELDAS + 1);
   const enLista = () => escenas.length <= CELDAS ? escenas : escenas.slice(primera(), primera() + CELDAS - 1);
   const altoLista = () => lista() ? Math.ceil((enLista().length + (escenas.length > CELDAS)) / 2) * CELDA + 2 : 0;
-  const alturaControles = () => 142 + altoLista();
+  const altoAviso = () => aire.placa ? 40 : 0, alturaControles = () => 142 + altoAviso() + altoLista();
   const enVivo = () => document.body.dataset.momento !== "preparar";
   const destinos = () => ["Twitch", "YouTube"].filter(d => $("d-" + d).checked);
   const reloj = t => [t / 3600, t / 60 % 60, t % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":");
@@ -355,7 +359,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     $("marco-chat").setAttribute("height", alturaChat() - 2);
     dibujarControles();
 
-    const mal = [!aire.mic && "micrófono silenciado", aire.pausa && "grabación en pausa"].filter(Boolean).map(t => ", " + t).join("");
+    const mal = [!aire.mic && "micrófono silenciado", aire.pausa && "grabación en pausa", aire.placa && "placa al límite"].filter(Boolean).map(t => ", " + t).join("");
     const c = document.querySelector("[data-toque=controles]"), v = document.querySelector("[data-toque=chat]");
     c.setAttribute("width", m);
     c.setAttribute("aria-expanded", String(controles())); c.setAttribute("aria-label", "Controles" + mal);
@@ -381,7 +385,9 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     e.setAttribute("aria-expanded", String(lista())); e.setAttribute("aria-label", "Cambiar de escena. Ahora: " + actual.nombre);
     // La lista crece para el lado contrario a la tirita, así los botones no se mueven.
     $("c-base").setAttribute("transform", `translate(0 ${forma.abajo ? 0 : altoLista()})`);
-    $("lista").setAttribute("transform", `translate(0 ${forma.abajo ? 138 : 14})`);
+    $("lista").setAttribute("transform", `translate(0 ${forma.abajo ? 138 + altoAviso() : 14})`);
+    mostrar("aviso-placa", aire.placa);
+    $("placa").textContent = `Placa al límite: limitá el juego a ${Math.max(60, $("a-fps").value)} fps`;
     $("marco-controles").setAttribute("height", alturaControles() - 2);
     mostrar("lista", lista());
     const firma = lista() ? pagina + ":" + actual.id + ":" + JSON.stringify(enLista().map(e => [e.id, e.nombre])) : "";
@@ -651,12 +657,20 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     $("empezar").disabled = !d.length;
     $("empezar").textContent = d.length ? "Empezar a transmitir" : "Elegí Twitch o YouTube";
     for (const id of ["d-Twitch", "d-YouTube", "calidad", "grabar"]) $(id).disabled = vivo;
-    $("probar").hidden = vivo;
+    $("probar").hidden = vivo; dibujarSubida();
     $("publico-titulo").textContent = solo() ? "Lo que queda grabado" : "Lo que ve tu público";
   };
 
   // La prueba de la PC es de ejemplo: siempre recomienda la misma opción, y se puede cambiar.
   const RECOMENDADA = 2;
+  // Cada plataforma recibe su propia copia del video. Se deja un quinto de la subida libre.
+  let subida = 0;
+  const dibujarSubida = () => {
+    const d = destinos(), una = (+$("a-bitrate").value + parseInt($("a-bitrate-audio").value)) * 1.2 / 1000, entran = Math.floor(subida / una);
+    $("subida").hidden = !subida || enVivo();
+    $("subida").className = entran < d.length ? "falta" : "";
+    $("subida").textContent = `Subida: ${subida} Mbps. ` + (!d.length ? "" : entran >= d.length ? "Alcanza para " + d.join(" y ") + "." : entran ? "Alcanza para una sola plataforma." : "No alcanza para " + d.join(" ni ") + ".");
+  };
   let prueba = 0;
   const dejarDeProbar = () => {
     clearInterval(prueba); prueba = 0;
@@ -673,6 +687,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       dejarDeProbar();
       const opcion = $("calidad").options[RECOMENDADA];
       if (!opcion.dataset.lista) { opcion.dataset.lista = "si"; opcion.textContent += " (recomendada)"; }
+      subida = 8; dibujarSubida();
       $("calidad").selectedIndex = RECOMENDADA; $("calidad").dispatchEvent(new Event("change"));
     }, 80);
   };
@@ -687,7 +702,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     document.body.dataset.momento = momento;
     if (momento === "preparar") delete document.body.dataset.solo;
     if (momento === "preparar") Object.assign(aire, { vivo: 0, rec: 0, pausa: false, foto: 0 });
-    if (antes === "preparar") { aire.graba = solo() || $("grabar").checked; aire.aparte = false; dejarDeProbar(); nuevos = 0; Object.assign(estado, { controles: false, chat: false, lista: false }); }
+    if (antes === "preparar") { aire.graba = solo() || $("grabar").checked; aire.aparte = aire.placa = aire.avisada = false; dejarDeProbar(); nuevos = 0; Object.assign(estado, { controles: false, chat: false, lista: false }); }
     dibujarMomento(); dibujar(); dibujarSalida();
     scrollTo({ top: 0, behavior: "instant" });
     $(achica ? "escena" : "grande").focus({ preventScroll: true });
@@ -749,6 +764,8 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   $("tira").append($("t-chat"));
   toque("chat", "t-chat", { x: 0, y: -10, width: 90, height: 64, rx: 16 });
   for (const que in ETIQUETAS) toque(que, "c-base", { y: 14, height: 88, rx: 10 }, ETIQUETAS[que]);
+
+  $("aviso-placa").append(boton({ x: 364, y: 143, width: 44, height: 38, rx: 10, "aria-label": "Cerrar el aviso" }, () => { aire.placa = false; dibujar(); document.querySelector("[data-toque=controles]").focus({ preventScroll: true }); }));
 
   // La ventanita se arrastra desde cualquier parte. Hasta moverla un poco, cuenta como un toque.
   $("ventana").addEventListener("pointerdown", e => {
@@ -1034,6 +1051,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   $("hojas").addEventListener("change", e => {
     const par = parejas.find(([a]) => a === e.target.id);
     if (par) { $(par[1]).checked = e.target.checked; $(par[1]).dispatchEvent(new Event("change")); }
+    if (["a-bitrate", "a-bitrate-audio"].includes(e.target.id)) dibujarSubida();
     if (["a-resolucion", "a-fps", "a-ancho", "a-alto", "a-lienzo"].includes(e.target.id)) deVideo();
     if (e.target.id === "a-codificador") $("t-codificador").value = e.target.value;
     if (e.target.id === "t-codificador") $("a-codificador").value = e.target.value;
@@ -1153,6 +1171,8 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     if (!enVivo()) return;
     aire.vivo++; aire.foto--;
     if (!aire.pausa) aire.rec++;
+    // De ejemplo: a los pocos segundos el juego usa toda la placa.
+    if (!aire.avisada && aire.vivo > 11) { aire.placa = aire.avisada = true; return dibujar(); }
     dibujarAire();
   }, 1000);
   dibujarMomento(); dibujarSalida(); dibujar();

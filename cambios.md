@@ -72,7 +72,9 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Sacar el código de Linux | Decidido |
 | 24/12/2026 | Transmitir solo a Twitch y YouTube: se sacan Kick y Facebook Live | Decidido |
 | 24/12/2026 | Sacar el servidor de transmisión personalizado | Decidido |
-| 24/12/2026 | Se quedan las escenas y las fuentes de navegador, que sirven para mostrar alertas | Decidido |
+| 24/12/2026 | Se quedan las escenas | Decidido |
+| 24/12/2026 | Se sacan del todo las fuentes de navegador. Las alertas las dibuja Mirilla ([qué se pierde](PRODUCT.md#las-alertas)) | Decidido |
+| 24/12/2026 | La fuente «Alertas», sin página web, en la maqueta | Hecho |
 | 24/12/2026 | Sacar el buscador de tipografías. Las fuentes de texto siguen, con las tipografías instaladas en Windows | Decidido |
 | 24/12/2026 | Sacar la mejora de resolución después de grabar | Decidido |
 | 24/12/2026 | Solo español e inglés, en lugar de 12 idiomas. Los dos ya están escritos en el código | Decidido |
@@ -85,6 +87,14 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | La configuración nunca se ve: si no se puede ocultar, ni Ajustes ni la pantalla grande se abren hasta terminar | Decidido |
 | 24/12/2026 | Mirilla busca versiones nuevas en su propio GitHub, nunca las de RustKam. Viene apagado y nunca instala sin preguntar ([qué hay que cambiar](PRODUCT.md#las-versiones-nuevas)) | Decidido |
 | 24/12/2026 | «Buscar versiones nuevas al abrir», en los Ajustes de la maqueta | Hecho |
+| 24/12/2026 | La optimización es fundamental: Mirilla tiene que andar bien en PCs modestas ([criterio](PRODUCT.md#rendimiento)) | Decidido |
+| 24/12/2026 | La PC de medida: 8 GB de memoria, sin placa de video aparte, transmitiendo en 720p a 30 fps. Es una meta para probar, todavía sin medir | Decidido |
+| 24/12/2026 | Alertas propias de Twitch, sin navegador: seguidores, suscripciones, bits y raids | Decidido |
+| 24/12/2026 | Si la conexión no alcanza, la calidad baja un rato y después vuelve, en lugar de perder cuadros | Decidido |
+| 24/12/2026 | Al bajar la calidad baja también la grabación, porque comparten el video. Falta decir si se acepta ([por qué](PRODUCT.md#para-hacer-la-calidad-que-se-adapta)) | Por definir |
+| 24/12/2026 | «Probar mi PC» mide también la subida y dice si alcanza para las plataformas marcadas | Decidido |
+| 24/12/2026 | Si el juego usa toda la placa, Mirilla avisa y sugiere un tope de fps | Decidido |
+| 24/12/2026 | La subida y el aviso de placa al límite, en la maqueta | Hecho |
 | 24/12/2026 | Con la ventanita, la vista previa se apaga, y vuelve al agrandar ([por qué](PRODUCT.md#rendimiento)) | Decidido |
 | 24/12/2026 | La tirita se redibuja solo si cambia algo, como el tiempo o un mensaje | Decidido |
 | 24/12/2026 | Mirilla avisa si el video lo codifica el procesador en lugar de la placa de video, porque gasta mucho más | Decidido |

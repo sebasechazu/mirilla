@@ -106,12 +106,36 @@ Mostrar en la ventanita la página de chat de cada plataforma no gasta cupo ni l
 ## Las escenas y las fuentes
 
 - Una **escena** es lo que ve el público en un momento, como «Jugando» o «Charla». Cada una tiene sus propias fuentes.
-- Una **fuente** es cada cosa que se muestra: pantalla, ventana o juego, cámara, imagen, texto, y alerta o página web.
+- Una **fuente** es cada cosa que se muestra: pantalla, ventana o juego, cámara, imagen, texto y alertas.
   Puede haber varias a la vez, y la de más arriba en la lista tapa a las de abajo.
 - Las escenas y las fuentes se agregan con un + en la pantalla grande. Ahí también se quitan, se renombran las escenas
   y se ordenan las fuentes.
 
 El código heredado ya permite agregar, quitar y ordenar las dos cosas (`src/app/scene_ui.rs`).
+
+### Las alertas
+
+**Decidido:** Mirilla dibuja sus propias alertas, y las fuentes de navegador se sacan del todo. Arrancan por Twitch; las
+de YouTube vendrían después, igual que el chat.
+
+- **Por qué:** hoy cada fuente de navegador abre su propio Edge escondido (`src/browser.rs`). Quieta casi no usa
+  procesador, según sus autores, pero ocupa memoria mientras está prendida.
+- **Qué se pierde:** las alertas y los adornos hechos en páginas como StreamElements o Streamlabs, y las donaciones que
+  pasan por ellas. También cualquier otra página web o archivo HTML como fuente.
+
+Las cuatro que van se pueden leer con la conexión elegida para el chat. Según la documentación oficial de Twitch, leída
+el 24/12/2026 y sin probar:
+
+| Alerta | Aviso de Twitch | Permiso |
+| --- | --- | --- |
+| Suscripciones, también regaladas | [`channel.chat.notification`](https://dev.twitch.tv/docs/eventsub/reference/chat/) | El del chat, `user:read:chat` |
+| Raids | `channel.chat.notification` | El del chat |
+| Bits | [`channel.chat.message`](https://dev.twitch.tv/docs/eventsub/reference/chat/), que dice cuántos trae | El del chat |
+| Seguidores | [`channel.follow`](https://dev.twitch.tv/docs/eventsub/reference/channel/) | Uno más: `moderator:read:followers` |
+
+- Los avisos de un usuario que dio permiso [no gastan cupo](https://dev.twitch.tv/docs/eventsub/manage-subscriptions/).
+- **A comprobar:** que quien transmite pueda dar el permiso de seguidores en su propio canal con el inicio de sesión
+  de un programa público, y que en un chat compartido no salgan alertas del otro canal.
 
 ## Los ajustes
 
@@ -314,8 +338,17 @@ guardarla y las escenas 4 a 6.
 
 ## Rendimiento
 
-**Decidido:**
+**Decidido:** la optimización es fundamental. Mirilla tiene que andar bien en PCs modestas.
 
+**La PC de medida:** 8 GB de memoria, sin placa de video aparte, transmitiendo en 720p a 30 fps. Es la meta para probar.
+Todavía no se midió, así que no es un requisito cumplido.
+
+**También decidido:**
+
+- **Alertas sin navegador:** las [dibuja Mirilla](#las-alertas).
+- **Calidad que se adapta:** si la conexión no alcanza, baja un rato y después vuelve.
+- **Probar la subida:** «Probar mi PC» mide también la subida, y dice si alcanza para las plataformas marcadas.
+- **Placa al límite:** si el juego la usa toda, Mirilla avisa y sugiere ponerle un tope de fps al juego.
 - Con la ventanita, la vista previa se apaga: esa imagen no se arma. Vuelve al agrandar.
 - La tirita se redibuja solo si cambia algo, como el tiempo, un mensaje o una señal.
 - Mirilla avisa si el video lo codifica el procesador en lugar de la placa de video.
@@ -340,7 +373,36 @@ Leído en el código heredado el 24/12/2026. Cuánto se gana no está medido: ha
 - **Prioridad:** no se encontró que el código pida prioridad para sus hilos ni para la placa.
 - **Desenfoque de movimiento:** viene apagado (`MotionBlur` en `src/scene.rs`), así que sacarlo ahorra solo a quien lo
   prendería. El dibujo está en `src/win/compositor.rs`.
+- **Conexión:** con la conexión saturada se descartan cuadros hasta el próximo cuadro clave, y nada baja la calidad sola
+  (`Congestion` en `src/rtmp.rs`). La calidad se fija al abrir el codificador (`src/win/mf.rs`).
+- **Destinos:** se codifica una sola vez, pero cada destino tiene su conexión (`src/app/stream_ui.rs`). Con Twitch y
+  YouTube a la vez, el video se sube dos veces.
+- **Placa:** hoy el programa cuenta los cuadros que el codificador no llegó a hacer, pero no mira cuánto se usa la placa.
 - **Lo que ya está bien:** transmitir y grabar a la vez usan un solo codificador (`src/app.rs`).
+
+### Para hacer la calidad que se adapta
+
+- El codificador de Windows [permite cambiar la calidad](https://learn.microsoft.com/en-us/windows/win32/medfound/h-264-video-encoder)
+  mientras codifica, desde Windows 8, sin cortar el video. **A comprobar** con NVIDIA, AMD e Intel: esa página lo dice del
+  codificador del propio Windows, no de los de cada placa.
+- Como el video se codifica una sola vez, al bajar la calidad baja para todo: la otra plataforma y también la grabación.
+  **Por definir:** si se acepta eso cuando se graba.
+
+### Para medir la subida
+
+- YouTube [recomienda](https://support.google.com/youtube/answer/2853856) dejar libre un 20 % de la subida. La cuenta es la
+  calidad de cada plataforma, sumadas, más ese 20 %. Con los 4500 kbps de fábrica y dos plataformas, unos 11 Mbps.
+- Para 1080p a 60 fps, Twitch [recomienda](https://help.twitch.tv/articles/en_US/Knowledge/broadcasting-guidelines) 6 Mbps, y
+  YouTube [recomienda 17 y pide 6 como mínimo](https://support.google.com/youtube/answer/2853702). Con un solo video para las
+  dos, manda la más chica.
+- **A comprobar:** contra qué servidor medir. Twitch tiene un modo de prueba sin salir en vivo, pero no se encontró en su
+  documentación oficial.
+
+### Para avisar de la placa al límite
+
+- El Administrador de tareas muestra [cuánto se usa la placa](https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/)
+  desde Windows 10. **A comprobar:** cómo leerlo desde Mirilla sin gastar de más.
+- Mirilla solo sugiere: el tope lo pone la persona en el juego o en el panel de su placa.
 
 ## Etapas propuestas
 
