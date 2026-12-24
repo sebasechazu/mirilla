@@ -417,8 +417,13 @@ de código directo: la rama se une a `main` cuando la etapa termina y pasa compi
 ### Etapa 0: pendientes que bloquean
 
 - **Chat de YouTube:** queda fuera hasta decidir lo del cupo y la verificación de Google.
-- **A investigar:** detectar pantalla completa exclusiva sin Direct3D, contra qué servidor medir la subida, cómo leer el
-  uso de la placa, y si la calidad se cambia en caliente con cada placa (NVENC, AMF, Quick Sync).
+- **Investigado** (detalle en [docs/etapa-0-investigacion.md](docs/etapa-0-investigacion.md), sin probar en Windows):
+  pantalla completa exclusiva: `SHQueryUserNotificationState` y, de respaldo, ventana contra monitor; servidor de subida: el
+  de ingesta que ya se usa, según `ingest.twitch.tv/ingests`; uso de la placa: contadores PDH `GPU Engine`; calidad en
+  caliente: `CODECAPI_AVEncCommonMeanBitRate` con reconstrucción del codificador como respaldo.
+- **A probar en Windows** antes de depender de ellos: pantalla completa exclusiva con juegos reales, PDH en las tres marcas de
+  placa, y el cambio de bitrate en NVENC, AMF y Quick Sync.
+- **A decidir:** si la subida se mide antes de transmitir o solo en vivo.
 
 ### Etapa 1: borrar lo que no se necesita
 
