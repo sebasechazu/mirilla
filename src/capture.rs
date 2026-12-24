@@ -12,8 +12,6 @@ pub use crate::platform::capture::{Session, list_audio_apps, list_sources};
 pub use crate::platform::capture::default_canvas;
 #[cfg(windows)]
 pub use crate::platform::capture::window_open;
-#[cfg(target_os = "linux")]
-pub use crate::platform::capture::forget_choice;
 
 /// Asks for a repaint, for a new picture to show. Pictures only come when the canvas changed and
 /// the window is shown (see `Shared::preview_hidden`), so a still screen costs nothing.
@@ -61,15 +59,10 @@ pub(crate) fn next_preview_deadline(
     Some(if following > now { following } else { now + interval })
 }
 
-// Windows lists displays and windows itself; on Linux the portal picks them.
-#[cfg_attr(target_os = "linux", allow(dead_code))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SourceId {
     Monitor(isize),
     Window(isize),
-    /// Chosen by the user in the ScreenCast portal's dialog.
-    #[cfg(target_os = "linux")]
-    Portal,
 }
 
 #[derive(Clone, Debug)]
@@ -90,7 +83,6 @@ pub struct AudioApp {
 /// What makes the video: the codec, the encoder and the graphics card (Windows; the Linux
 /// encoder makes H.264 with GStreamer's choice of encoder).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub struct VideoChoice {
     pub codec: VideoCodec,
     pub encoder: EncoderPreference,
@@ -108,8 +100,7 @@ pub struct RecordConfig {
     pub stretch_16_9: bool,
     pub audio: bool,
     /// Audio tracks recorded (1 to 4; the Linux encoder records Track 1 only).
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
-    pub audio_tracks: usize,
+        pub audio_tracks: usize,
     #[cfg_attr(windows, allow(dead_code))]
     pub region: Option<Region>,
     #[cfg_attr(windows, allow(dead_code))]
@@ -119,15 +110,13 @@ pub struct RecordConfig {
     pub keyframe_secs: u32,
     pub audio_bitrate: u32,
     /// Codec, encoder and graphics card.
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
-    pub video: VideoChoice,
+        pub video: VideoChoice,
 }
 
 impl RecordConfig {
     /// The video bitrate the encoder is set to for an `output`-sized recording at `fps`. (The
     /// Linux encoder takes the quality's bitrate only.)
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
-    pub fn video_bitrate(&self, output: (u32, u32), fps: u32) -> u32 {
+        pub fn video_bitrate(&self, output: (u32, u32), fps: u32) -> u32 {
         self.bitrate_override.unwrap_or_else(|| self.quality.bitrate(output.0, output.1, fps))
     }
 }
@@ -180,7 +169,6 @@ pub struct PreviewFrame {
 
 /// How big the canvas a session draws on is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub enum CanvasSetup {
     /// The source's size, region or 16:9 widening, known from its first picture (and scaled by
     /// the output resolution), as before scenes.
@@ -198,11 +186,9 @@ pub struct SessionOptions {
     /// Preview updates per second; 0 disables the preview.
     pub preview_fps: u32,
     pub record: Option<RecordConfig>,
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
-    pub canvas: CanvasSetup,
+        pub canvas: CanvasSetup,
     /// What is drawn on the canvas (Windows; the Linux recording shows the capture and webcam).
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
-    pub composition: crate::scene::Composition,
+        pub composition: crate::scene::Composition,
 }
 
 /// Area-average downscale of BGRA rows (`pitch` bytes apart) to `size` opaque RGBA. Every

@@ -6,16 +6,10 @@
 //! DESIGN.md). Scenes and their layers are in `scene_ui`.
 
 mod audio_ui;
-mod font_ui;
 mod output_ui;
-mod phone_pro_ui;
-mod phone_ui;
-mod profile_ui;
 mod scene_ui;
-mod search_combo;
 mod stream_ui;
 mod theme;
-mod tiktok_ui;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -38,7 +32,6 @@ use crate::config::{Config, HOTKEY_ACTIONS, Hotkeys, MAX_VOLUME, Quality, RateCo
 use crate::hotkeys::{self, Binding, GlobalHotkeys};
 use crate::i18n::{self, Language, tr};
 use crate::rtmp::{StreamClient, StreamConnectionState, StreamMeta, parse_rtmp_url};
-use crate::tiktok::{self, Event as TikTokEvent, Room as TikTokRoom, Stage as TikTokStage};
 use crate::tray::{Tray, TrayCommand, TrayState};
 use crate::update::{self, Release};
 use audio_ui::{ChannelId, ChannelMeter};
@@ -181,8 +174,6 @@ struct Status {
     text: String,
     file: Option<PathBuf>,
     error: bool,
-    /// `file` is a recording (or a part of one) just saved: upscaled next, if that is on.
-    recording: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -193,33 +184,6 @@ enum SettingsPage {
     Audio,
     Video,
     Hotkeys,
-}
-
-/// What the TikTok block in Settings asks for after the frame is drawn.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum TikTokAction {
-    Login,
-    Cancel,
-}
-
-/// A TikTok login and room creation, or the last result of one.
-#[derive(Default)]
-enum TikTokState {
-    #[default]
-    Idle,
-    Working { stage: TikTokStage },
-    Ready { room: TikTokRoom, at: Instant },
-    Failed(String),
-}
-
-
-/// The TikTok block's texts, computed before the settings dialog borrows the app.
-struct TikTokView {
-    busy: bool,
-    ready: bool,
-    error: bool,
-    status: String,
-    detail: String,
 }
 
 /// The Settings dialog edits a copy; tr!("Aceptar", "OK") applies it, tr!("Cancelar", "Cancel") discards it.
@@ -435,23 +399,8 @@ pub struct App {
     updating: Updating,
     /// Files being written in the background (a stopped recording, a replay).
     jobs: Vec<JoinHandle<Status>>,
-    /// Recordings upscaled after they are saved (Settings › Output), one at a time.
-    upscaler: crate::upscale::Upscaler,
     /// Output files named this run, which may not exist yet.
     named: HashSet<PathBuf>,
-    /// The TikTok login window, while it is open.
-    tiktok_job: Option<tiktok::Job>,
-    /// The TikTok room being closed after the stream stops.
-    tiktok_end: Option<tiktok::EndJob>,
-    tiktok_state: TikTokState,
-    /// TikTok's LIVE topics and games, and reading them.
-    tiktok_ui: tiktok_ui::TikTokUi,
-    /// The Profile menu's dialogs.
-    profile_ui: profile_ui::ProfileUi,
-    /// The Font Browser of text layers.
-    font_ui: font_ui::FontUi,
-    /// Start streaming as soon as the TikTok login supplies a key.
-    tiktok_then_stream: bool,
     /// The question open about Start / Stop Streaming.
     confirm: Option<Confirm>,
     /// After a restart for streaming: whether to start the recording and the replay buffer
@@ -459,28 +408,20 @@ pub struct App {
     restart_outputs: Option<(bool, bool)>,
     telemetry: Telemetry,
     scene_ui: SceneUi,
-    /// Phone Mirroring's receiver, its Phone Audio channel and its window.
-    phone: phone_ui::PhoneUi,
     /// Multistreaming, the stream delay, auto-record and the Stats window.
     stream_ui: StreamUi,
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>, mut config: Config) -> Self {
-        // A TikTok key belongs to one live and dies with it, so a key carried over from the
-        // last run would only be rejected. Signing in again fetches a fresh one.
-        if config.stream.service == StreamService::TikTokLive && !config.stream.key.is_empty() {
-            config.stream.key.clear();
-            let _ = config.save();
-        }
+    pub fn new(cc: &eframe::CreationContext<'_>, config: Config) -> Self {
         // In the background: otherwise the first recording would start more than a second late.
         #[cfg(windows)]
         crate::platform::encoder::list_hardware_encoders_early();
         // Fonts downloaded or imported for text layers, private to this process, before any text
         // is drawn.
-        crate::fonts::load_installed();
         apply_theme(&cc.egui_ctx);
-        let font_warning = apply_language(&cc.egui_ctx, config.language, crate::platform::sys::cjk_font);
+        let font_warning: Option<String> = None;
+        i18n::set(config.language.unwrap_or_else(Language::system));
         let actions = Arc::new(Mutex::new(Vec::new()));
         let bound_actions: Arc<Mutex<Vec<Action>>> = Arc::default();
         let on_key = {
@@ -531,7 +472,7 @@ impl App {
             preview_was_off: false,
             region_drag: None,
             camera_drag: None,
-            status: font_warning.map(|text| Status { text, file: None, error: true, recording: false }),
+            status: font_warning.map(|text| Status { text, file: None, error: true }),
             settings: None,
             cpu: CpuMeter { last: None, percent: 0.0 },
             actions,
@@ -552,23 +493,13 @@ impl App {
             update_dialog: false,
             updating: Updating::No,
             jobs: Vec::new(),
-            upscaler: Default::default(),
             named: HashSet::new(),
-            tiktok_job: None,
-            tiktok_end: None,
-            tiktok_state: TikTokState::Idle,
-            tiktok_ui: Default::default(),
-            profile_ui: Default::default(),
-            font_ui: Default::default(),
-            tiktok_then_stream: false,
             confirm: None,
             restart_outputs: None,
             telemetry: Telemetry::default(),
             scene_ui: SceneUi::default(),
-            phone: Default::default(),
             stream_ui: StreamUi::default(),
         };
-        app.stream_ui.auto_replay_pending = app.config.auto_start_replay_on_launch;
         // Still hidden: shown where it was, not first where the system puts a new window.
         #[cfg(windows)]
         if let (Some(window), Some(place)) = (app.native_window, app.config.window)
@@ -608,10 +539,6 @@ impl App {
         crate::scene::localize_default_names(&mut app.config.scenes);
         app.load_scene_into_legacy();
         app.pick_saved_source();
-        // A scene with a phone in it: the receiver waits for it from the start.
-        if app.scenes_have_phone() {
-            app.start_phone();
-        }
         app.restart_preview(&cc.egui_ctx);
         app.restart_camera(&cc.egui_ctx);
         app.bind_hotkeys();
@@ -661,50 +588,6 @@ impl App {
     fn recording_finished(&mut self, path: &Path) {
         if self.config.last_recording.as_deref() == Some(path) {
             self.config.last_recording = None;
-        }
-    }
-
-    /// `path` was saved: upscaled in the background once nothing records or streams, if
-    /// Settings › Output asks for it.
-    fn queue_upscale(&mut self, path: &Path) {
-        if self.config.post_upscale.enabled {
-            self.upscaler.push(crate::upscale::Job { input: path.to_owned(), settings: self.config.post_upscale.clone() });
-        }
-    }
-
-    /// Starts the next upscale (none while a recording or a stream runs, which also stops the
-    /// one running: it starts again after) and tells how the last one ended.
-    fn upscale_upkeep(&mut self, ctx: &egui::Context) {
-        use crate::upscale::Outcome;
-        let busy = self.is_recording() || self.is_streaming();
-        if let Some(outcome) = self.upscaler.tick(busy) {
-            match outcome {
-                Outcome::Done { output, encoder, took, replaced } => {
-                    let shown = crate::platform::sys::display_path(&output);
-                    let mut text = tr!("Escalado con {} en {} s: '{}'", "Upscaled with {} in {} s: '{}'", encoder.label(), took.as_secs(), shown.display());
-                    if replaced {
-                        text = format!("{text} · {}", tr!("original borrado", "original deleted"));
-                    }
-                    if self.config.notifications {
-                        crate::platform::sys::notify(&text);
-                    }
-                    self.set_status(text, Some(output), false);
-                }
-                Outcome::Skipped { size: (w, h) } => {
-                    self.set_status(tr!("Sin escalar: el vídeo ya mide {}×{}", "Not upscaled: the video is {}×{} already", w, h), None, false)
-                }
-                Outcome::Cancelled => self.set_status(tr!("Escalado cancelado", "Upscale cancelled"), None, false),
-                Outcome::NoFfmpeg => self.set_status(
-                    tr!("No se encontró FFmpeg: elígelo en Ajustes › Salida", "FFmpeg was not found: choose it in Settings › Output"),
-                    None,
-                    true,
-                ),
-                Outcome::Failed(e) => self.set_status(tr!("Error al escalar: {}", "Upscale failed: {}", e), None, true),
-                Outcome::Paused(_) => {}
-            }
-        }
-        if self.upscaler.view().is_some() {
-            ctx.request_repaint_after(Duration::from_millis(500));
         }
     }
 
@@ -802,7 +685,7 @@ impl App {
     }
 
     fn set_status(&mut self, text: impl Into<String>, file: Option<PathBuf>, error: bool) {
-        self.status = Some(Status { text: text.into(), file, error, recording: false });
+        self.status = Some(Status { text: text.into(), file, error });
     }
 
     fn channel(&self, kind: InputKind) -> (bool, Option<String>, f32) {
@@ -812,9 +695,8 @@ impl App {
                 (c.system_audio, self.system_device().map(str::to_owned), channel_gain(c.system_volume, c.system_muted))
             }
             InputKind::Microphone => (c.mic, connected(&c.mic_device, &self.mic_devices).map(str::to_owned), self.mic_gain()),
-            // Applications start in `start_app_audios`, each with its own volume; the phone's
-            // sound with Phone Mirroring's receiver.
-            InputKind::Application(_) | InputKind::Phone => (false, None, 0.0),
+            // Applications start in `start_app_audios`, each with its own volume.
+            InputKind::Application(_) => (false, None, 0.0),
         }
     }
 
@@ -1171,20 +1053,6 @@ impl App {
     }
 
     fn start_streaming(&mut self, ctx: &egui::Context) {
-        // A TikTok key is generated for one live and expires; with none, sign in first and
-        // start as soon as the room exists (one click, as with StreamElements).
-        if self.config.stream.service == StreamService::TikTokLive
-            && self.config.stream.key.trim().is_empty()
-        {
-            self.tiktok_then_stream = true;
-            if self.tiktok_job.is_none() {
-                self.start_tiktok(ctx, tiktok::RoomRequest::from_config(&self.config.stream));
-            }
-            if self.settings.is_none() {
-                self.open_settings_page(SettingsPage::Stream);
-            }
-            return;
-        }
         let server = self.config.stream.effective_server();
         let target = match parse_rtmp_url(&server, &self.config.stream.key) {
             Ok(target) => target,
@@ -1235,7 +1103,7 @@ impl App {
     fn stream_meta(&self) -> Option<StreamMeta> {
         let RecState::Active { session, encoding, .. } = &self.rec else { return None };
         let (width, height) = self.output_size(session);
-        let has_audio = self.system.is_some() || self.mic.is_some() || !self.app_inputs.is_empty() || self.phone_input().is_some();
+        let has_audio = self.system.is_some() || self.mic.is_some() || !self.app_inputs.is_empty();
         Some(StreamMeta {
             width,
             height,
@@ -1270,10 +1138,9 @@ impl App {
         self.finish_stop_streaming(ctx);
     }
 
-    /// Stops every stream target now (the TikTok room is closed too), and the recording that
+    /// Stops every stream target now, and the recording that
     /// auto-record started with the stream unless it is to go on.
     fn finish_stop_streaming(&mut self, ctx: &egui::Context) {
-        let tiktok = self.config.stream.service == StreamService::TikTokLive;
         let stop_recording = stream_ui::auto_record_stops_with_stream(self.stream_ui.auto_recording, self.config.keep_recording_when_stream_stops, self.is_recording());
         (self.stream_ui.flushing, self.stream_ui.auto_recording, self.stream_ui.primary_error) = (false, false, None);
         let RecState::Active { session, recording, replay, stream, extras, .. } = &mut self.rec else { return };
@@ -1285,31 +1152,11 @@ impl App {
             others.into_iter().for_each(StreamClient::stop);
         });
         let last_output = recording.is_none() && !*replay;
-        // TikTok keeps the room listed after its ingest disappears: viewers get a frozen
-        // frame and can still chat. Ending the stream ends the room as well.
-        if tiktok {
-            self.end_tiktok_live(ctx);
-        }
         if last_output {
             self.stop_session(ctx, StopReason::User);
         } else if stop_recording {
             self.stop_recording(ctx);
         }
-    }
-
-    /// Closes the TikTok room the stream was publishing to, in the background: it reuses the
-    /// Edge profile's session, the same one that created the room.
-    fn end_tiktok_live(&mut self, ctx: &egui::Context) {
-        if self.tiktok_end.is_some() {
-            return;
-        }
-        self.tiktok_end = Some(tiktok::EndJob::start(ctx.clone()));
-        self.set_status(
-            tr!("Cerrando el LIVE de TikTok…", "Ending the TikTok LIVE…"),
-            None,
-            false,
-        );
-        ctx.request_repaint();
     }
 
     /// Why files cannot go to the recordings folder, if they cannot.
@@ -1427,16 +1274,14 @@ impl App {
             .into_iter()
             .flatten()
             .chain(self.app_inputs.iter().map(|(_, i)| i))
-            .chain(self.phone.audio.as_ref())
             .map(|i| i.shared.clone())
             .collect();
-        self.phone.late_audio = false;
         // The tracks recorded: Track 1 alone, or each one a channel is sent to.
         let settings: Vec<audio::ChannelSettings> = inputs.iter().map(|i| i.settings()).collect();
         let tracks = audio::output_tracks(self.config.multi_track_audio, &settings);
         // The stream's encoder settings for a stream, and for recordings if asked: a stream can
         // then join the session at any time.
-        let stream_settings = for_stream || self.config.record_with_stream_settings;
+        let stream_settings = for_stream;
         let record = RecordConfig {
             quality: self.config.quality,
             resolution: self.config.resolution,
@@ -1726,9 +1571,7 @@ impl App {
                 }
             }
         }
-        self.poll_tiktok(ctx);
         self.split_upkeep(ctx);
-        self.upscale_upkeep(ctx);
         if let Some(e) = self.hotkeys.as_ref().and_then(GlobalHotkeys::take_error) {
             // The desktop took none of them: push-to-talk would keep Mic/Aux silent for good.
             self.set_push_to_talk(false);
@@ -1852,7 +1695,6 @@ impl App {
             match result {
                 Ok(path) => {
                     self.recording_finished(&path);
-                    self.queue_upscale(&path);
                     let msg = tr!("Grabación guardada en '{}'", "Recording saved to '{}'", crate::platform::sys::display_path(&path).display());
                     if self.config.notifications {
                         crate::platform::sys::notify(&msg);
@@ -1872,9 +1714,6 @@ impl App {
                 // A recording saved while the replay buffer goes on, a replay or a screenshot.
                 if let (false, Some(path)) = (status.error, &status.file) {
                     self.recording_finished(path);
-                    if status.recording {
-                        self.queue_upscale(path);
-                    }
                     if self.config.notifications {
                         crate::platform::sys::notify(&status.text);
                     }
@@ -1902,7 +1741,6 @@ impl App {
                 return;
             }
         }
-        self.auto_start_replay(ctx);
         if self.active_session().is_some_and(Session::is_finished) {
             return self.stop_session(ctx, StopReason::Ended);
         }
@@ -2027,240 +1865,6 @@ impl App {
         self.sync_hotkeys();
     }
 
-    /// Opens the TikTok login window; the worker fills the server and key when it is done.
-    fn start_tiktok(&mut self, ctx: &egui::Context, request: tiktok::RoomRequest) {
-        if self.tiktok_job.is_some() {
-            return;
-        }
-        // The previous room is still being closed in Edge; one browser at a time.
-        if self.tiktok_end.is_some() {
-            self.set_status(
-                tr!(
-                    "Terminando el LIVE de TikTok: espera un momento.",
-                    "Ending the TikTok LIVE: wait a moment."
-                ),
-                None,
-                false,
-            );
-            return;
-        }
-        self.tiktok_state = TikTokState::Working { stage: TikTokStage::Opening };
-        self.tiktok_job = Some(tiktok::Job::start(request, ctx.clone()));
-        self.set_status(
-            tr!("Abriendo TikTok en Microsoft Edge…", "Opening TikTok in Microsoft Edge…"),
-            None,
-            false,
-        );
-        ctx.request_repaint();
-    }
-
-    fn cancel_tiktok(&mut self) {
-        if let Some(job) = self.tiktok_job.take() {
-            job.cancel();
-        }
-        self.tiktok_state = TikTokState::Idle;
-        self.tiktok_then_stream = false;
-    }
-
-    /// Reports the room closing once TikTok answers.
-    fn poll_tiktok_end(&mut self, ctx: &egui::Context) {
-        let Some(job) = &self.tiktok_end else { return };
-        let event = match job.rx.try_recv() {
-            Ok(event) => event,
-            Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => tiktok::EndEvent::Failed(
-                tr!(
-                    "Se detuvo el cierre del LIVE de TikTok.",
-                    "Ending the TikTok LIVE stopped."
-                )
-                .to_owned(),
-            ),
-        };
-        self.tiktok_end = None;
-        match event {
-            tiktok::EndEvent::Ended => {
-                // A TikTok key belongs to one live: keeping it would only fail the next start.
-                if self.config.stream.service == StreamService::TikTokLive {
-                    self.config.stream.key.clear();
-                    if let Some(dialog) = &mut self.settings {
-                        dialog.draft.stream.key.clear();
-                    }
-                }
-                self.tiktok_state = TikTokState::Idle;
-                self.set_status(
-                    tr!(
-                        "LIVE de TikTok cerrado: los espectadores ya no ven la sala.",
-                        "TikTok LIVE ended: viewers no longer see the room."
-                    ),
-                    None,
-                    false,
-                );
-            }
-            tiktok::EndEvent::Failed(error) => {
-                self.set_status(tr!("TikTok: {}", "TikTok: {}", error), None, true);
-            }
-        }
-        ctx.request_repaint();
-    }
-
-    /// Receives the login worker's stages; on a room, copies TikTok's server and key into the
-    /// stream settings (and the open dialog's draft), then starts the stream if that is what
-    /// the Start Streaming button asked for.
-    fn poll_tiktok(&mut self, ctx: &egui::Context) {
-        self.poll_tiktok_end(ctx);
-        self.tiktok_ui.poll();
-        let mut events = Vec::new();
-        let mut finished = false;
-        if let Some(job) = &self.tiktok_job {
-            loop {
-                match job.rx.try_recv() {
-                    Ok(event) => events.push(event),
-                    Err(mpsc::TryRecvError::Empty) => break,
-                    Err(mpsc::TryRecvError::Disconnected) => {
-                        finished = true;
-                        break;
-                    }
-                }
-            }
-            if events
-                .iter()
-                .any(|event| matches!(event, TikTokEvent::Ready(_) | TikTokEvent::Failed(_)))
-            {
-                finished = true;
-            }
-        }
-        if events.is_empty() && !finished {
-            return;
-        }
-        let mut start_stream = false;
-        for event in events {
-            match event {
-                TikTokEvent::Stage(stage) => self.tiktok_state = TikTokState::Working { stage },
-                TikTokEvent::Ready(room) => {
-                    let server = room.server.clone();
-                    let key = room.key.clone();
-                    // Through switch_service: the target it replaces is kept in its own profile.
-                    self.config.stream.switch_service(StreamService::TikTokLive);
-                    self.config.stream.server = server.clone();
-                    self.config.stream.key = key.clone();
-                    if let Some(dialog) = &mut self.settings {
-                        dialog.draft.stream.switch_service(StreamService::TikTokLive);
-                        dialog.draft.stream.server = server;
-                        dialog.draft.stream.key = key;
-                    }
-                    self.tiktok_state = TikTokState::Ready { room, at: Instant::now() };
-                    self.set_status(
-                        tr!(
-                            "Clave de TikTok lista. Inicia la transmisión en los próximos 5 minutos.",
-                            "TikTok stream key ready. Start streaming within 5 minutes."
-                        ),
-                        None,
-                        false,
-                    );
-                    start_stream = self.tiktok_then_stream;
-                }
-                TikTokEvent::Failed(error) => {
-                    self.tiktok_state = TikTokState::Failed(error.clone());
-                    self.set_status(
-                        tr!("TikTok: {}", "TikTok: {}", error),
-                        None,
-                        true,
-                    );
-                }
-            }
-        }
-        if finished {
-            self.tiktok_job = None;
-            if matches!(&self.tiktok_state, TikTokState::Working { .. }) {
-                self.tiktok_state = TikTokState::Idle;
-            }
-        }
-        ctx.request_repaint();
-        if start_stream {
-            self.tiktok_then_stream = false;
-            // Start Streaming opened this dialog only to show the sign-in.
-            if self.settings.as_ref().is_some_and(|dialog| dialog.page == SettingsPage::Stream) {
-                self.settings = None;
-                self.sync_hotkeys();
-            }
-            self.start_streaming(ctx);
-        }
-    }
-
-    /// The TikTok block's texts and state, for the settings page.
-    fn tiktok_view(&self) -> TikTokView {
-        let busy = self.tiktok_job.is_some();
-        match &self.tiktok_state {
-            TikTokState::Idle => TikTokView {
-                busy,
-                ready: false,
-                error: false,
-                status: tr!(
-                    "Inicia sesión para obtener la clave automáticamente.",
-                    "Log in to get the stream key automatically."
-                )
-                .to_owned(),
-                detail: tr!(
-                    "Se abre una ventana de Microsoft Edge. La cuenta necesita acceso a LIVE y la clave se rellena aquí al terminar.",
-                    "A Microsoft Edge window opens. The account needs LIVE access and the key is filled in here when done."
-                )
-                .to_owned(),
-            },
-            TikTokState::Working { stage } => TikTokView {
-                busy,
-                ready: false,
-                error: false,
-                status: match stage {
-                    TikTokStage::Opening => {
-                        tr!("Abriendo Microsoft Edge…", "Opening Microsoft Edge…").to_owned()
-                    }
-                    TikTokStage::WaitingForLogin => {
-                        tr!("Esperando el inicio de sesión en TikTok…", "Waiting for the TikTok sign-in…").to_owned()
-                    }
-                    TikTokStage::CreatingRoom => {
-                        tr!("Creando la sala en vivo…", "Creating the live room…").to_owned()
-                    }
-                },
-                detail: tr!(
-                    "Termina de iniciar sesión en la ventana de Edge. Esta ventana sigue esperando.",
-                    "Finish signing in in the Edge window. This window keeps waiting."
-                )
-                .to_owned(),
-            },
-            TikTokState::Ready { room, at } => {
-                let expired = at.elapsed() > Duration::from_secs(4 * 60 + 30);
-                TikTokView {
-                    busy,
-                    ready: !expired,
-                    error: false,
-                    status: if expired {
-                        tr!("La clave puede haber caducado. Obtén una nueva.", "The key may have expired. Get a new one.").to_owned()
-                    } else {
-                        tr!("Clave de transmisión lista.", "Stream key ready.").to_owned()
-                    },
-                    detail: room.share_url.clone().unwrap_or_else(|| {
-                        tr!(
-                            "El servidor y la clave ya están rellenos; pulsa Aceptar y luego Iniciar transmisión.",
-                            "The server and key are filled in; press OK and then Start Streaming."
-                        )
-                        .to_owned()
-                    }),
-                }
-            }
-            TikTokState::Failed(error) => TikTokView {
-                busy,
-                ready: false,
-                error: true,
-                status: error.clone(),
-                detail: tr!(
-                    "Vuelve a intentarlo, o usa Personalizado (RTMP / RTMPS) con la clave del TikTok LIVE Center.",
-                    "Try again, or use Custom (RTMP / RTMPS) with the key from TikTok LIVE Center."
-                )
-                .to_owned(),
-            },
-        }
-    }
-
     fn apply_settings(&mut self, new: Config) {
         let old = self.config.clone();
         // Only Settings' fields come from its draft. Hotkeys and completed jobs can change
@@ -2272,12 +1876,9 @@ impl App {
         c.notifications = new.notifications;
         c.confirm_stream_start = new.confirm_stream_start;
         c.confirm_stream_stop = new.confirm_stream_stop;
-        c.record_with_stream_settings = new.record_with_stream_settings;
         c.auto_record_when_streaming = new.auto_record_when_streaming;
         c.keep_recording_when_stream_stops = new.keep_recording_when_stream_stops;
-        c.auto_start_replay_on_launch = new.auto_start_replay_on_launch;
         c.check_updates = new.check_updates;
-        c.hide_from_capture = new.hide_from_capture;
         c.quality = new.quality;
         c.replay_seconds = new.replay_seconds;
         c.stream = new.stream;
@@ -2316,9 +1917,7 @@ impl App {
         let system_changed = (old.system_audio, &old.system_device) != (c.system_audio, &c.system_device) || on_other(&self.system, self.system_device());
         let mic_changed = (old.mic, &old.mic_device) != (c.mic, &c.mic_device) || on_other(&self.mic, connected(&c.mic_device, &self.mic_devices));
         if old.language != c.language {
-            if let Some(warning) = apply_language(&self.ctx, c.language, crate::platform::sys::cjk_font) {
-                self.set_status(warning, None, true);
-            }
+            i18n::set(c.language.unwrap_or_else(Language::system));
             crate::scene::localize_default_names(&mut self.config.scenes);
             // Source names are translated ("Pantalla 1" / "Display 1").
             self.refresh_source_list();
@@ -2418,7 +2017,7 @@ impl App {
     /// a running session excludes it; idle, it stays visible so screenshots (Snipping Tool,
     /// Print Screen, another app) show the window rather than a transparent hole.
     fn apply_capture_visibility(&mut self) {
-        let exclude = self.config.hide_from_capture && self.is_session_active();
+        let exclude = self.is_session_active();
         if self.capture_excluded == exclude {
             return;
         }
@@ -2469,12 +2068,7 @@ impl App {
                 if ui.checkbox(&mut self.stream_ui.stats_open, tr!("Estadísticas", "Stats")).clicked() {
                     ui.close();
                 }
-                if ui.button(tr!("Duplicación del teléfono (Android y iOS)…", "Phone Mirroring (Android & iOS)…")).clicked() {
-                    self.open_phone_window();
-                    ui.close();
-                }
             });
-            self.profile_menu(ui, frame);
         });
     }
 
@@ -2896,7 +2490,6 @@ impl App {
                     self.stream_ui.stats_open = true;
                 }
                 self.telemetry_labels(ui);
-                self.upscale_indicator(ui);
                 if let Some(release) = &self.update {
                     let text = tr!("Nueva versión {} disponible", "New version {} available", release.version);
                     let link = ui.add(egui::Label::new(RichText::new(text).small().color(ACCENT_BRIGHT).underline()).sense(Sense::click()));
@@ -2906,26 +2499,6 @@ impl App {
                 }
             });
         });
-    }
-
-    /// The upscale running (how far) or waiting, and a button cancelling them (laid out right to
-    /// left).
-    fn upscale_indicator(&mut self, ui: &mut egui::Ui) {
-        use crate::upscale::View;
-        let Some(view) = self.upscaler.view() else { return };
-        separator_dot(ui);
-        if ui.small_button("×").on_hover_text(tr!("Cancelar el escalado", "Cancel the upscale")).clicked() {
-            self.upscaler.cancel_all();
-        }
-        let text = match view {
-            View::Running { tag, percent, queued: 0 } => tr!("Escalando {} · {}%", "Upscaling {} · {}%", tag, percent),
-            View::Running { tag, percent, queued } => format!("{} (+{queued})", tr!("Escalando {} · {}%", "Upscaling {} · {}%", tag, percent)),
-            View::Queued(n) => tr!("Escalado en cola ({})", "Upscale queued ({})", n),
-        };
-        ui.label(telemetry(text, ACCENT_BRIGHT)).on_hover_text(tr!(
-            "Solo se ejecuta mientras no se graba ni se transmite.",
-            "Runs only while nothing is recording or streaming."
-        ));
     }
 
     /// Output rate and encoder while a session runs, free disk space, and the microphone warning
@@ -3027,16 +2600,6 @@ impl App {
         }
         // A recording may have started or stopped since the dialog opened.
         self.sync_hotkeys();
-        // Read before the dialog borrows the app: the TikTok block shows the login's progress.
-        let tiktok = self
-            .settings
-            .as_ref()
-            .filter(|dialog| {
-                dialog.page == SettingsPage::Stream && dialog.draft.stream.service == StreamService::TikTokLive
-            })
-            .map(|_| self.tiktok_view());
-        let mut tiktok_action = None;
-        let mut refresh_catalog = false;
         let Some(dialog) = &mut self.settings else { return };
         let recording = matches!(self.rec, RecState::Active { .. });
         // Read before the dialog runs: Escape there ends the wait for a hotkey, and must not then
@@ -3050,7 +2613,6 @@ impl App {
                 ui.heading(tr!("Ajustes", "Settings"));
                 ui.add_space(8.0);
                 // Fixed body size: a modal has unbounded height, so nothing may grow to fill it.
-                // The stream page carries the TikTok block on top of its two grids.
                 let body = if dialog.page == SettingsPage::Stream { 452.0 } else { 356.0 };
                 ui.horizontal_top(|ui| {
                     ui.allocate_ui_with_layout(vec2(130.0, body), Layout::top_down(Align::Min), |ui| {
@@ -3085,7 +2647,6 @@ impl App {
                                     &self.system_devices,
                                     &self.mic_devices,
                                     frame,
-                                    TikTokPage { view: tiktok.as_ref(), action: &mut tiktok_action, state: &mut self.tiktok_ui, refresh_catalog: &mut refresh_catalog },
                                 );
                             });
                         });
@@ -3107,23 +2668,6 @@ impl App {
         if response.should_close() && decision.is_none() && !capturing {
             decision = Some(false);
         }
-        if refresh_catalog {
-            self.tiktok_ui.refresh(ctx);
-        }
-        if let Some(action) = tiktok_action {
-            match action {
-                TikTokAction::Login => {
-                    // The room as set in the dialog: its title, topic and game.
-                    let request = self
-                        .settings
-                        .as_ref()
-                        .map(|dialog| tiktok::RoomRequest::from_config(&dialog.draft.stream))
-                        .unwrap_or_default();
-                    self.start_tiktok(ctx, request);
-                }
-                TikTokAction::Cancel => self.cancel_tiktok(),
-            }
-        }
         match decision {
             Some(true) => {
                 let draft = self.settings.take().expect("dialog is open").draft;
@@ -3131,8 +2675,6 @@ impl App {
                 self.sync_hotkeys();
             }
             Some(false) => {
-                // The dialog is the only place that shows the login: closing it abandons the wait.
-                self.cancel_tiktok();
                 self.settings = None;
                 self.sync_hotkeys();
             }
@@ -3143,15 +2685,11 @@ impl App {
     /// The question about Start / Stop Streaming, if one is open: Confirm or Cancel (Escape).
     fn confirm_dialog(&mut self, ctx: &egui::Context) {
         let Some(confirm) = self.confirm else { return };
-        let tiktok = self.config.stream.service == StreamService::TikTokLive;
         let stream = &self.config.stream;
         let (title, body, ok): (String, Vec<String>, &str) = match confirm {
             Confirm::StartStream => (tr!("¿Iniciar la transmisión?", "Start streaming?").to_owned(), Vec::new(), tr!("Confirmar", "Confirm")),
             Confirm::StopStream => {
-                let mut body = vec![tr!("Los espectadores dejarán de ver la transmisión.", "Viewers will stop seeing the stream.").to_owned()];
-                if tiktok {
-                    body.push(tr!("También se cerrará la sala del LIVE de TikTok.", "The TikTok LIVE room will also be closed.").to_owned());
-                }
+                let body = vec![tr!("Los espectadores dejarán de ver la transmisión.", "Viewers will stop seeing the stream.").to_owned()];
                 (tr!("¿Detener la transmisión?", "Stop streaming?").to_owned(), body, tr!("Confirmar", "Confirm"))
             }
             Confirm::StreamConflict(c) if !c.codec.streamable() => (
@@ -3338,24 +2876,13 @@ fn file_dialog(frame: &eframe::Frame) -> rfd::FileDialog {
     if cfg!(windows) { dialog.set_parent(frame) } else { dialog }
 }
 
-/// What the Stream page needs for TikTok LIVE: the session as shown, the action the user asked
-/// for, the page's own state, and whether the category list should be fetched again.
-struct TikTokPage<'a> {
-    view: Option<&'a TikTokView>,
-    action: &'a mut Option<TikTokAction>,
-    state: &'a mut tiktok_ui::TikTokUi,
-    refresh_catalog: &'a mut bool,
-}
-
 fn settings_page(
     ui: &mut egui::Ui,
     dialog: &mut SettingsDialog,
     system: &[Device],
     mic: &[Device],
     frame: &eframe::Frame,
-    tiktok_page: TikTokPage<'_>,
 ) {
-    let TikTokPage { view: tiktok, action: tiktok_action, state: tiktok_ui, refresh_catalog } = tiktok_page;
     let SettingsDialog { draft: c, page, capturing, show_stream_key, source } = dialog;
     let source = *source;
     let grid = |id: &str| egui::Grid::new(id).num_columns(2).spacing([16.0, 10.0]);
@@ -3365,14 +2892,9 @@ fn settings_page(
             grid("general").show(ui, |ui| {
                 ui.label(tr!("Idioma", "Language"));
                 let options: Vec<_> = std::iter::once(None).chain(Language::ALL.map(Some)).collect();
-                // Japanese and Chinese names are boxes unless a font for them is loaded.
-                let body = egui::TextStyle::Body.resolve(ui.style());
-                let names = Language::ALL.map(|l| {
-                    if ui.ctx().fonts_mut(|f| f.has_glyphs(&body, l.name())) { l.name() } else { l.english_name() }
-                });
                 let name = |l: Option<Language>| match l {
                     None => tr!("Automático (idioma del sistema)", "Automatic (system language)").to_owned(),
-                    Some(l) => names[Language::ALL.iter().position(|&a| a == l).unwrap_or_default()].to_owned(),
+                    Some(l) => l.name().to_owned(),
                 };
                 combo(ui, "language", &mut c.language, &options, name, 260.0);
                 ui.end_row();
@@ -3394,7 +2916,6 @@ fn settings_page(
                     ui.add_enabled_ui(c.auto_record_when_streaming, |ui| {
                         ui.checkbox(&mut c.keep_recording_when_stream_stops, tr!("Seguir grabando al detener la transmisión", "Keep recording when the stream stops"));
                     });
-                    ui.checkbox(&mut c.auto_start_replay_on_launch, tr!("Iniciar el búfer de repetición al abrir", "Start the replay buffer at launch"));
                 });
                 ui.end_row();
                 // Neither applies on Linux: the Flatpak has no network access, and Wayland
@@ -3402,9 +2923,6 @@ fn settings_page(
                 if cfg!(windows) {
                     ui.label(tr!("Actualizaciones", "Updates"));
                     ui.checkbox(&mut c.check_updates, tr!("Buscar versiones nuevas al iniciar", "Check for new versions at startup"));
-                    ui.end_row();
-                    ui.label(tr!("Captura", "Capture"));
-                    ui.checkbox(&mut c.hide_from_capture, tr!("Ocultar RustKam de la captura de pantalla", "Hide RustKam from screen capture"));
                     ui.end_row();
                 }
             });
@@ -3451,47 +2969,7 @@ fn settings_page(
                     }
                 });
                 ui.end_row();
-                if c.stream.service == StreamService::TikTokLive {
-                    ui.label(tr!("Título del directo", "Live Title"));
-                    ui.add(
-                        egui::TextEdit::singleline(&mut c.stream.tiktok_title)
-                            .hint_text("Live")
-                            .desired_width(280.0),
-                    )
-                    .on_hover_text(tr!(
-                        "El título con el que se crea la sala en TikTok.",
-                        "The title the TikTok room is created with."
-                    ));
-                    ui.end_row();
-                    tiktok_ui::topic_rows(ui, &mut c.stream, tiktok_ui, refresh_catalog);
-                }
             });
-            if c.stream.service == StreamService::TikTokLive {
-                ui.add_space(4.0);
-                group_title(ui, "TikTok LIVE");
-                if let Some(view) = tiktok {
-                    ui.horizontal(|ui| {
-                        if view.busy {
-                            ui.spinner();
-                            if ui.button(tr!("Cancelar", "Cancel")).clicked() {
-                                *tiktok_action = Some(TikTokAction::Cancel);
-                            }
-                        } else {
-                            let text = if view.error {
-                                tr!("Reintentar", "Retry")
-                            } else {
-                                tr!("Iniciar sesión y obtener la clave", "Sign In and Get the Key")
-                            };
-                            if toned_button(ui, Tone::Primary, text, Vec2::ZERO).clicked() {
-                                *tiktok_action = Some(TikTokAction::Login);
-                            }
-                        }
-                        let color = if view.error { RED } else if view.ready { GREEN } else { TEXT };
-                        ui.add(egui::Label::new(RichText::new(&view.status).small().color(color)).wrap());
-                    });
-                    ui.add(egui::Label::new(RichText::new(&view.detail).small().color(TEXT_SECONDARY)).wrap());
-                }
-            }
             ui.add_space(8.0);
             group_title(ui, tr!("Codificación en vivo", "Live Encoding"));
             grid("stream_encoding").show(ui, |ui| {
@@ -3548,10 +3026,6 @@ fn settings_page(
                 output_ui::encoder_rows(ui, c);
                 let scene = c.scenes.get(c.active_scene).map(|s| s.name.clone()).unwrap_or_default();
                 output_ui::file_rows(ui, c, &scene);
-                ui.label("");
-                ui.checkbox(&mut c.record_with_stream_settings, tr!("Grabar con los ajustes de la transmisión", "Record with the stream's encoder settings"))
-                    .on_hover_text(tr!("Así una transmisión puede unirse a una grabación en curso sin reiniciarla.", "A stream can then join a running recording without restarting it."));
-                ui.end_row();
             });
             ui.add_space(8.0);
             group_title(ui, tr!("Búfer de repetición", "Replay Buffer"));
@@ -3561,8 +3035,6 @@ fn settings_page(
                 ui.end_row();
             });
             ui.add_space(8.0);
-            group_title(ui, tr!("Escalado tras la grabación", "Post-Recording Upscale"));
-            grid("upscale").show(ui, |ui| output_ui::upscale_rows(ui, c, frame));
         }
         SettingsPage::Audio => {
             group_title(ui, tr!("Dispositivos de audio globales", "Global Audio Devices"));
@@ -3676,23 +3148,12 @@ fn settings_page(
             c.hotkeys.scenes = scene_keys;
             ui.add_space(6.0);
             ui.label(RichText::new(tr!("Funcionan aunque RustKam esté minimizado o en segundo plano.", "They work even when RustKam is minimized or in the background.")).small().color(TEXT_SECONDARY));
-            #[cfg(target_os = "linux")]
-            ui.label(
-                RichText::new(tr!(
-                    "El escritorio guarda los atajos: RustKam le propone estos, y se pueden cambiar en la configuración del sistema.",
-                    "The desktop keeps the shortcuts: RustKam proposes these, and they can be changed in the system settings."
-                ))
-                .small()
-                .color(TEXT_SECONDARY),
-            );
         }
     }
 }
 
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.phone_upkeep();
-        self.phone_pro_upkeep(ctx);
         self.poll(ctx);
         self.audio_upkeep();
         self.save_changed_settings();
@@ -3753,11 +3214,8 @@ impl eframe::App for App {
             .show(ui, |ui| self.preview_area(ui));
         self.properties_window(&ctx);
         self.audio_filters_window(&ctx);
-        self.font_browser_window(&ctx);
         self.stats_window(&ctx);
-        self.phone_window(&ctx);
         self.settings_dialog(&ctx, frame);
-        self.profile_dialog(&ctx);
         self.confirm_dialog(&ctx);
         self.update_dialog(&ctx);
     }
@@ -3778,21 +3236,20 @@ impl eframe::App for App {
             let _ = job.join();
         }
         // FFmpeg stopped, and its unfinished file deleted.
-        drop(std::mem::take(&mut self.upscaler));
     }
 }
 
 fn saved(text: String, file: PathBuf) -> Status {
-    Status { text, file: Some(file), error: false, recording: false }
+    Status { text, file: Some(file), error: false }
 }
 
 /// A recording, or a part of one, saved.
 fn saved_recording(text: String, file: PathBuf) -> Status {
-    Status { recording: true, ..saved(text, file) }
+    Status { ..saved(text, file) }
 }
 
 fn failed(text: String) -> Status {
-    Status { text, file: None, error: true, recording: false }
+    Status { text, file: None, error: true }
 }
 
 /// Never leaves the MP4 half-written when the app closes mid-recording or mid-save. Returns the
@@ -4305,29 +3762,6 @@ fn output_combo(ui: &mut egui::Ui, id: &str, device: &mut Option<String>, device
     });
 }
 
-/// Sets the interface language and the fonts it needs. The bundled fonts have no Chinese or
-/// Japanese characters, so those take the system's; without one the text would be empty boxes,
-/// so RustKam shows in English and says why.
-fn apply_language(
-    ctx: &egui::Context,
-    choice: Option<Language>,
-    cjk_font: impl FnOnce(Language) -> Option<(Vec<u8>, u32)>,
-) -> Option<String> {
-    let language = choice.unwrap_or_else(Language::system);
-    let mut fonts = egui::FontDefinitions::default();
-    let font = if language.needs_cjk_font() { cjk_font(language) } else { None };
-    let found = font.is_some() || !language.needs_cjk_font();
-    if let Some((bytes, index)) = font {
-        fonts.font_data.insert("cjk".into(), Arc::new(egui::FontData::from_blob(Arc::new(bytes), index)));
-        for family in fonts.families.values_mut() {
-            family.push("cjk".into());
-        }
-    }
-    ctx.set_fonts(fonts);
-    i18n::set(if found { language } else { Language::English });
-    (!found).then(|| format!("No font with {} characters was found, so RustKam shows in English.", language.english_name()))
-}
-
 /// "(Ctrl+Alt+R)" or "(Ctrl+Alt+R, F9)" for tooltips, or nothing when unassigned.
 fn hotkey_hint(first: &Option<String>, second: &Option<String>) -> String {
     let set: Vec<&str> = [first, second].into_iter().filter_map(|h| h.as_deref()).collect();
@@ -4755,13 +4189,6 @@ mod tests {
             saved_settings: String::new(),
             settings_checked: Instant::now(),
             settings_error: None,
-            tiktok_job: None,
-            tiktok_end: None,
-            tiktok_state: TikTokState::Idle,
-            tiktok_ui: Default::default(),
-            profile_ui: Default::default(),
-            font_ui: Default::default(),
-            tiktok_then_stream: false,
             camera_ended_shown: false,
             meters: Vec::new(),
             meter_last: Instant::now(),
@@ -4795,13 +4222,11 @@ mod tests {
             update_dialog: false,
             updating: Updating::No,
             jobs: Vec::new(),
-            upscaler: Default::default(),
             named: HashSet::new(),
             confirm: None,
             restart_outputs: None,
             telemetry: Telemetry::default(),
             scene_ui: SceneUi::default(),
-            phone: Default::default(),
             stream_ui: StreamUi::default(),
         }
     }
@@ -5387,7 +4812,7 @@ mod tests {
         let mut files = vec![src.join("app.rs")];
         files.extend(std::fs::read_dir(src.join("app")).unwrap().map(|e| e.unwrap().path()));
         let sources: Vec<String> = files.iter().map(|f| std::fs::read_to_string(f).unwrap()).collect();
-        assert!(sources.len() >= 7, "app.rs and its modules");
+        assert!(sources.len() >= 2, "app.rs and its modules");
         let mut chars: Vec<char> = sources
             .iter()
             .flat_map(|s| s.lines())
@@ -5415,8 +4840,7 @@ mod tests {
         let pages = [SettingsPage::General, SettingsPage::Stream, SettingsPage::Output, SettingsPage::Audio, SettingsPage::Video, SettingsPage::Hotkeys];
         // The Hotkeys page also while its first and push-to-talk rows wait for a key, and while a second
         // combination is being added (row 14: push-to-talk's).
-        // The Stream page also with TikTok LIVE chosen (its category and game rows), and the Output
-        // and Video pages with HEVC, a split, a custom size and 120 fps (their notes).
+        // The Output and Video pages with HEVC, a split, a custom size and 120 fps (their notes).
         let cases = pages.map(|page| (page, None, false)).into_iter().chain([
             (SettingsPage::Hotkeys, Some(0), false),
             (SettingsPage::Hotkeys, Some(6), false),
@@ -5427,12 +4851,8 @@ mod tests {
         ]);
         let cases: Vec<_> = cases.collect();
         let mut other = Config::default();
-        other.stream.switch_service(StreamService::TikTokLive);
-        other.stream.tiktok_game_tag_id = Some(1);
-        other.stream.tiktok_game_tag_name = "Mobile Legends: Bang Bang".into();
         (other.video_codec, other.split_mode, other.resolution, other.fps) = (VideoCodec::Hevc, crate::config::SplitMode::BY_SIZE, Resolution::CUSTOM_DEFAULT, 120);
         other.recording_bitrate_kbps = Some(30_000);
-        other.post_upscale.enabled = true;
         for language in Language::ALL {
             i18n::set(language);
             let mut widths = Vec::new();
@@ -5604,35 +5024,6 @@ mod tests {
                 .fold(f32::NEG_INFINITY, f32::max);
             let width = right - title_pos.x;
             assert!(width <= MAX_DIALOG_WIDTH + 0.5, "{language:?}: the dialog content is {width} wide");
-        }
-        i18n::set(Language::Spanish);
-    }
-
-    #[test]
-    fn chinese_or_japanese_without_a_font_shows_in_english() {
-        let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
-        let ctx = egui::Context::default();
-        let warning = apply_language(&ctx, Some(Language::Japanese), |_| None);
-        assert_eq!(i18n::current(), Language::English);
-        assert!(warning.is_some_and(|w| w.contains("Japanese")));
-        let warning = apply_language(&ctx, Some(Language::German), |_| panic!("German needs no extra font"));
-        assert_eq!((warning, i18n::current()), (None, Language::German));
-        i18n::set(Language::Spanish);
-    }
-
-    #[test]
-    fn the_system_font_draws_chinese_and_japanese() {
-        let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
-        for language in [Language::Japanese, Language::ChineseSimplified, Language::ChineseTraditional] {
-            // Not every machine has one; then the test above covers what happens.
-            let Some(font) = crate::platform::sys::cjk_font(language) else { continue };
-            let ctx = egui::Context::default();
-            assert_eq!(apply_language(&ctx, Some(language), |_| Some(font)), None);
-            // Fonts change at the next pass.
-            ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
-            let font_id = FontId::proportional(14.0);
-            assert!(ctx.fonts_mut(|f| f.has_glyphs(&font_id, language.name())), "{language:?}");
-            assert!(ctx.fonts_mut(|f| f.has_glyphs(&font_id, tr!("Ajustes", "Settings"))), "{language:?}");
         }
         i18n::set(Language::Spanish);
     }

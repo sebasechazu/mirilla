@@ -256,10 +256,24 @@ fn decode_text(bytes: &[u8]) -> String {
 }
 
 /// A text layer's look, in pixels of the canvas it is drawn on.
+/// Font family name GDI is asked for (Segoe UI when none is named).
+fn face_name(family: &str) -> String {
+    let family = family.trim();
+    let family = if family.is_empty() { "Segoe UI" } else { family };
+    let mut units = 0;
+    family
+        .chars()
+        .take_while(|c| {
+            units += c.len_utf16();
+            units <= 31
+        })
+        .collect()
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextLook {
     pub size: f32,
-    /// The face GDI is asked for (`fonts::face_name`: Segoe UI when none is named).
+    /// The face GDI is asked for (`face_name`: Segoe UI when none is named).
     pub font_family: String,
     pub bold: bool,
     pub italic: bool,
@@ -278,7 +292,7 @@ impl TextLook {
         let k = canvas_height as f32 / REFERENCE_HEIGHT;
         Self {
             size: (item.font_size * k).clamp(6.0, 512.0),
-            font_family: crate::fonts::face_name(&item.font_family),
+            font_family: face_name(&item.font_family),
             bold: item.bold,
             italic: item.italic,
             color: item.color,
@@ -400,7 +414,7 @@ pub fn draw_text(text: &str, look: &TextLook) -> Result<Bitmap, String> {
             return Err(tr!("no se pudo dibujar el texto", "could not draw the text").into());
         }
         let weight = if look.bold { 700 } else { 400 };
-        let face = windows::core::HSTRING::from(crate::fonts::face_name(&look.font_family));
+        let face = windows::core::HSTRING::from(face_name(&look.font_family));
         let italic = u32::from(look.italic);
         let font = CreateFontW(-(look.size.round() as i32), 0, 0, 0, weight, italic, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH.0 as u32, &face);
         let old_font = SelectObject(dc, font.into());
@@ -507,7 +521,7 @@ impl OverlayCache {
                 };
                 // With the fonts' generation: a font arriving (downloaded, imported) or leaving
                 // changes how the same name draws.
-                let key = format!("text:{look:?}:{content:?}:{}", crate::fonts::generation());
+                let key = format!("text:{look:?}:{content:?}");
                 (key, Box::new(move || draw_text(&content?, &look)))
             }
             _ => return None,
@@ -842,8 +856,6 @@ mod tests {
         }
         let italic = cache.bitmap(&item, 720).unwrap();
         assert_ne!(italic.id, consolas.id);
-        crate::fonts::changed();
-        assert_ne!(cache.bitmap(&item, 720).unwrap().id, italic.id, "a new font may change how the name draws");
         let missing = SceneItem { id: 10, kind: LayerKind::Image(crate::scene::ImageItem { path: "no such file.png".into() }), ..item };
         assert!(cache.bitmap(&missing, 720).is_none());
         assert!(cache.error(10).is_some());

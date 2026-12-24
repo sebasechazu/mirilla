@@ -4,32 +4,19 @@ mod i18n;
 
 mod app;
 mod audio;
-mod browser;
 mod camera;
 mod capture;
 mod config;
 mod dsp;
-mod fonts;
 mod media;
 mod mp4;
 mod overlay;
-mod phone;
-mod phone_tools;
-mod profiles;
 pub mod rtmp;
-mod qr;
-mod rtmp_ingest;
 mod scene;
-mod tiktok;
 mod hotkeys;
 mod tray;
 mod update;
-mod upscale;
 
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "linux")]
-use linux as platform;
 #[cfg(windows)]
 mod win;
 #[cfg(windows)]
@@ -43,8 +30,6 @@ const ICON_RGBA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/icon64.rgba")
 const TRAY_ICON_RGBA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/icon32.rgba"));
 
 fn main() -> eframe::Result {
-    #[cfg(target_os = "linux")]
-    platform::sys::register_app();
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--selftest") {
         platform::sys::attach_console();
@@ -73,10 +58,6 @@ fn main() -> eframe::Result {
         .with_inner_size(place.map_or([1180.0, 800.0], |w| w.size))
         .with_min_inner_size([900.0, 620.0])
         .with_maximized(place.is_some_and(|w| w.maximized));
-    // The desktop matches the window to the registered app by this id; GNOME only lets the
-    // focused app ask for permissions (camera access).
-    #[cfg(target_os = "linux")]
-    let viewport = viewport.with_app_id(platform::APP_ID);
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     let result = eframe::run_native("rustkam", options, Box::new(|cc| Ok(Box::new(app::App::new(cc, config)))));
     // After the window and everything in it are gone, the installer can replace this copy.
@@ -180,13 +161,6 @@ fn selftest(args: &[String]) -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(500));
         #[cfg(windows)]
         session.shared.push_camera(&camera::CameraFrame { width: 320, height: 240, bgra: [255u8, 0, 255, 255].repeat(320 * 240) });
-        #[cfg(target_os = "linux")]
-        if let Some(enc) = session.shared.encoder.lock().unwrap().as_ref()
-            && let Some(rect) = enc.overlay_rect((320, 240))
-        {
-            let magenta = [255u8, 0, 255, 255].repeat(rect.2 as usize * rect.3 as usize);
-            enc.push_overlay(rect, &magenta);
-        }
     }
     std::thread::sleep(third);
     if pause {

@@ -33,8 +33,15 @@ pub const REFERENCE_HEIGHT: f32 = 1080.0;
 #[serde(default)]
 pub struct Scene {
     pub name: String,
-    /// Bottom to top.
+    /// Bottom to top. A layer of a kind removed in a later version is dropped on loading, so
+    /// settings from an older one still load.
+    #[serde(deserialize_with = "lenient_items")]
     pub items: Vec<SceneItem>,
+}
+
+fn lenient_items<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<SceneItem>, D::Error> {
+    let values = Vec::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(values.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
 }
 
 impl Default for Scene {
@@ -160,10 +167,6 @@ pub enum LayerKind {
     Webcam(WebcamItem),
     Image(ImageItem),
     Text(TextItem),
-    /// A web page (an alert or widget), drawn by a headless browser with its background clear.
-    Browser(BrowserItem),
-    /// A phone's screen, from Phone Mirroring's receiver (Android or iPhone).
-    PhoneMirror(PhoneMirrorItem),
 }
 
 impl LayerKind {
@@ -193,64 +196,8 @@ impl LayerKind {
             Self::Webcam(_) => tr!("Dispositivo de captura de vídeo", "Video Capture Device"),
             Self::Image(_) => tr!("Imagen", "Image"),
             Self::Text(_) => tr!("Texto", "Text"),
-            Self::Browser(_) => tr!("Navegador", "Browser"),
-            Self::PhoneMirror(_) => tr!("Duplicación del teléfono", "Phone Mirroring"),
         }
     }
-}
-
-/// A phone's screen mirrored into the scene.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct PhoneMirrorItem {
-    pub fit: Fit,
-    /// When the phone turns (portrait to landscape and back) the box turns with it, keeping its
-    /// centre and its long side (`refit_for_picture`).
-    pub follow_rotation: bool,
-    /// The black bars a phone app puts around a screen of another shape (a 20:9 phone in a 16:9
-    /// picture) are cut off as they are found (`phone::BarTracker`), before the crop set by hand.
-    #[serde(default = "yes")]
-    pub auto_crop_black_bars: bool,
-}
-
-impl Default for PhoneMirrorItem {
-    fn default() -> Self {
-        Self { fit: Fit::Contain, follow_rotation: true, auto_crop_black_bars: true }
-    }
-}
-
-/// A box for a phone's screen on a `canvas`: a portrait phone's shape, 80 % of the canvas high
-/// (and no wider than it), at the right of a landscape canvas or centred on a vertical one.
-pub fn phone_box(canvas: (u32, u32), picture: (u32, u32)) -> Transform {
-    let base = if canvas.0 >= canvas.1 { Transform::at(0.55, 0.1, 0.4, 0.8) } else { Transform::at(0.1, 0.1, 0.8, 0.8) };
-    let (pw, ph) = (picture.0.max(1) as f32, picture.1.max(1) as f32);
-    let (cw, ch) = (canvas.0.max(1) as f32, canvas.1.max(1) as f32);
-    let long = 0.8 * ch;
-    let (mut w, mut h) = if ph >= pw { (long * pw / ph, long) } else { (long, long * ph / pw) };
-    let k = (0.9 * cw / w).min(1.0);
-    (w, h) = (w * k, h * k);
-    let r = base.rect(canvas);
-    let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
-    let x = (cx - w / 2.0).clamp(0.0, (cw - w).max(0.0));
-    let y = (cy - h / 2.0).clamp(0.0, (ch - h).max(0.0));
-    Transform { x: x / cw, y: y / ch, w: w / cw, h: h / ch, ..Transform::default() }.clamped()
-}
-
-/// The box `t` turned for a phone picture that changed orientation: the picture's shape, the
-/// same centre and long side (smaller if it no longer fits the canvas), kept on the canvas. The
-/// crop and opacity stay.
-pub fn refit_for_picture(t: Transform, canvas: (u32, u32), picture: (u32, u32)) -> Transform {
-    let (cw, ch) = (canvas.0.max(1) as f32, canvas.1.max(1) as f32);
-    let (pw, ph) = (picture.0.max(1) as f32, picture.1.max(1) as f32);
-    let r = t.rect(canvas);
-    let long = r.w.max(r.h);
-    let (mut w, mut h) = if ph >= pw { (long * pw / ph, long) } else { (long, long * ph / pw) };
-    let k = (cw / w).min(ch / h).min(1.0);
-    (w, h) = (w * k, h * k);
-    let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
-    let x = (cx - w / 2.0).clamp(0.0, (cw - w).max(0.0));
-    let y = (cy - h / 2.0).clamp(0.0, (ch - h).max(0.0));
-    Transform { x: x / cw, y: y / ch, w: w / cw, h: h / ch, ..t }.clamped()
 }
 
 /// How a picture fills the box it is given.
@@ -282,211 +229,11 @@ pub struct CaptureItem {
     pub fit: Fit,
     /// A blurred copy of the source fills the canvas behind it (vertical canvas, Fit + Blur).
     pub blur_fill: bool,
-    /// Smooth motion blur of the captured picture (only this layer: texts, images, the webcam
-    /// and browsers stay sharp).
-    pub motion_blur: MotionBlur,
 }
 
 impl Default for CaptureItem {
     fn default() -> Self {
-        Self { label: String::new(), cursor: true, region: None, stretch_16_9: false, fit: Fit::Contain, blur_fill: false, motion_blur: MotionBlur::default() }
-    }
-}
-
-/// How the motion blur is made.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum MotionBlurMode {
-    /// Each picture smeared along the way things move in it, measured against the last one: for
-    /// sources at the recording's frame rate (60 FPS games, phone mirroring).
-    #[default]
-    Directional,
-    /// The last few pictures averaged, newest strongest, as a camera's open shutter does: for
-    /// sources faster than the recording (120 FPS and up).
-    FrameBlend,
-}
-
-/// Smooth motion blur of a screen or window capture.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct MotionBlur {
-    pub enabled: bool,
-    pub mode: MotionBlurMode,
-    /// How long the smear is, as a share of the way moved in one frame (1: a 360° shutter).
-    pub strength: f32,
-    /// Directional: taps along the motion (4 to 12). Frame Blend: pictures averaged (2 to 8).
-    pub samples: u8,
-    /// Only while recording, the replay buffer or a stream runs; the preview stays sharp.
-    pub recording_only: bool,
-}
-
-impl Default for MotionBlur {
-    fn default() -> Self {
-        Self { enabled: false, mode: MotionBlurMode::Directional, strength: 0.55, samples: 8, recording_only: false }
-    }
-}
-
-/// Ready-made motion blur settings.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MotionPreset {
-    Subtle,
-    Montage,
-    Cinematic,
-}
-
-impl MotionPreset {
-    pub const ALL: [Self; 3] = [Self::Subtle, Self::Montage, Self::Cinematic];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Subtle => tr!("Sutil", "Subtle"),
-            Self::Montage => tr!("Montaje", "Montage"),
-            Self::Cinematic => tr!("Cinematográfico", "Cinematic"),
-        }
-    }
-
-    /// Its strength, and its samples in `mode`.
-    pub fn settings(self, mode: MotionBlurMode) -> (f32, u8) {
-        match (self, mode) {
-            (Self::Subtle, MotionBlurMode::Directional) => (0.35, 6),
-            (Self::Montage, MotionBlurMode::Directional) => (0.6, 8),
-            (Self::Cinematic, MotionBlurMode::Directional) => (0.9, 12),
-            (Self::Subtle, MotionBlurMode::FrameBlend) => (0.35, 3),
-            (Self::Montage, MotionBlurMode::FrameBlend) => (0.6, 5),
-            (Self::Cinematic, MotionBlurMode::FrameBlend) => (0.9, 8),
-        }
-    }
-}
-
-impl MotionBlur {
-    /// The samples `mode` takes.
-    pub fn sample_range(mode: MotionBlurMode) -> std::ops::RangeInclusive<u8> {
-        match mode {
-            // Light enough for an entry-level GPU (a GT 1030) under a 3D game; settings with
-            // more taps are brought down to 12.
-            MotionBlurMode::Directional => 4..=12,
-            MotionBlurMode::FrameBlend => 2..=8,
-        }
-    }
-
-    /// Within range: strength 0 to 1 (the default if not a number), samples within the mode's.
-    pub fn clamped(self) -> Self {
-        let strength = if self.strength.is_finite() { self.strength.clamp(0.0, 1.0) } else { Self::default().strength };
-        let range = Self::sample_range(self.mode);
-        Self { strength, samples: self.samples.clamp(*range.start(), *range.end()), ..self }
-    }
-
-    /// Whether it is drawn now: on, not nothing, and (if only while recording) with an output
-    /// running.
-    pub fn active(&self, output_running: bool) -> bool {
-        self.enabled && self.strength > 0.0 && (!self.recording_only || output_running)
-    }
-
-    pub fn apply_preset(&mut self, preset: MotionPreset) {
-        (self.strength, self.samples) = preset.settings(self.mode);
-    }
-
-    /// The preset it is set to, if any.
-    pub fn preset(&self) -> Option<MotionPreset> {
-        MotionPreset::ALL.into_iter().find(|p| {
-            let (strength, samples) = p.settings(self.mode);
-            (strength - self.strength).abs() < 0.005 && samples == self.samples
-        })
-    }
-
-    /// Another mode, its samples brought within the new mode's range (the same preset if it was
-    /// one).
-    pub fn set_mode(&mut self, mode: MotionBlurMode) {
-        let preset = self.preset();
-        self.mode = mode;
-        match preset {
-            Some(p) => self.apply_preset(p),
-            None => *self = self.clamped(),
-        }
-    }
-}
-
-/// The motion blur's arithmetic, shared by the compositor (Windows) and the tests.
-pub mod motion {
-    /// The low-resolution pictures motion is measured on are this much smaller.
-    pub const DOWNSCALE: u32 = 10;
-    /// ... but at least this big.
-    pub const MIN_SIDE: u32 = 32;
-    /// How far (in low-resolution pixels) a patch is looked for in the last picture: 4 is 40
-    /// pixels of the source a frame.
-    pub const SEARCH: i32 = 4;
-    /// Shorter motion (low-resolution pixels) is no motion: a still HUD stays sharp.
-    pub const DEADZONE: f32 = 0.35;
-    /// Longest motion kept (low-resolution pixels).
-    pub const MAX_LENGTH: f32 = SEARCH as f32;
-    /// A patch whose best match is further off than this (mean luma difference) is not found in
-    /// the last picture (a scene cut, something new): it gets no blur.
-    pub const MATCH_THRESHOLD: f32 = 0.08;
-    /// How much of the last motion field is kept, against flicker.
-    pub const TEMPORAL: f32 = 0.3;
-
-    /// The size motion is measured at for a `size` source.
-    pub fn low_size((w, h): (u32, u32)) -> (u32, u32) {
-        ((w / DOWNSCALE).max(MIN_SIDE).min(w.max(1)), (h / DOWNSCALE).max(MIN_SIDE).min(h.max(1)))
-    }
-
-    /// Gaussian weights of `taps` samples spread evenly over the smear, the middle strongest;
-    /// they add up to 1.
-    pub fn tap_weights(taps: usize) -> Vec<f32> {
-        let taps = taps.max(1);
-        let sigma = 0.35f32;
-        let raw: Vec<f32> = (0..taps)
-            .map(|i| {
-                let t = if taps == 1 { 0.0 } else { i as f32 / (taps - 1) as f32 - 0.5 };
-                (-(t * t) / (2.0 * sigma * sigma)).exp()
-            })
-            .collect();
-        let sum: f32 = raw.iter().sum();
-        raw.into_iter().map(|w| w / sum).collect()
-    }
-
-    /// Weights of the last `frames` pictures, newest first, falling off exponentially (faster
-    /// at low strength); they add up to 1.
-    pub fn frame_weights(frames: usize, strength: f32) -> Vec<f32> {
-        let frames = frames.max(1);
-        let decay = 1.6 - 1.45 * strength.clamp(0.0, 1.0);
-        let raw: Vec<f32> = (0..frames).map(|age| (-(age as f32) * decay).exp()).collect();
-        let sum: f32 = raw.iter().sum();
-        raw.into_iter().map(|w| w / sum).collect()
-    }
-
-    /// The opacity each picture is drawn with, oldest first, over the ones before it, so the
-    /// result is the weighted average (`weights` newest first): a running average.
-    pub fn blend_opacities(weights: &[f32]) -> Vec<f32> {
-        let mut total = 0.0;
-        weights
-            .iter()
-            .rev()
-            .map(|&w| {
-                total += w;
-                if total > 0.0 { w / total } else { 0.0 }
-            })
-            .collect()
-    }
-
-    /// (`ps_smooth` in the compositor's motion shader does the same on the GPU.)
-    #[cfg(test)]
-    /// How much of a motion `length` long is kept: none within the deadzone, then shortened by
-    /// it, at most `max`.
-    pub fn kept_length(length: f32, deadzone: f32, max: f32) -> f32 {
-        if length.is_finite() { (length - deadzone).clamp(0.0, max.max(0.0)) } else { 0.0 }
-    }
-
-    /// (`ps_smooth` in the compositor's motion shader does the same on the GPU.)
-    #[cfg(test)]
-    /// A motion vector with its length kept as `kept_length` says.
-    pub fn shape_velocity([x, y]: [f32; 2], deadzone: f32, max: f32) -> [f32; 2] {
-        let length = (x * x + y * y).sqrt();
-        // NaN included: no direction to keep.
-        if length.is_nan() || length <= 1e-6 {
-            return [0.0, 0.0];
-        }
-        let k = kept_length(length, deadzone, max) / length;
-        [x * k, y * k]
+        Self { label: String::new(), cursor: true, region: None, stretch_16_9: false, fit: Fit::Contain, blur_fill: false }
     }
 }
 
@@ -607,41 +354,6 @@ pub struct ImageItem {
     pub path: PathBuf,
 }
 
-/// A web page drawn as a layer: alerts and widgets (Saweria, Sociabuzz, StreamElements,
-/// Streamlabs, TikFinity) or a local HTML file, with a clear background (see `browser`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct BrowserItem {
-    pub url: String,
-    /// The page's size, in pixels.
-    pub width: u32,
-    pub height: u32,
-    /// Pictures a second, at most.
-    pub fps: u32,
-    /// Style added to the page.
-    pub css: String,
-    /// Its sound is not played (alerts usually have a sound, heard through Desktop Audio).
-    pub mute_audio: bool,
-    /// The browser is closed while the layer is not shown, to save memory and CPU.
-    pub shutdown_when_hidden: bool,
-    /// Raised by Refresh: the page is loaded again.
-    pub reload_seq: u64,
-}
-
-impl Default for BrowserItem {
-    fn default() -> Self {
-        Self { url: String::new(), width: 800, height: 600, fps: 20, css: String::new(), mute_audio: false, shutdown_when_hidden: true, reload_seq: 0 }
-    }
-}
-
-impl BrowserItem {
-    /// Its size and rate within what the browser source takes.
-    pub fn clamped(mut self) -> Self {
-        (self.width, self.height, self.fps) = crate::browser::clamp_dimensions(self.width, self.height, self.fps);
-        self
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TextItem {
@@ -669,7 +381,7 @@ pub struct TextItem {
 }
 
 fn default_font_family() -> String {
-    crate::fonts::DEFAULT_FAMILY.to_owned()
+    "Segoe UI".to_owned()
 }
 
 impl Default for TextItem {
@@ -964,7 +676,6 @@ impl Scene {
                 border_color: [255, 255, 255],
                 chroma: None,
                 blur_fill: false,
-                motion_blur: None,
                 opaque: true,
                 webcam: None,
             };
@@ -975,8 +686,7 @@ impl Scene {
                     let whole = (t.x, t.y, t.w, t.h) == (0.0, 0.0, 1.0, 1.0);
                     let upscale = matches!(item.kind, LayerKind::Display(_)) || !whole;
                     let fit = if c.stretch_16_9 { Fit::Stretch } else { c.fit };
-                    let motion_blur = c.motion_blur.enabled.then(|| c.motion_blur.clamped());
-                    DrawLayer { frame: Frame::Box { rect: t, fit, upscale }, region: c.region, blur_fill: c.blur_fill, motion_blur, ..base }
+                    DrawLayer { frame: Frame::Box { rect: t, fit, upscale }, region: c.region, blur_fill: c.blur_fill, ..base }
                 }
                 LayerKind::Webcam(w) if Some(item.id) == webcam_id => {
                     let s = &w.style;
@@ -1000,16 +710,6 @@ impl Scene {
                 }
                 LayerKind::Image(_) => match bitmap(item) {
                     Some(b) => DrawLayer { content: Content::Bitmap(b), opaque: false, ..base },
-                    None => continue,
-                },
-                LayerKind::Browser(_) => match bitmap(item) {
-                    // The page fills its box (its picture has the box's shape unless resized).
-                    Some(b) => DrawLayer { content: Content::Bitmap(b), frame: Frame::Box { rect: t, fit: Fit::Stretch, upscale: true }, opaque: false, ..base },
-                    None => continue,
-                },
-                LayerKind::PhoneMirror(p) => match bitmap(item) {
-                    // The phone's last picture; a phone mirroring a dark screen is still opaque.
-                    Some(b) => DrawLayer { content: Content::Bitmap(b), frame: Frame::Box { rect: t, fit: p.fit, upscale: true }, ..base },
                     None => continue,
                 },
                 LayerKind::Text(_) => match bitmap(item) {
@@ -1097,9 +797,6 @@ pub fn within_range(scenes: &mut Vec<Scene>, active: &mut usize) {
                 seen.insert(item.id);
             }
             item.transform = item.transform.clamped();
-            if let LayerKind::Browser(b) = &mut item.kind {
-                *b = b.clone().clamped();
-            }
         }
     }
     *active = (*active).min(scenes.len() - 1);
@@ -1194,7 +891,6 @@ pub struct DrawLayer {
     pub chroma: Option<ChromaKey>,
     pub blur_fill: bool,
     /// Of the capture: its motion blur, when on.
-    pub motion_blur: Option<MotionBlur>,
     /// Its alpha is not looked at (captures and cameras say nothing useful there).
     pub opaque: bool,
     /// The webcam's style, for its crop.
@@ -1281,10 +977,6 @@ impl Composition {
     }
 
     /// The capture's motion blur, when on.
-    pub fn motion_blur(&self) -> Option<MotionBlur> {
-        self.capture_layer().and_then(|l| l.motion_blur)
-    }
-
     /// The same layers on another canvas size.
     pub fn on_canvas(mut self, canvas: (u32, u32)) -> Self {
         self.canvas = canvas;
@@ -1315,13 +1007,6 @@ mod tests {
         (chosen.font_family, chosen.italic) = ("Bebas Neue".into(), true);
         let back: TextItem = serde_json::from_str(&serde_json::to_string(&chosen).unwrap()).unwrap();
         assert_eq!(back, chosen);
-        // A phone layer, as saved, and with its options left out.
-        let item = r#"{"id":4,"name":"Phone","visible":true,"locked":false,"transform":{"x":0.6,"w":0.3},"kind":{"PhoneMirror":{}}}"#;
-        let item: SceneItem = serde_json::from_str(item).unwrap();
-        assert_eq!(item.kind, LayerKind::PhoneMirror(PhoneMirrorItem { fit: Fit::Contain, follow_rotation: true, auto_crop_black_bars: true }), "a Stage 1 layer cuts black bars");
-        let phone = LayerKind::PhoneMirror(PhoneMirrorItem { fit: Fit::Fill, follow_rotation: false, auto_crop_black_bars: false });
-        let back: LayerKind = serde_json::from_str(&serde_json::to_string(&phone).unwrap()).unwrap();
-        assert_eq!(back, phone);
         // In a whole scene item, as settings.json holds it.
         let item = r#"{"id":3,"name":"Score","visible":true,"locked":false,"transform":{},"kind":{"Text":{"source":{"Static":"1-0"}}}}"#;
         let item: SceneItem = serde_json::from_str(item).unwrap();
@@ -1440,9 +1125,6 @@ mod tests {
         crate::i18n::set(crate::i18n::Language::English);
         localize_default_names(&mut scenes);
         assert_eq!((scenes[0].name.as_str(), scenes[1].name.as_str()), ("Scene", "Mi escena"));
-        crate::i18n::set(crate::i18n::Language::German);
-        localize_default_names(&mut scenes);
-        assert_eq!(scenes[0].name, "Szene");
         crate::i18n::set(crate::i18n::Language::Spanish);
     }
 
@@ -1560,7 +1242,6 @@ mod tests {
             border_color: [0; 3],
             chroma: None,
             blur_fill: false,
-            motion_blur: None,
             opaque: true,
             webcam: None,
         };
@@ -1588,172 +1269,14 @@ mod tests {
         assert_eq!(TransitionKind::Fade { duration_ms: 0 }.duration(), Some(std::time::Duration::from_millis(50)));
     }
 
+    /// A layer of a kind this version no longer has (a removed source) is dropped, and the rest of
+    /// the scene still loads.
     #[test]
-    fn motion_blur_round_trips_and_old_settings_load_without_it() {
-        let item = CaptureItem {
-            label: "Display 1".into(),
-            motion_blur: MotionBlur { enabled: true, mode: MotionBlurMode::FrameBlend, strength: 0.8, samples: 6, recording_only: true },
-            ..CaptureItem::default()
-        };
-        let json = serde_json::to_string(&item).unwrap();
-        assert_eq!(serde_json::from_str::<CaptureItem>(&json).unwrap(), item);
-        // Settings from before motion blur: off, with its defaults.
-        let old: CaptureItem = serde_json::from_str(r#"{"label":"Display 1","cursor":false,"fit":"Fill","blur_fill":true}"#).unwrap();
-        assert_eq!(old.motion_blur, MotionBlur::default());
-        assert!(!old.motion_blur.enabled && old.motion_blur.mode == MotionBlurMode::Directional);
-        assert_eq!((old.motion_blur.strength, old.motion_blur.samples, old.motion_blur.recording_only), (0.55, 8, false));
-        assert!(!old.cursor && old.blur_fill, "the rest as saved");
-        // Some of its fields only.
-        let partial: MotionBlur = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
-        assert_eq!(partial, MotionBlur { enabled: true, ..MotionBlur::default() });
-    }
-
-    #[test]
-    fn motion_blur_is_kept_within_range() {
-        let wild = MotionBlur { strength: 3.0, samples: 200, ..MotionBlur::default() }.clamped();
-        assert_eq!((wild.strength, wild.samples), (1.0, 12));
-        // Settings saved with 16 taps (before the limit was 12) still load, at 12.
-        let older: MotionBlur = serde_json::from_str(r#"{"enabled":true,"samples":16}"#).unwrap();
-        assert_eq!(older.clamped().samples, 12);
-        let low = MotionBlur { strength: -1.0, samples: 0, ..MotionBlur::default() }.clamped();
-        assert_eq!((low.strength, low.samples), (0.0, 4));
-        let nan = MotionBlur { strength: f32::NAN, ..MotionBlur::default() }.clamped();
-        assert_eq!(nan.strength, 0.55);
-        let frames = MotionBlur { mode: MotionBlurMode::FrameBlend, samples: 12, ..MotionBlur::default() }.clamped();
-        assert_eq!(frames.samples, 8, "at most 8 pictures");
-        let few = MotionBlur { mode: MotionBlurMode::FrameBlend, samples: 1, ..MotionBlur::default() }.clamped();
-        assert_eq!(few.samples, 2);
-        // Only while recording: off in the preview, on while an output runs.
-        let rec = MotionBlur { enabled: true, recording_only: true, ..MotionBlur::default() };
-        assert!(!rec.active(false) && rec.active(true));
-        assert!(MotionBlur { enabled: true, ..MotionBlur::default() }.active(false));
-        assert!(!MotionBlur { enabled: true, strength: 0.0, ..MotionBlur::default() }.active(true));
-        assert!(!MotionBlur::default().active(true), "off by default");
-    }
-
-    #[test]
-    fn motion_presets_set_strength_and_samples_for_each_mode() {
-        let mut m = MotionBlur::default();
-        for preset in MotionPreset::ALL {
-            m.apply_preset(preset);
-            assert_eq!(m.preset(), Some(preset));
-            assert_eq!(m, m.clamped(), "{preset:?} is within range");
-        }
-        let taps = MotionPreset::ALL.map(|p| p.settings(MotionBlurMode::Directional).1);
-        assert_eq!(taps, [6, 8, 12], "light for an entry-level GPU");
-        m.apply_preset(MotionPreset::Montage);
-        m.set_mode(MotionBlurMode::FrameBlend);
-        assert_eq!((m.preset(), m.samples), (Some(MotionPreset::Montage), 5), "the same preset in the other mode");
-        m.strength = 0.42;
-        assert_eq!(m.preset(), None);
-        m.samples = 8;
-        m.set_mode(MotionBlurMode::Directional);
-        assert_eq!(m.samples, 8, "kept when within the new range");
-        assert!(MotionBlur::default().preset().is_none(), "the default is between presets");
-    }
-
-    #[test]
-    fn motion_blur_reaches_the_capture_layer_only() {
-        let mut ids = IdSource(0);
-        let mut scene = Scene::default();
-        let blur = MotionBlur { enabled: true, strength: 7.0, ..MotionBlur::default() };
-        scene.add(&mut ids, LayerKind::Display(CaptureItem { motion_blur: blur, ..CaptureItem::default() }), Transform::default());
-        scene.add(&mut ids, LayerKind::Image(ImageItem::default()), Transform::default());
-        let composition = scene.composition((1920, 1080), |_| Some(Arc::new(Bitmap::solid(4, 4, [0; 4]))));
-        assert_eq!(composition.layers[0].motion_blur.map(|m| m.strength), Some(1.0), "clamped on its way");
-        assert_eq!(composition.layers[1].motion_blur, None, "images stay sharp");
-        assert_eq!(composition.motion_blur().map(|m| m.mode), Some(MotionBlurMode::Directional));
-        let off = Scene::default().composition((1920, 1080), |_| None);
-        assert_eq!(off.motion_blur(), None);
-        assert_eq!(Composition::capture_only((64, 64), None, false, None).motion_blur(), None, "off unless turned on");
-    }
-
-    #[test]
-    fn motion_weights_add_up_and_favour_the_middle_or_the_newest() {
-        for taps in [4, 6, 8, 12] {
-            let w = motion::tap_weights(taps);
-            assert_eq!(w.len(), taps);
-            assert!((w.iter().sum::<f32>() - 1.0).abs() < 1e-5);
-            assert!((w[0] - w[taps - 1]).abs() < 1e-6, "symmetric");
-            assert!(w[taps / 2] > w[0], "the middle strongest");
-        }
-        assert_eq!(motion::tap_weights(1), vec![1.0]);
-        for frames in 2..=8 {
-            for strength in [0.0, 0.55, 1.0] {
-                let w = motion::frame_weights(frames, strength);
-                assert!((w.iter().sum::<f32>() - 1.0).abs() < 1e-5);
-                assert!(w.windows(2).all(|p| p[0] > p[1]), "newest strongest: {w:?}");
-            }
-        }
-        let soft = motion::frame_weights(4, 1.0);
-        let hard = motion::frame_weights(4, 0.0);
-        assert!(soft[3] > hard[3], "more strength, longer trails");
-        // Drawing oldest first with these opacities makes the weighted average.
-        let w = motion::frame_weights(5, 0.7);
-        let opacities = motion::blend_opacities(&w);
-        assert_eq!(opacities[0], 1.0, "the oldest covers what was there");
-        let values = [10.0f32, 50.0, 90.0, 130.0, 170.0]; // newest first
-        let mut acc = 0.0;
-        for (value, alpha) in values.iter().rev().zip(&opacities) {
-            acc = value * alpha + acc * (1.0 - alpha);
-        }
-        let expected: f32 = values.iter().zip(&w).map(|(v, w)| v * w).sum();
-        assert!((acc - expected).abs() < 1e-3, "{acc} {expected}");
-    }
-
-    #[test]
-    fn small_motion_is_dropped_and_long_motion_cut_short() {
-        use motion::{DEADZONE, MAX_LENGTH, kept_length, shape_velocity};
-        assert_eq!(kept_length(0.2, DEADZONE, MAX_LENGTH), 0.0, "a still HUD stays sharp");
-        assert_eq!(kept_length(DEADZONE, DEADZONE, MAX_LENGTH), 0.0);
-        assert!((kept_length(2.0, DEADZONE, MAX_LENGTH) - (2.0 - DEADZONE)).abs() < 1e-6);
-        assert_eq!(kept_length(100.0, DEADZONE, MAX_LENGTH), MAX_LENGTH);
-        assert_eq!(kept_length(f32::NAN, DEADZONE, MAX_LENGTH), 0.0);
-        assert_eq!(shape_velocity([0.0, 0.0], DEADZONE, MAX_LENGTH), [0.0, 0.0]);
-        assert_eq!(shape_velocity([0.1, -0.1], DEADZONE, MAX_LENGTH), [0.0, 0.0]);
-        let [x, y] = shape_velocity([30.0, 40.0], DEADZONE, MAX_LENGTH);
-        assert!(((x * x + y * y).sqrt() - MAX_LENGTH).abs() < 1e-4 && (x / y - 0.75).abs() < 1e-4, "same direction, clamped");
-        assert_eq!(motion::low_size((1920, 1080)), (192, 108));
-        assert_eq!(motion::low_size((1366, 768)), (136, 76));
-        assert_eq!(motion::low_size((160, 90)), (32, 32), "at least 32");
-        assert_eq!(motion::low_size((20, 10)), (20, 10), "never bigger than the source");
-    }
-
-    /// A phone's layer starts in a portrait phone's shape, turns with the phone (centre and long
-    /// side kept, on the canvas), and is drawn with the phone's last picture, or left out without one.
-    #[test]
-    fn a_phone_layer_turns_with_the_phone() {
-        let canvas = (1920, 1080);
-        let start = phone_box(canvas, (1080, 1920));
-        let r = start.rect(canvas);
-        assert!((r.h / r.w - 1920.0 / 1080.0).abs() < 0.01 && (r.h - 0.8 * 1080.0).abs() < 1.0, "{r:?}");
-        assert!(r.x >= 0.0 && r.x + r.w <= 1920.0 + 0.5, "on the canvas");
-        let vertical = phone_box((1080, 1920), (1080, 1920)).rect((1080, 1920));
-        assert!(vertical.w <= 0.9 * 1080.0 + 0.5 && ((vertical.x + vertical.w / 2.0) - 540.0).abs() < 1.0, "centred on a vertical canvas: {vertical:?}");
-
-        let half = Transform { opacity: 0.5, crop: Crop { left: 0.1, ..Crop::default() }, ..start };
-        let turned = refit_for_picture(half, canvas, (1920, 1080));
-        let t = turned.rect(canvas);
-        assert!((t.w / t.h - 16.0 / 9.0).abs() < 0.01, "{t:?}");
-        assert!((t.w - r.h).abs() < 1.0, "the long side kept: {} vs {}", t.w, r.h);
-        assert!(t.x >= -0.5 && t.x + t.w <= 1920.5 && t.y >= -0.5 && t.y + t.h <= 1080.5, "kept on the canvas: {t:?}");
-        assert_eq!((turned.opacity, turned.crop), (0.5, half.crop), "crop and opacity stay");
-        let back = refit_for_picture(turned, canvas, (1080, 1920)).rect(canvas);
-        assert!((back.h / back.w - 1920.0 / 1080.0).abs() < 0.01 && (back.h - t.w).abs() < 1.0, "and back: {back:?}");
-        // A box too big for the turned picture shrinks to fit the canvas.
-        let tall = refit_for_picture(Transform::at(0.0, 0.0, 1.0, 1.0), (1080, 1920), (1920, 1080)).rect((1080, 1920));
-        assert!(tall.w <= 1080.5 && (tall.w / tall.h - 16.0 / 9.0).abs() < 0.01, "{tall:?}");
-
-        let mut scene = Scene::default();
-        let mut ids = IdSource(0);
-        let id = scene.add(&mut ids, LayerKind::PhoneMirror(PhoneMirrorItem::default()), start);
-        assert_eq!(scene.find(id).unwrap().name, LayerKind::PhoneMirror(PhoneMirrorItem::default()).label());
-        assert!(scene.composition(canvas, |_| None).layers.is_empty(), "no picture yet: left out");
-        let picture = Arc::new(Bitmap::new(2, 4, vec![255; 32]));
-        let drawn = scene.composition(canvas, |_| Some(picture.clone()));
-        let layer = &drawn.layers[0];
-        assert_eq!((layer.item, layer.opaque), (id, true));
-        assert!(matches!(&layer.content, Content::Bitmap(b) if Arc::ptr_eq(b, &picture)));
-        assert!(matches!(layer.frame, Frame::Box { fit: Fit::Contain, .. }));
+    fn layers_of_a_removed_kind_are_dropped_when_a_scene_loads() {
+        let json = r#"{"name":"S","items":[
+            {"id":1,"transform":{},"kind":{"PhoneMirror":{}}},
+            {"id":2,"transform":{},"kind":{"Text":{}}}]}"#;
+        let scene: Scene = serde_json::from_str(json).unwrap();
+        assert_eq!(scene.items.iter().map(|i| i.id).collect::<Vec<_>>(), vec![2]);
     }
 }

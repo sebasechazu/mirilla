@@ -12,7 +12,7 @@ use super::*;
 use crate::capture::CanvasSetup;
 use crate::overlay::{OverlayCache, TEXT_FILE_POLL};
 use crate::scene::{
-    BrowserItem, CameraCrop, CaptureItem, Composition, Content, Crop, Fit, Frame, IdSource, ImageItem, LayerKind, MAX_ITEMS, MotionBlur, MotionBlurMode, MotionPreset, MAX_SCENES, MAX_SIZE, MIN_SIZE, Preset, RectF,
+    CameraCrop, CaptureItem, Composition, Content, Crop, Fit, Frame, IdSource, ImageItem, LayerKind, MAX_ITEMS, MAX_SCENES, MAX_SIZE, MIN_SIZE, Preset, RectF,
     SCENE_HOTKEYS, Scene, SceneItem, TextAlign, TextItem, TextSource, Transform, TransitionKind, WebcamItem, capture_kind,
 };
 
@@ -24,8 +24,6 @@ pub(super) const SCENE_HOTKEY_IDS: [&str; SCENE_HOTKEYS] = ["scene-1", "scene-2"
 pub(super) struct SceneUi {
     /// The pictures of images and texts.
     pub overlays: OverlayCache,
-    /// The browsers of the browser layers that are shown.
-    pub browsers: crate::browser::BrowserSources,
     /// What the session was last told to draw.
     pub pushed: Option<Composition>,
     /// The item selected in the Sources dock and on the preview.
@@ -217,55 +215,17 @@ impl App {
         if self.picking_region {
             return Composition::capture_only(canvas, None, false, None);
         }
-        let phone = self.phone.frame();
-        let bars = self.phone.bars();
         let (config, ui) = (&self.config, &mut self.scene_ui);
         let scene = config.scene();
         ui.overlays.poll_files(&scene.items, Instant::now());
         let all: HashSet<u64> = config.scenes.iter().flat_map(|s| &s.items).map(|i| i.id).collect();
         ui.overlays.retain(&all);
-        let (overlays, browsers) = (&mut ui.overlays, &ui.browsers);
-        let mut composition = scene.composition(canvas, |item| match item.kind {
-            LayerKind::Browser(_) => browsers.bitmap(item.id),
-            LayerKind::PhoneMirror(_) => phone.clone(),
-            _ => overlays.bitmap(item, canvas.1),
-        });
-        // A phone layer cutting black bars: the bars first, then the crop set by hand within
-        // what is left.
-        if let Some(bars) = bars {
-            for layer in &mut composition.layers {
-                if let Some(LayerKind::PhoneMirror(p)) = scene.find(layer.item).map(|i| &i.kind)
-                    && p.auto_crop_black_bars
-                {
-                    layer.crop = bars.then(layer.crop);
-                }
-            }
-        }
-        composition
-    }
-
-    /// Runs a browser for each browser layer that is shown (and for those set to keep running
-    /// when hidden), and closes the others.
-    pub(super) fn sync_browsers(&mut self) {
-        let active = self.config.active_scene.min(self.config.scenes.len().saturating_sub(1));
-        let wanted: Vec<(u64, BrowserItem)> = self
-            .config
-            .scenes
-            .iter()
-            .enumerate()
-            .flat_map(|(n, scene)| scene.items.iter().map(move |item| (n, item)))
-            .filter_map(|(n, item)| match &item.kind {
-                LayerKind::Browser(b) if !b.shutdown_when_hidden || (n == active && item.visible) => Some((item.id, b.clone())),
-                _ => None,
-            })
-            .collect();
-        let ctx = self.ctx.clone();
-        self.scene_ui.browsers.sync(&wanted, &ctx);
+        let overlays = &mut ui.overlays;
+        scene.composition(canvas, |item| overlays.bitmap(item, canvas.1))
     }
 
     /// Tells the session what to draw when the scene changed (an item moved, a text file changed…).
     pub(super) fn push_composition(&mut self, ctx: &egui::Context) {
-        self.sync_browsers();
         if self.shown_session().is_none() {
             self.scene_ui.pushed = None;
             return;
@@ -304,24 +264,6 @@ impl App {
             }
             *camera.shared.sink.lock().unwrap() = Some(Box::new(move |frame: &CameraFrame| shared.push_camera(frame)));
         }
-        #[cfg(target_os = "linux")]
-        {
-            let Some(session) = self.active_session() else {
-                *camera.shared.sink.lock().unwrap() = None;
-                return;
-            };
-            let shared = session.shared.clone();
-            *camera.shared.sink.lock().unwrap() = Some(Box::new(move |frame: &CameraFrame| {
-                // Scale outside the encoder lock: audio and screen frames wait on it, and audio
-                // arriving late made the encoder emit black frames.
-                let size = (frame.width, frame.height);
-                let Some(rect) = shared.encoder.lock().unwrap().as_ref().and_then(|e| e.overlay_rect(size)) else { return };
-                let pixels = camera::resize(&frame.bgra, size, (rect.2, rect.3));
-                if let Some(enc) = shared.encoder.lock().unwrap().as_ref() {
-                    enc.push_overlay(rect, &pixels);
-                }
-            }));
-        }
     }
 
     /// Shows scene `n`: its screen is captured, its webcam started and its layers drawn, faded in
@@ -330,10 +272,6 @@ impl App {
     pub(super) fn switch_scene(&mut self, ctx: &egui::Context, n: usize) {
         if n >= self.config.scenes.len() || n == self.config.active_scene {
             return;
-        }
-        #[cfg(target_os = "linux")]
-        if self.is_session_active() {
-            return self.set_status(tr!("en Linux, la fuente no se puede cambiar mientras se graba", "on Linux, the source cannot be changed while recording"), None, true);
         }
         self.sync_legacy_into_scene();
         let before = (self.selected, self.config.cursor, self.config.camera.as_ref().map(|c| c.device.clone()));
@@ -584,8 +522,7 @@ impl App {
 
     pub(super) fn sources_dock(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        // The portal's capture cannot change while it records.
-        let locked = cfg!(target_os = "linux") && self.is_session_active();
+        let locked = false;
         ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
             ui.add_enabled_ui(!locked, |ui| self.sources_toolbar(ui));
             ui.add_space(2.0);
@@ -636,12 +573,6 @@ impl App {
                 TextSource::Static(text) => text.lines().next().unwrap_or_default().to_owned(),
                 TextSource::File(path) => path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
             },
-            LayerKind::Browser(b) => b.url.clone(),
-            LayerKind::PhoneMirror(_) => match self.phone.receiver.as_ref().map(|r| r.state().mirroring) {
-                None => tr!("Receptor detenido", "Receiver stopped").to_owned(),
-                Some(None) => tr!("Esperando al teléfono…", "Waiting for phone…").to_owned(),
-                Some(Some(m)) => m.size.map_or_else(|| m.peer.to_string(), |(w, h)| format!("{w}×{h}")),
-            },
         };
         if detail.is_empty() { kind.to_owned() } else { format!("{kind}  ·  {detail}") }
     }
@@ -679,10 +610,6 @@ impl App {
         }
         let error = match &item.kind {
             LayerKind::Webcam(_) => self.camera.as_ref().and_then(|c| c.shared.error.lock().unwrap().clone()).map(|e| tr!("Error de la cámara: {}", "Camera error: {}", e)),
-            LayerKind::Browser(_) => match self.scene_ui.browsers.status(item.id) {
-                Some(crate::browser::Status::Error(e)) => Some(e),
-                _ => None,
-            },
             _ => self.scene_ui.overlays.error(item.id).map(|e| tr!("No se pudo cargar: {}", "Could not load: {}", e)),
         };
         let hover = match error {
@@ -741,16 +668,8 @@ impl App {
             let mut app_choice: Option<String> = None;
             #[cfg_attr(not(windows), allow(unused_mut))]
             let mut new_layer = None;
-            let mut browser_layer = false;
-            let mut phone_layer = false;
             let add = tool_menu(ui, Tool::Plus, |ui| {
                 let mut chosen = None;
-                // The portal's dialog lets the user pick the screen or window.
-                #[cfg(target_os = "linux")]
-                if ui.button(tr!("Captura de pantalla o ventana…", "Screen or Window Capture…")).clicked() {
-                    capture::forget_choice();
-                    chosen = Some(SourceId::Portal);
-                }
                 #[cfg(windows)]
                 ui.menu_button(tr!("Captura de pantalla", "Display Capture"), |ui| {
                     for s in self.sources.iter().filter(|s| matches!(s.id, SourceId::Monitor(_))) {
@@ -790,16 +709,6 @@ impl App {
                         new_layer = Some(false);
                         ui.close();
                     }
-                }
-                // Alerts and widgets (Saweria, Sociabuzz, StreamElements…): Properties opens to paste the link.
-                if ui.button(tr!("Fuente de navegador", "Browser Source")).clicked() {
-                    browser_layer = true;
-                    ui.close();
-                }
-                // A phone over Wi-Fi or USB tethering, through RustKam's own RTMP receiver.
-                if ui.button(tr!("Duplicación del teléfono (Android y iOS)", "Phone Mirroring (Android & iOS)")).clicked() {
-                    phone_layer = true;
-                    ui.close();
                 }
                 #[cfg(windows)]
                 ui.menu_button(tr!("Captura de audio de aplicación", "Application Audio Capture"), |ui| {
@@ -856,18 +765,6 @@ impl App {
                     }
                 }
                 None => {}
-            }
-            if browser_layer {
-                // 800×600 on a 1080p canvas, as the page is drawn.
-                let item = BrowserItem::default();
-                let (w, h) = (item.width as f32 / 1920.0, item.height as f32 / 1080.0);
-                if let Some(id) = self.add_item(LayerKind::Browser(item), Transform::at(0.05, 0.05, w, h)) {
-                    (self.scene_ui.selected, self.scene_ui.properties) = (Some(id), Some(id));
-                }
-            }
-            if phone_layer && self.add_phone_layer().is_some() {
-                self.start_phone();
-                self.open_phone_window();
             }
             let selected = self.scene_ui.selected.filter(|&id| self.config.scene().find(id).is_some());
             if tool_button(ui, Tool::Minus, selected.is_some()).on_hover_text(tr!("Quitar fuente", "Remove source")).clicked()
@@ -1004,11 +901,6 @@ impl App {
         let mut pick_region = false;
         let mut arrange = None;
         let error = self.scene_ui.overlays.error(id).map(str::to_owned);
-        let browser_status = self.scene_ui.browsers.status(id);
-        // The fonts a text layer can have: listed before the window borrows the app.
-        let fonts = matches!(item.kind, LayerKind::Text(_)).then(|| self.font_choices(ctx));
-        let mut browse_fonts = false;
-        let mut open_phone = false;
         egui::Window::new(format!("{} · {}", tr!("Propiedades", "Properties"), item.kind.label()))
             .id(egui::Id::unique("layer properties"))
             .open(&mut open)
@@ -1095,34 +987,7 @@ impl App {
                                 });
                                 ui.end_row();
                             }
-                            LayerKind::Text(t) => {
-                                if let Some(fonts) = &fonts {
-                                    text_fields(ui, t, fonts, &mut browse_fonts);
-                                }
-                            }
-                            LayerKind::Browser(b) => browser_fields(ui, b, browser_status.as_ref(), item.visible),
-                            LayerKind::PhoneMirror(p) => {
-                                ui.label(tr!("Ajuste", "Fit"));
-                                let label = |f: Fit| match f {
-                                    Fit::Contain => tr!("Ajustar", "Fit").to_owned(),
-                                    Fit::Stretch => tr!("Estirar", "Stretch").to_owned(),
-                                    Fit::Fill => tr!("Rellenar", "Fill").to_owned(),
-                                };
-                                combo(ui, "phone fit", &mut p.fit, &[Fit::Contain, Fit::Fill, Fit::Stretch], label, 160.0);
-                                ui.end_row();
-                                ui.label("");
-                                ui.checkbox(&mut p.follow_rotation, tr!("Girar con el teléfono", "Turn with the phone"))
-                                    .on_hover_text(tr!("Al pasar de vertical a horizontal, el cuadro toma la forma de la imagen.", "When the phone turns between portrait and landscape, the box takes the picture's shape."));
-                                ui.end_row();
-                                ui.label("");
-                                ui.checkbox(&mut p.auto_crop_black_bars, tr!("Recortar las barras negras automáticamente", "Auto-crop black bars")).on_hover_text(super::phone_ui::bars_hint());
-                                ui.end_row();
-                                ui.label("");
-                                if ui.button(tr!("Duplicación del teléfono (Android y iOS)…", "Phone Mirroring (Android & iOS)…")).clicked() {
-                                    open_phone = true;
-                                }
-                                ui.end_row();
-                            }
+                            LayerKind::Text(t) => text_fields(ui, t),
                         }
                         if !item.locked {
                             ui.label(tr!("Transformar", "Transform"));
@@ -1140,10 +1005,6 @@ impl App {
                             ui.end_row();
                         }
                     });
-                    if let Some(c) = item.kind.capture_mut() {
-                        ui.add_space(10.0);
-                        motion_blur_fields(ui, &mut c.motion_blur);
-                    }
                     if let Some(e) = &error {
                         ui.add_space(4.0);
                         ui.colored_label(RED, tr!("No se pudo cargar: {}", "Could not load: {}", e));
@@ -1155,12 +1016,6 @@ impl App {
         }
         if pick_region {
             self.picking_region = true;
-        }
-        if open_phone {
-            self.open_phone_window();
-        }
-        if browse_fonts {
-            self.open_font_browser(id);
         }
         if item != before {
             item.transform = item.transform.clamped();
@@ -1434,86 +1289,6 @@ const SIZE_RANGE: std::ops::RangeInclusive<f32> = (MIN_SIZE * 100.0)..=(MAX_SIZE
 /// How much of each side can be cropped, in percent.
 const CROP_RANGE: std::ops::RangeInclusive<f32> = 0.0..=95.0;
 
-/// The capture's motion blur: on or off, a preset, the mode, how strong, how many samples, and
-/// whether only while recording. Greyed out while off, so what it offers stays in sight.
-fn motion_blur_fields(ui: &mut egui::Ui, m: &mut MotionBlur) {
-    group_title(ui, tr!("Efectos · Desenfoque de movimiento", "Effects · Motion Blur"));
-    ui.checkbox(&mut m.enabled, tr!("Desenfoque de movimiento suave", "Smooth Motion Blur"));
-    ui.add_space(4.0);
-    ui.add_enabled_ui(m.enabled, |ui| {
-        egui::Grid::new("motion blur").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-            ui.label(tr!("Preajuste", "Preset"));
-            ui.horizontal(|ui| {
-                let current = m.preset();
-                for preset in MotionPreset::ALL {
-                    if ui.selectable_label(current == Some(preset), preset.label()).clicked() {
-                        m.apply_preset(preset);
-                    }
-                }
-            });
-            ui.end_row();
-            ui.label(tr!("Modo", "Mode"));
-            let mut mode = m.mode;
-            let label = |mode: MotionBlurMode| match mode {
-                MotionBlurMode::Directional => tr!("Direccional (60 FPS)", "Directional (60 FPS)").to_owned(),
-                MotionBlurMode::FrameBlend => tr!("Mezcla de fotogramas (120+ FPS)", "Frame Blend (120+ FPS)").to_owned(),
-            };
-            combo(ui, "motion blur mode", &mut mode, &[MotionBlurMode::Directional, MotionBlurMode::FrameBlend], label, 200.0);
-            if mode != m.mode {
-                m.set_mode(mode);
-            }
-            ui.end_row();
-            ui.label(tr!("Intensidad", "Strength"));
-            ui.add(egui::Slider::new(&mut m.strength, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)).custom_parser(|s| {
-                s.trim().trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)
-            }));
-            ui.end_row();
-            match m.mode {
-                MotionBlurMode::Directional => {
-                    ui.label(tr!("Calidad", "Quality"));
-                    ui.horizontal(|ui| {
-                        for (samples, name) in [(6, tr!("Rápida", "Fast")), (8, tr!("Equilibrada", "Balanced")), (12, tr!("Alta", "High"))] {
-                            if ui.selectable_label(m.samples == samples, format!("{name} ({samples})")).clicked() {
-                                m.samples = samples;
-                            }
-                        }
-                    });
-                }
-                MotionBlurMode::FrameBlend => {
-                    ui.label(tr!("Fotogramas", "Frames"));
-                    let range = MotionBlur::sample_range(MotionBlurMode::FrameBlend);
-                    ui.add(egui::Slider::new(&mut m.samples, range).custom_formatter(|v, _| tr!("{} fotogramas", "{} frames", v as u32)));
-                }
-            }
-            ui.end_row();
-            ui.label("");
-            ui.checkbox(&mut m.recording_only, tr!("Solo al grabar", "Only while recording")).on_hover_text(tr!(
-                "Solo mientras se graba, se emite o corre el búfer de repetición; la vista previa queda nítida.",
-                "Only while recording, streaming or the replay buffer runs; the preview stays sharp."
-            ));
-            ui.end_row();
-        });
-        ui.add_space(4.0);
-        ui.label(
-            RichText::new(tr!(
-                "Direccional va bien con fuentes a 60 FPS (juegos, ML, espejo del móvil). Mezcla de fotogramas necesita una fuente más rápida que la grabación (120+ FPS).",
-                "Directional suits 60 FPS sources (games, ML, phone mirroring). Frame Blend needs a source faster than the recording (120+ FPS)."
-            ))
-            .small()
-            .color(TEXT_FAINT),
-        );
-        ui.label(
-            RichText::new(tr!(
-                "Rinde mejor en una GPU dedicada GTX, RTX, RX o Arc; en una GPU ligera usa Rápida (6).",
-                "Runs best on a discrete GTX, RTX, RX or Arc GPU; on a light GPU use Fast (6)."
-            ))
-            .small()
-            .color(TEXT_FAINT),
-        );
-    });
-    *m = m.clamped();
-}
-
 /// A share (0 to 1) edited as a percentage.
 fn percent(ui: &mut egui::Ui, value: &mut f32) -> egui::Response {
     percent_in(ui, value, 0.0..=100.0)
@@ -1610,102 +1385,14 @@ fn webcam_fields(ui: &mut egui::Ui, w: &mut WebcamItem) {
     }
 }
 
-/// A browser layer's page: its address, size, rate, sound, CSS, Refresh and how it is doing.
-fn browser_fields(ui: &mut egui::Ui, b: &mut BrowserItem, status: Option<&crate::browser::Status>, visible: bool) {
-    use crate::browser::{MAX_FPS, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, Status};
-    ui.label("URL");
-    ui.add(egui::TextEdit::singleline(&mut b.url).hint_text("https://saweria.co/widgets/alert?streamKey=…").desired_width(240.0))
-        .on_hover_text(tr!("Enlace del widget (Saweria, Sociabuzz, StreamElements…) o file:/// de un HTML local", "Widget link (Saweria, Sociabuzz, StreamElements…) or file:/// of a local HTML"));
-    ui.end_row();
-    ui.label(tr!("Tamaño", "Size"));
-    ui.horizontal(|ui| {
-        ui.add(egui::DragValue::new(&mut b.width).range(MIN_WIDTH..=MAX_WIDTH).suffix(" px"));
-        ui.label("×");
-        ui.add(egui::DragValue::new(&mut b.height).range(MIN_HEIGHT..=MAX_HEIGHT).suffix(" px"));
-    });
-    ui.end_row();
-    ui.label("FPS");
-    ui.add(egui::DragValue::new(&mut b.fps).range(1..=MAX_FPS));
-    ui.end_row();
-    ui.label("");
-    ui.checkbox(&mut b.mute_audio, tr!("Silenciar audio", "Mute audio"));
-    ui.end_row();
-    ui.label("");
-    ui.checkbox(&mut b.shutdown_when_hidden, tr!("Cerrar cuando no se ve", "Shutdown when not visible"));
-    ui.end_row();
-    ui.label("CSS");
-    ui.add(egui::TextEdit::multiline(&mut b.css).code_editor().desired_rows(3).desired_width(240.0).hint_text("body { … }"));
-    ui.end_row();
-    ui.label(tr!("Estado", "Status"));
-    ui.horizontal(|ui| {
-        if ui.button(tr!("Recargar", "Refresh")).clicked() {
-            b.reload_seq = b.reload_seq.wrapping_add(1);
-        }
-        let invalid = crate::browser::validate_url(&b.url).err();
-        let (color, text) = match (invalid, status) {
-            (Some(e), _) => (RED, e),
-            (None, Some(Status::Error(e))) => (RED, e.clone()),
-            (None, Some(Status::Active)) => (GREEN, tr!("Activo", "Active").to_owned()),
-            (None, Some(Status::Loading)) => (AMBER, tr!("Cargando…", "Loading…").to_owned()),
-            (None, None) if !visible => (TEXT_SECONDARY, tr!("Cerrado (oculto)", "Closed (hidden)").to_owned()),
-            (None, None) => (TEXT_SECONDARY, "-".to_owned()),
-        };
-        ui.add(egui::Label::new(RichText::new(text).small().color(color)).wrap());
-    });
-    ui.end_row();
-}
-
-/// The name of the Font row's search drop-down (`search_combo::SearchIds`).
-const FONT_COMBO: &str = "text font";
-
-/// The Font row: downloaded and imported fonts first, then the system's, with a search; and
-/// Browse Fonts… for the Font Browser (`browse` set when clicked).
-fn font_field(ui: &mut egui::Ui, t: &mut TextItem, fonts: &super::font_ui::FontChoices, browse: &mut bool) {
+/// The Font row: name of a system font (empty uses Segoe UI).
+fn font_field(ui: &mut egui::Ui, t: &mut TextItem) {
     ui.label(tr!("Fuente", "Font"));
-    ui.horizontal(|ui| {
-        let browse_text = tr!("Explorar fuentes…", "Browse Fonts…");
-        let shown = crate::fonts::face_name(&t.font_family);
-        // The search stays as typed while the list is open (and is cleared by a pick).
-        let filter_id = egui::Id::unique(FONT_COMBO).with("filter");
-        let mut filter: String = ui.data_mut(|d| d.get_temp::<String>(filter_id)).unwrap_or_default();
-        let width = fit(ui, 170.0, button_width(ui, browse_text));
-        super::search_combo::search_combo(ui, FONT_COMBO, width, &shown, super::search_combo::SearchBox { filter: &mut filter, hint: tr!("Buscar…", "Search…") }, 340.0, |ui, filter| {
-            let needle = filter.trim().to_lowercase();
-            let hit = |name: &str| needle.is_empty() || name.to_lowercase().contains(&needle);
-            let mut picked = false;
-            let mut pick = |ui: &mut egui::Ui, name: &str| {
-                if super::search_combo::search_row(ui, shown.eq_ignore_ascii_case(name), name).clicked() {
-                    t.font_family = name.to_owned();
-                    picked = true;
-                }
-            };
-            let installed: Vec<&String> = fonts.installed.iter().filter(|f| hit(f)).collect();
-            if !installed.is_empty() {
-                ui.label(RichText::new(tr!("Descargadas e importadas", "Downloaded and imported")).small().color(TEXT_SECONDARY));
-                for name in installed {
-                    pick(ui, name);
-                }
-                ui.separator();
-            }
-            ui.label(RichText::new(tr!("Fuentes del sistema", "System fonts")).small().color(TEXT_SECONDARY));
-            if fonts.system.is_empty() {
-                ui.spinner();
-            }
-            // Enough to scroll through; the search finds the rest.
-            for name in fonts.system.iter().filter(|f| hit(f) && !fonts.installed.iter().any(|i| i.eq_ignore_ascii_case(f))).take(400) {
-                pick(ui, name);
-            }
-            picked
-        });
-        ui.data_mut(|d| d.insert_temp(filter_id, filter));
-        if ui.button(browse_text).clicked() {
-            *browse = true;
-        }
-    });
+    ui.add(egui::TextEdit::singleline(&mut t.font_family).hint_text("Segoe UI").desired_width(220.0));
     ui.end_row();
 }
 
-fn text_fields(ui: &mut egui::Ui, t: &mut TextItem, fonts: &super::font_ui::FontChoices, browse: &mut bool) {
+fn text_fields(ui: &mut egui::Ui, t: &mut TextItem) {
     ui.label(tr!("Texto", "Text"));
     ui.vertical(|ui| {
         let from_file = matches!(t.source, TextSource::File(_));
@@ -1738,7 +1425,7 @@ fn text_fields(ui: &mut egui::Ui, t: &mut TextItem, fonts: &super::font_ui::Font
         }
     });
     ui.end_row();
-    font_field(ui, t, fonts, browse);
+    font_field(ui, t);
     ui.label(tr!("Tamaño de fuente", "Font Size"));
     ui.horizontal(|ui| {
         ui.add(egui::DragValue::new(&mut t.font_size).range(6.0..=512.0).speed(0.5).suffix(" px").max_decimals(0));
@@ -1792,50 +1479,6 @@ mod tests {
 
     /// The Font row as Properties shows it (a window, a scroll area, the grid), with a
     /// downloaded font and enough system fonts that the list scrolls.
-    #[test]
-    fn the_font_search_keeps_its_list_open_until_a_font_is_picked() {
-        use super::super::search_combo::{SearchIds, testing::Driver};
-        let _language = crate::i18n::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        crate::i18n::set(crate::i18n::Language::English);
-        let mut system: Vec<String> = ["Arial", "Comic Sans MS", "Consolas", "Segoe UI"].map(String::from).to_vec();
-        system.extend((0..120).map(|i| format!("Test Font {i:03}")));
-        system.sort();
-        let fonts = super::super::font_ui::FontChoices { installed: vec!["Bebas Neue".into()], system: std::sync::Arc::new(system) };
-        let text = std::cell::RefCell::new(TextItem::default());
-        let browse = std::cell::Cell::new(false);
-        let mut d = Driver::new(|ctx: &egui::Context| {
-            egui::Window::new("Properties · Text").id(egui::Id::unique("test layer properties")).default_pos(pos2(40.0, 40.0)).default_width(340.0).resizable(false).show(ctx, |ui| {
-                egui::ScrollArea::vertical().max_height(560.0).show(ui, |ui| {
-                    egui::Grid::new("layer").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                        ui.label("Name");
-                        ui.label("Text 1");
-                        ui.end_row();
-                        let mut b = browse.get();
-                        font_field(ui, &mut text.borrow_mut(), &fonts, &mut b);
-                        browse.set(b);
-                    });
-                });
-            });
-        });
-        let ids = SearchIds::new(FONT_COMBO);
-        let button = d.text_at("Segoe UI").expect("the Font row shows Segoe UI").center();
-        let label = d.text_at("Font").expect("the Font label").center();
-
-        d.search_box_keeps_the_list_open(ids, button, "Bebas Neue", "cons", "Consolas", "Arial");
-        // A font picked: used, the list closed, the search cleared for next time.
-        let consolas = d.text_at("Consolas").unwrap().center();
-        d.click(consolas);
-        assert_eq!(text.borrow().font_family, "Consolas");
-        assert!(!d.open(ids), "picking a font closes the list");
-        let filter: Option<String> = d.ctx.data(|m| m.get_temp(egui::Id::unique(FONT_COMBO).with("filter")));
-        assert_eq!(filter.as_deref().unwrap_or(""), "", "the search is cleared after a pick");
-        let button = d.text_at("Consolas").expect("the button shows the font picked").center();
-        d.list_closes_cleanly(ids, button, label);
-        assert_eq!(text.borrow().font_family, "Consolas", "closing without a pick changes nothing");
-        assert!(!browse.get());
-        crate::i18n::set(crate::i18n::Language::Spanish);
-    }
-
     #[test]
     fn a_moved_or_resized_box_keeps_a_part_on_the_canvas() {
         let t = Transform::at(0.1, 0.1, 0.5, 0.5);
@@ -1920,60 +1563,4 @@ mod tests {
         assert_eq!(unique_name(&scenes, "Gameplay"), "Gameplay 3");
     }
 
-    #[test]
-    fn searching_inside_the_font_dropdown_keeps_it_open_until_a_font_is_picked() {
-        let _language = crate::i18n::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        crate::i18n::set(crate::i18n::Language::English);
-        let ctx = egui::Context::default();
-        let fonts = super::super::font_ui::FontChoices {
-            installed: vec!["JetBrains Mono".into()],
-            system: vec!["Arial".into(), "Segoe UI".into()].into(),
-        };
-        let mut item = TextItem::default();
-        let pass = |events: Vec<egui::Event>, item: &mut TextItem| -> Vec<(String, egui::Pos2)> {
-            let input = egui::RawInput { events, screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(480.0, 500.0))), ..Default::default() };
-            let mut browse = false;
-            let mut output = ctx.run_ui(input, |ui| {
-                egui::Grid::new("font_test").num_columns(2).show(ui, |ui| font_field(ui, item, &fonts, &mut browse));
-            });
-            output.textures_delta.clear();
-            let mut texts = Vec::new();
-            let mut pending: Vec<egui::Shape> = output.shapes.into_iter().map(|c| c.shape).collect();
-            while let Some(shape) = pending.pop() {
-                match shape {
-                    egui::Shape::Vec(inner) => pending.extend(inner),
-                    egui::Shape::Text(t) => texts.push((t.galley.text().to_owned(), t.visual_bounding_rect().center())),
-                    _ => {}
-                }
-            }
-            texts
-        };
-        let click = |at: egui::Pos2, item: &mut TextItem| {
-            let ev = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
-            pass(vec![egui::Event::PointerMoved(at), ev(true)], item);
-            pass(vec![ev(false)], item);
-            pass(Vec::new(), item)
-        };
-        let find = |texts: &[(String, egui::Pos2)], target: &str| texts.iter().find(|(t, _)| t == target).map(|(_, at)| *at);
-
-        let texts = pass(Vec::new(), &mut item);
-        let combo = find(&texts, "Segoe UI").expect("font combo button");
-        let texts = click(combo, &mut item);
-        let search = find(&texts, "Search…").expect("search box inside open dropdown");
-        assert!(find(&texts, "Arial").is_some());
-        assert!(find(&texts, "JetBrains Mono").is_some());
-
-        // Clicking the search box must keep the dropdown open and allow typing to filter.
-        let texts = click(search, &mut item);
-        assert!(find(&texts, "Arial").is_some(), "clicking Search closed the dropdown");
-        pass(vec![egui::Event::Text("mono".into())], &mut item);
-        let texts = pass(Vec::new(), &mut item);
-        assert!(find(&texts, "Arial").is_none(), "filter did not hide non-matching fonts");
-        let picked = find(&texts, "JetBrains Mono").expect("matching font stayed visible");
-
-        // Picking a font updates the item and closes the dropdown.
-        let texts = click(picked, &mut item);
-        assert_eq!(item.font_family, "JetBrains Mono");
-        assert!(find(&texts, "System fonts").is_none(), "picking a font did not close the dropdown");
-    }
 }

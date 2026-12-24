@@ -37,9 +37,6 @@ pub(crate) const MSG_WINDOW_ACK_SIZE: u8 = 5;
 pub(crate) const MSG_SET_PEER_BW: u8 = 6;
 pub(crate) const MSG_AUDIO: u8 = 8;
 pub(crate) const MSG_VIDEO: u8 = 9;
-/// AMF3 data and commands: an AMF0 body after one leading byte (sent by some mobile encoders).
-pub(crate) const MSG_DATA_AMF3: u8 = 15;
-pub(crate) const MSG_CMD_AMF3: u8 = 17;
 pub(crate) const MSG_DATA_AMF0: u8 = 18;
 pub(crate) const MSG_CMD_AMF0: u8 = 20;
 
@@ -946,19 +943,7 @@ struct InChunkState {
 
 pub(crate) struct RtmpMessage {
     pub msg_type_id: u8,
-    /// The message's timestamp, in milliseconds (wrapping at 32 bits).
-    pub timestamp: u32,
-    pub msg_stream_id: u32,
     pub payload: Vec<u8>,
-}
-
-/// What a `ChunkReader` refuses from its peer, beyond the 4 MB a message may be.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct ChunkLimits {
-    /// A larger Set Chunk Size is an error rather than clamped.
-    pub max_chunk_size: usize,
-    /// Chunk streams in use at once.
-    pub max_chunk_streams: usize,
 }
 
 /// Incremental RTMP chunk-stream parser: bytes go in as they arrive, whole messages come out. A
@@ -970,18 +955,11 @@ pub(crate) struct ChunkReader {
     pos: usize,
     chunk_size: usize,
     chunks: HashMap<u32, InChunkState>,
-    /// A server's limits on what a publisher may send; `None` for the client.
-    limits: Option<ChunkLimits>,
 }
 
 impl ChunkReader {
     pub(crate) fn new() -> Self {
-        Self { buf: Vec::new(), pos: 0, chunk_size: DEFAULT_CHUNK_SIZE, chunks: HashMap::new(), limits: None }
-    }
-
-    /// A reader that refuses what goes past `limits` (for a server reading a publisher).
-    pub(crate) fn strict(limits: ChunkLimits) -> Self {
-        Self { limits: Some(limits), ..Self::new() }
+        Self { buf: Vec::new(), pos: 0, chunk_size: DEFAULT_CHUNK_SIZE, chunks: HashMap::new() }
     }
 
     pub(crate) fn feed(&mut self, data: &[u8]) {
@@ -1003,11 +981,6 @@ impl ChunkReader {
             match msg.msg_type_id {
                 MSG_SET_CHUNK_SIZE if msg.payload.len() >= 4 => {
                     let size = u32::from_be_bytes([msg.payload[0] & 0x7F, msg.payload[1], msg.payload[2], msg.payload[3]]) as usize;
-                    if let Some(limits) = self.limits
-                        && !(1..=limits.max_chunk_size).contains(&size)
-                    {
-                        return Err(format!("RTMP chunk size {size} is outside 1 to {} bytes.", limits.max_chunk_size));
-                    }
                     self.chunk_size = size.clamp(1, MAX_IN_MESSAGE as usize);
                 }
                 MSG_ABORT if msg.payload.len() >= 4 => {
@@ -1067,12 +1040,6 @@ impl ChunkReader {
         if data.len() < at + take {
             return Ok(None);
         }
-        if let Some(limits) = self.limits
-            && !self.chunks.contains_key(&csid)
-            && self.chunks.len() >= limits.max_chunk_streams
-        {
-            return Err(format!("More than {} RTMP chunk streams at once.", limits.max_chunk_streams));
-        }
         // The whole chunk is here: only now is any state changed.
         let start = self.pos + at;
         self.pos = start + take;
@@ -1109,7 +1076,7 @@ impl ChunkReader {
         state.buf.extend_from_slice(&self.buf[start..start + take]);
         if state.buf.len() >= state.msg_len as usize {
             let payload = std::mem::take(&mut state.buf);
-            return Ok(Some(Some(RtmpMessage { msg_type_id: state.msg_type_id, timestamp: state.timestamp, msg_stream_id: state.msg_stream_id, payload })));
+            return Ok(Some(Some(RtmpMessage { msg_type_id: state.msg_type_id, payload })));
         }
         Ok(Some(None))
     }
@@ -2296,14 +2263,14 @@ mod tests {
 
     #[test]
     fn live_status_codes_are_told_apart() {
-        let msg = |vals: Vec<Amf0Value>| RtmpMessage { msg_type_id: MSG_CMD_AMF0, timestamp: 0, msg_stream_id: 0, payload: amf0_encode_command(&vals) };
+        let msg = |vals: Vec<Amf0Value>| RtmpMessage { msg_type_id: MSG_CMD_AMF0, payload: amf0_encode_command(&vals) };
         assert!(matches!(classify_live_message(&msg(status("NetStream.Publish.BadName", "error"))), Some(StreamError::Fatal(_))));
         assert!(matches!(classify_live_message(&msg(status("NetConnection.Connect.Rejected", "error"))), Some(StreamError::Fatal(_))));
         assert!(matches!(classify_live_message(&msg(status("NetStream.Publish.Failed", "error"))), Some(StreamError::Network(_))));
         assert!(matches!(classify_live_message(&msg(status("NetStream.Unpublish.Success", "error"))), Some(StreamError::Network(_))));
         assert_eq!(classify_live_message(&msg(status("NetStream.Publish.Start", "status"))), None);
         assert_eq!(classify_live_message(&msg(status("NetStream.Data.Start", "status"))), None);
-        assert_eq!(classify_live_message(&RtmpMessage { msg_type_id: MSG_AUDIO, timestamp: 0, msg_stream_id: 0, payload: vec![1, 2] }), None);
+        assert_eq!(classify_live_message(&RtmpMessage { msg_type_id: MSG_AUDIO, payload: vec![1, 2] }), None);
     }
 
     #[test]

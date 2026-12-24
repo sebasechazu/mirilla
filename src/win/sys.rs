@@ -115,19 +115,6 @@ pub fn system_language() -> Language {
     Language::from_lang_id(unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() })
 }
 
-/// A system font with the characters of Chinese or Japanese, as the file and the face in it.
-pub fn cjk_font(language: Language) -> Option<(Vec<u8>, u32)> {
-    // Each language's own UI font first: the same characters are drawn differently in each.
-    let files: &[&str] = match language {
-        Language::Japanese => &["YuGothR.ttc", "meiryo.ttc", "msgothic.ttc"],
-        Language::ChineseSimplified => &["msyh.ttc", "simsun.ttc"],
-        Language::ChineseTraditional => &["msjh.ttc", "mingliu.ttc"],
-        _ => return None,
-    };
-    let fonts = PathBuf::from(std::env::var_os("WINDIR")?).join("Fonts");
-    files.iter().find_map(|file| std::fs::read(fonts.join(file)).ok()).map(|bytes| (bytes, 0))
-}
-
 /// Release builds use the GUI subsystem; reattach to the parent console for selftest output.
 pub fn attach_console() {
     #[link(name = "kernel32")]
@@ -281,53 +268,6 @@ pub fn init_com() {
         let _ = unsafe { CoIncrementMTAUsage() };
     });
     let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-}
-
-/// The IPv4 addresses of the network adapters that are up: each adapter's name as Windows shows
-/// it, its description, its interface type (IANA ifType) and the address (Phone Mirroring).
-pub fn ipv4_adapters() -> Vec<(String, String, u32, std::net::Ipv4Addr)> {
-    use windows::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, NO_ERROR};
-    use windows::Win32::NetworkManagement::IpHelper::{
-        GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH,
-    };
-    use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
-    use windows::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
-    let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
-    let mut size: u32 = 16 * 1024;
-    // The list may grow between asking its size and reading it: tried a few times.
-    for _ in 0..4 {
-        // u64s, so the structures in it are aligned.
-        let mut buf = vec![0u64; (size as usize).div_ceil(8)];
-        let first = buf.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
-        let result = unsafe { GetAdaptersAddresses(u32::from(AF_INET.0), flags, None, Some(first), &mut size) };
-        if result == ERROR_BUFFER_OVERFLOW.0 {
-            continue;
-        }
-        if result != NO_ERROR.0 {
-            return Vec::new();
-        }
-        let mut out = Vec::new();
-        let mut adapter = first.cast_const();
-        while let Some(a) = unsafe { adapter.as_ref() } {
-            if a.OperStatus == IfOperStatusUp {
-                let name = unsafe { a.FriendlyName.to_string() }.unwrap_or_default();
-                let description = unsafe { a.Description.to_string() }.unwrap_or_default();
-                let mut unicast = a.FirstUnicastAddress.cast_const();
-                while let Some(u) = unsafe { unicast.as_ref() } {
-                    let sockaddr = u.Address.lpSockaddr;
-                    if !sockaddr.is_null() && unsafe { (*sockaddr).sa_family } == AF_INET {
-                        let sin = unsafe { &*sockaddr.cast::<SOCKADDR_IN>() };
-                        let ip = std::net::Ipv4Addr::from(unsafe { sin.sin_addr.S_un.S_addr }.to_ne_bytes());
-                        out.push((name.clone(), description.clone(), a.IfType, ip));
-                    }
-                    unicast = u.Next.cast_const();
-                }
-            }
-            adapter = a.Next.cast_const();
-        }
-        return out;
-    }
-    Vec::new()
 }
 
 /// An HTTP client for GitHub, for a thread of its own.

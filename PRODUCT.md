@@ -411,6 +411,9 @@ Leído en el código heredado el 24/12/2026. Cuánto se gana no está medido: ha
 El programa todavía no empezó a cambiar. Es solo para **Windows**. Los detalles de cada cosa están en las secciones de
 arriba y en [cambios.md](cambios.md).
 
+**Cada etapa va en una rama aparte de `main`** (`etapa-1-borrar`, `etapa-2-identidad`, y así). `main` no recibe commits
+de código directo: la rama se une a `main` cuando la etapa termina y pasa compilación y pruebas.
+
 ### Etapa 0: pendientes que bloquean
 
 - **Chat de YouTube:** queda fuera hasta decidir lo del cupo y la verificación de Google.

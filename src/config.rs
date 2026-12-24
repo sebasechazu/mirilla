@@ -334,69 +334,48 @@ impl Region {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum StreamService {
     #[default]
-    Custom,
-    TikTokLive,
+    // Settings saved by older versions may still name removed services.
+    #[serde(alias = "Custom", alias = "TikTokLive", alias = "Kick", alias = "FacebookLive")]
+    Twitch,
     YouTubeRtmps,
     YouTubeRtmp,
-    Twitch,
-    Kick,
-    FacebookLive,
 }
 
 impl StreamService {
-    pub const ALL: [Self; 7] = [
-        Self::Custom,
-        Self::TikTokLive,
+    pub const ALL: [Self; 3] = [
+        Self::Twitch,
         Self::YouTubeRtmps,
         Self::YouTubeRtmp,
-        Self::Twitch,
-        Self::Kick,
-        Self::FacebookLive,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Custom => tr!("Personalizado (RTMP / RTMPS)", "Custom (RTMP / RTMPS)"),
-            Self::TikTokLive => "TikTok Live (Direct RTMP)",
+            Self::Twitch => "Twitch",
             Self::YouTubeRtmps => "YouTube - RTMPS",
             Self::YouTubeRtmp => "YouTube - RTMP",
-            Self::Twitch => "Twitch",
-            Self::Kick => "Kick",
-            Self::FacebookLive => "Facebook Live",
         }
     }
 
     pub fn default_server(self) -> Option<&'static str> {
         match self {
-            Self::Custom | Self::TikTokLive => None,
+            Self::Twitch => Some("rtmp://live.twitch.tv/app"),
             Self::YouTubeRtmps => Some("rtmps://a.rtmps.youtube.com/live2"),
             Self::YouTubeRtmp => Some("rtmp://a.rtmp.youtube.com/live2"),
-            Self::Twitch => Some("rtmp://live.twitch.tv/app"),
-            Self::Kick => Some("rtmps://fa723fc1b171.global-contribute.live-video.net/app"),
-            Self::FacebookLive => Some("rtmps://live-api-s.facebook.com:443/rtmp/"),
         }
     }
 
     pub fn dashboard_url(self) -> Option<&'static str> {
         match self {
-            Self::Custom => None,
-            Self::TikTokLive => Some("https://livecenter.tiktok.com/producer"),
-            Self::YouTubeRtmps | Self::YouTubeRtmp => Some("https://studio.youtube.com/"),
             Self::Twitch => Some("https://dashboard.twitch.tv/settings/stream"),
-            Self::Kick => Some("https://dashboard.kick.com/settings/stream"),
-            Self::FacebookLive => Some("https://www.facebook.com/live/producer/"),
+            Self::YouTubeRtmps | Self::YouTubeRtmp => Some("https://studio.youtube.com/"),
         }
     }
 
     pub fn storage_key(self) -> &'static str {
         match self {
-            Self::Custom => "custom",
-            Self::TikTokLive => "tiktok_live",
+            Self::Twitch => "twitch",
             Self::YouTubeRtmps => "youtube_rtmps",
             Self::YouTubeRtmp => "youtube_rtmp",
-            Self::Twitch => "twitch",
-            Self::Kick => "kick",
-            Self::FacebookLive => "facebook_live",
         }
     }
 }
@@ -430,7 +409,7 @@ pub struct ExtraStreamTarget {
 
 impl Default for ExtraStreamTarget {
     fn default() -> Self {
-        Self { id: 0, name: String::new(), enabled: true, service: StreamService::Custom, server: String::new(), key: String::new() }
+        Self { id: 0, name: String::new(), enabled: true, service: StreamService::Twitch, server: String::new(), key: String::new() }
     }
 }
 
@@ -478,15 +457,6 @@ pub struct StreamConfig {
     pub rate_control: RateControl,
     pub keyframe_interval_secs: u32,
     pub auto_reconnect: bool,
-    /// The title of the room created when signing in to TikTok (TikTok requires one).
-    pub tiktok_title: String,
-    /// The LIVE topic (category) the room is created in, as TikTok lists it (`hashtag_id`), and
-    /// its name to show; none lets TikTok decide.
-    pub tiktok_hashtag_id: Option<u64>,
-    pub tiktok_hashtag_name: String,
-    /// The game the LIVE is listed under (`game_tag_id`), and its name to show.
-    pub tiktok_game_tag_id: Option<u64>,
-    pub tiktok_game_tag_name: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub profiles: BTreeMap<String, SavedStreamTarget>,
     /// Other servers streamed to at the same time (at most `MAX_EXTRA_TARGETS`).
@@ -500,19 +470,14 @@ pub struct StreamConfig {
 impl Default for StreamConfig {
     fn default() -> Self {
         Self {
-            service: StreamService::Custom,
-            server: String::new(),
+            service: StreamService::Twitch,
+            server: StreamService::Twitch.default_server().unwrap().to_owned(),
             key: String::new(),
             video_bitrate_kbps: 4500,
             audio_bitrate_kbps: 160,
             rate_control: RateControl::Cbr,
             keyframe_interval_secs: 2,
             auto_reconnect: true,
-            tiktok_title: "Live".to_owned(),
-            tiktok_hashtag_id: None,
-            tiktok_hashtag_name: String::new(),
-            tiktok_game_tag_id: None,
-            tiktok_game_tag_name: String::new(),
             profiles: BTreeMap::new(),
             extra_targets: Vec::new(),
             delay_enabled: false,
@@ -595,10 +560,6 @@ impl StreamConfig {
                 target.id = next;
             }
             seen.push(target.id);
-            // TikTok's key comes from signing in, for the main target only.
-            if target.service == StreamService::TikTokLive {
-                target.service = StreamService::Custom;
-            }
         }
     }
 
@@ -691,7 +652,7 @@ pub const HOTKEY_ACTIONS: usize = 8;
 /// Whether a second combination takes the place of a first one that was cleared. Not on Linux:
 /// the desktop keeps each shortcut's key under its id, the second one's under its own, so moved
 /// up it would be offered under the first one's id, which still has the key that was cleared.
-pub const SECONDS_MOVE_UP: bool = !cfg!(target_os = "linux");
+pub const SECONDS_MOVE_UP: bool = true;
 
 /// `second` as read, or none if it cannot be read.
 fn second_or_none<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<SecondHotkeys, D::Error> {
@@ -781,273 +742,6 @@ impl AppAudioConfig {
     }
 }
 
-/// The Phone Mirroring window's tabs: Easy (an RTMP app on the phone, no ADB), Android Pro
-/// (scrcpy over USB or Wi-Fi) and iOS (AirPlay through UxPlay, or an HDMI capture card).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum PhoneTab {
-    #[default]
-    Easy,
-    AndroidPro,
-    IosAirPlay,
-}
-
-/// Phone Mirroring: the built-in RTMP receiver's port and stream key, the network shown in the
-/// QR code, and the Phone Audio channel.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct PhoneConfig {
-    /// The tab the window opens on.
-    pub tab: PhoneTab,
-    /// The TCP port the receiver listens on (1935, RTMP's own, unless taken).
-    pub port: u16,
-    /// What the phone app's Stream Key must be: only that phone is taken.
-    pub stream_key: String,
-    /// The network adapter (by name) whose address the QR code and URLs show; `None` picks the
-    /// likeliest (USB tethering, then Wi-Fi, then Ethernet).
-    pub interface: Option<String>,
-    /// Add a Phone Mirroring layer to the active scene when the receiver starts without one.
-    pub auto_add: bool,
-    /// Phone Audio's volume, mute, filters, monitoring and tracks.
-    pub volume: f32,
-    pub muted: bool,
-    #[serde(flatten)]
-    pub channel: ChannelSettings,
-    /// New Phone Mirroring layers cut the black bars a phone app adds around the screen.
-    #[serde(default = "yes")]
-    pub auto_crop_black_bars: bool,
-    /// Android Pro: scrcpy and how it mirrors.
-    pub scrcpy: ScrcpyConfig,
-    /// The phone's address over Wi-Fi (`ip:port`) last connected to with adb.
-    pub last_android_wifi: Option<String>,
-    /// iOS: the UxPlay AirPlay receiver.
-    pub uxplay: UxPlayConfig,
-}
-
-fn yes() -> bool {
-    true
-}
-
-/// scrcpy's settings (Android Pro). Only flags scrcpy 2 and later know are ever passed.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ScrcpyConfig {
-    /// A `scrcpy.exe` chosen by hand; `None` looks in RustKam's tools folder, PATH, WinGet, Scoop.
-    pub path: Option<PathBuf>,
-    /// The picture's longer side in pixels (`--max-size`); 0 keeps the phone's own.
-    pub max_size: u32,
-    pub max_fps: u32,
-    /// `--video-bit-rate`, in Mbit/s.
-    pub bitrate_mbps: u32,
-    /// Mirror the phone's sound (Android 11 and later).
-    pub audio: bool,
-    /// Mirror only: no mouse or keyboard control of the phone.
-    pub no_control: bool,
-    pub borderless: bool,
-    /// With control: the phone's screen off while it mirrors, the phone awake, taps shown.
-    pub turn_screen_off: bool,
-    pub stay_awake: bool,
-    pub show_touches: bool,
-    /// The serial (`adb devices`) mirrored last.
-    pub serial: Option<String>,
-    /// Put the mirror's window into the active scene once it opens.
-    pub auto_capture: bool,
-    /// Capture scrcpy's sound as an application channel of the mixer.
-    pub auto_audio: bool,
-}
-
-impl Default for ScrcpyConfig {
-    fn default() -> Self {
-        Self {
-            path: None,
-            max_size: 1080,
-            max_fps: 60,
-            bitrate_mbps: 12,
-            audio: true,
-            no_control: false,
-            borderless: false,
-            turn_screen_off: false,
-            stay_awake: true,
-            show_touches: false,
-            serial: None,
-            auto_capture: true,
-            auto_audio: true,
-        }
-    }
-}
-
-impl ScrcpyConfig {
-    pub const MAX_SIZES: [u32; 4] = [0, 720, 1080, 1440];
-    pub const MAX_FPS: [u32; 3] = [30, 60, 120];
-
-    fn within_range(&mut self) {
-        if !Self::MAX_SIZES.contains(&self.max_size) {
-            self.max_size = 1080;
-        }
-        if !Self::MAX_FPS.contains(&self.max_fps) {
-            self.max_fps = 60;
-        }
-        self.bitrate_mbps = self.bitrate_mbps.clamp(1, 100);
-    }
-}
-
-/// The resolution UxPlay asks the iPhone for (`-s`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum UxPlayResolution {
-    /// UxPlay's own default (1920×1080 at 60).
-    #[default]
-    Auto,
-    P720,
-    P1080,
-    P1440,
-}
-
-impl UxPlayResolution {
-    pub const ALL: [Self; 4] = [Self::Auto, Self::P720, Self::P1080, Self::P1440];
-
-    /// `-s`'s value, `None` for UxPlay's default.
-    pub fn arg(self) -> Option<&'static str> {
-        match self {
-            Self::Auto => None,
-            Self::P720 => Some("1280x720@60"),
-            Self::P1080 => Some("1920x1080@60"),
-            Self::P1440 => Some("2560x1440@60"),
-        }
-    }
-}
-
-/// UxPlay's settings (iOS AirPlay). It is never bundled: found where it is installed.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct UxPlayConfig {
-    /// A `uxplay.exe` (or `uxplay-windows.exe`) chosen by hand.
-    pub path: Option<PathBuf>,
-    /// The name the iPhone lists under Screen Mirroring.
-    pub name: String,
-    pub resolution: UxPlayResolution,
-    /// A new iPhone can take over from the one mirroring (`-nohold`).
-    pub nohold: bool,
-    pub auto_capture: bool,
-    pub auto_audio: bool,
-}
-
-impl Default for UxPlayConfig {
-    fn default() -> Self {
-        Self { path: None, name: "RustKam".into(), resolution: UxPlayResolution::Auto, nohold: true, auto_capture: true, auto_audio: true }
-    }
-}
-
-impl Default for PhoneConfig {
-    fn default() -> Self {
-        Self {
-            tab: PhoneTab::Easy,
-            port: crate::rtmp_ingest::DEFAULT_PORT,
-            stream_key: crate::phone::DEFAULT_KEY.to_owned(),
-            interface: None,
-            auto_add: true,
-            volume: 1.0,
-            muted: false,
-            channel: ChannelSettings::default(),
-            auto_crop_black_bars: true,
-            scrcpy: ScrcpyConfig::default(),
-            last_android_wifi: None,
-            uxplay: UxPlayConfig::default(),
-        }
-    }
-}
-
-impl PhoneConfig {
-    fn within_range(&mut self) {
-        if self.port == 0 {
-            self.port = crate::rtmp_ingest::DEFAULT_PORT;
-        }
-        let key: String = self.stream_key.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')).take(64).collect();
-        self.stream_key = if key.is_empty() { crate::phone::DEFAULT_KEY.to_owned() } else { key };
-        self.volume = if self.volume.is_finite() { self.volume.clamp(0.0, MAX_VOLUME) } else { 1.0 };
-        self.channel = self.channel.clamped();
-        self.scrcpy.within_range();
-        self.uxplay.name = crate::phone::receiver_name(&self.uxplay.name);
-        self.last_android_wifi = self.last_android_wifi.take().filter(|a| crate::phone::parse_endpoint(a, None).is_some());
-    }
-}
-
-/// The size a recording is made after it is saved: its long side's and short side's pixels,
-/// the long side across for a landscape video and down for a vertical one.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum UpscaleTarget {
-    #[default]
-    P1440,
-    Uhd4k,
-}
-
-impl UpscaleTarget {
-    pub const ALL: [Self; 2] = [Self::P1440, Self::Uhd4k];
-
-    /// (long side, short side) in pixels.
-    pub fn sides(self) -> (u32, u32) {
-        match self {
-            Self::P1440 => (2560, 1440),
-            Self::Uhd4k => (3840, 2160),
-        }
-    }
-
-    /// What the new file's name ends with (`_1440p`, `_4K`), and what the status bar shows.
-    pub fn tag(self) -> &'static str {
-        match self {
-            Self::P1440 => "1440p",
-            Self::Uhd4k => "4K",
-        }
-    }
-}
-
-/// How much an upscaled recording is sharpened (AMD FidelityFX CAS).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum UpscaleSharpen {
-    Off,
-    #[default]
-    Subtle,
-    Crisp,
-}
-
-impl UpscaleSharpen {
-    pub const ALL: [Self; 3] = [Self::Off, Self::Subtle, Self::Crisp];
-
-    /// The `cas` filter's strength; `None` when off.
-    pub fn strength(self) -> Option<f32> {
-        match self {
-            Self::Off => None,
-            Self::Subtle => Some(0.25),
-            Self::Crisp => Some(0.45),
-        }
-    }
-}
-
-/// How long an upscale may take for how good its picture: the encoder's preset and quality.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum UpscaleQuality {
-    Fast,
-    #[default]
-    Balanced,
-    High,
-}
-
-impl UpscaleQuality {
-    pub const ALL: [Self; 3] = [Self::Fast, Self::Balanced, Self::High];
-}
-
-/// Post-recording upscale: off by default, and then nothing of it runs.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct PostUpscaleConfig {
-    pub enabled: bool,
-    pub target: UpscaleTarget,
-    pub sharpen: UpscaleSharpen,
-    pub quality: UpscaleQuality,
-    /// The original is deleted once the upscaled file is there; off, both are kept.
-    pub replace_original: bool,
-    /// `ffmpeg.exe` chosen by hand; `None` looks next to rustkam.exe, then in `PATH`.
-    pub ffmpeg_path: Option<PathBuf>,
-}
-
 /// Where the main window was and how big when RustKam last closed.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WindowPlace {
@@ -1064,8 +758,6 @@ pub struct WindowPlace {
 pub struct Config {
     /// `None` follows the Windows display language.
     pub language: Option<Language>,
-    /// Keep the rustkam window out of every capture, including its own preview.
-    pub hide_from_capture: bool,
     /// Minimizing hides the window; the tray icon brings it back.
     pub minimize_to_tray: bool,
     /// A desktop notification when a recording, a replay or a screenshot has been saved.
@@ -1105,8 +797,6 @@ pub struct Config {
     /// A recording's (and the replay buffer's) own video bitrate in kbit/s instead of the
     /// quality's; not used with the stream's encoder settings.
     pub recording_bitrate_kbps: Option<u32>,
-    /// Recordings made larger (1440p or 4K) once saved, in the background (`upscale`).
-    pub post_upscale: PostUpscaleConfig,
     pub cursor: bool,
     pub system_audio: bool,
     pub system_volume: f32,
@@ -1121,8 +811,6 @@ pub struct Config {
     pub mic_channel: ChannelSettings,
     /// Applications captured on their own, each its own mixer channel (at most `MAX_APP_AUDIO`).
     pub app_audios: Vec<AppAudioConfig>,
-    /// Phone Mirroring's receiver and its Phone Audio channel.
-    pub phone: PhoneConfig,
     /// The one application of settings from before several could be captured: read, moved into
     /// `app_audios` (`migrate_app_audio`) and not written again.
     #[serde(skip_serializing)]
@@ -1166,15 +854,10 @@ pub struct Config {
     /// Ask before Stop Streaming ends the live (and a TikTok room): a stray click or hotkey
     /// would otherwise cut it.
     pub confirm_stream_stop: bool,
-    /// Recordings and the replay buffer use the stream's encoder settings (bitrate, CBR,
-    /// keyframe interval), so a stream can join them at any time without restarting them.
-    pub record_with_stream_settings: bool,
     /// Start recording when a stream starts (unless recording already).
     pub auto_record_when_streaming: bool,
     /// A recording started by a stream goes on when the stream stops; off, it stops with it.
     pub keep_recording_when_stream_stops: bool,
-    /// Start the replay buffer once RustKam has started and has a source.
-    pub auto_start_replay_on_launch: bool,
     /// The scenes, the one shown first; none in settings from before scenes, which become one
     /// (see `load_from`).
     pub scenes: Vec<Scene>,
@@ -1203,7 +886,6 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             language: None,
-            hide_from_capture: true,
             minimize_to_tray: false,
             notifications: false,
             preview: true,
@@ -1223,7 +905,6 @@ impl Default for Config {
             stretch_16_9: false,
             quality: Quality::Medium,
             recording_bitrate_kbps: None,
-            post_upscale: PostUpscaleConfig::default(),
             cursor: true,
             system_audio: true,
             system_volume: 1.0,
@@ -1235,7 +916,6 @@ impl Default for Config {
             system_channel: ChannelSettings::default(),
             mic_channel: ChannelSettings::default(),
             app_audios: Vec::new(),
-            phone: PhoneConfig::default(),
             app_audio: None,
             app_volume: 1.0,
             app_muted: false,
@@ -1255,10 +935,8 @@ impl Default for Config {
             last_recording_on_disk: None,
             confirm_stream_start: false,
             confirm_stream_stop: true,
-            record_with_stream_settings: false,
             auto_record_when_streaming: false,
             keep_recording_when_stream_stops: false,
-            auto_start_replay_on_launch: false,
             scenes: Vec::new(),
             active_scene: 0,
             transition: TransitionKind::default(),
@@ -1296,7 +974,7 @@ const LEGACY_FOLDER: &str = "obs-lite";
 /// What lives next to `settings.json` and belongs to the user's set-up: carried over from the
 /// legacy folder along with the settings. Browser profiles (TikTok login, browser sources) are
 /// left behind: they are large caches that are made again when needed.
-const LEGACY_ITEMS: &[&str] = &["profiles", "fonts", "tiktok-categories.json", "screencast-token"];
+const LEGACY_ITEMS: &[&str] = &["profiles", "fonts", "screencast-token"];
 
 /// One-time move from Obs Lite's folder: when `new_dir` has no `settings.json` yet and
 /// `legacy_dir` has one, copies it and [`LEGACY_ITEMS`] into `new_dir`, so scenes, audio, stream
@@ -1384,39 +1062,6 @@ impl Config {
 
     /// This copy of the settings as a profile file (`profiles`): stream keys encrypted, as in
     /// settings.json, and without what belongs to this copy of RustKam rather than to a profile
-    /// (the window, the recording to repair, the language, the version skipped, the profile name).
-    pub fn profile_json(&self) -> Result<String, String> {
-        let copy = Self { window: None, last_recording: None, skipped_version: None, language: None, profile: None, ..self.for_disk() };
-        serde_json::to_string_pretty(&copy).map_err(|e| e.to_string())
-    }
-
-    /// The same for another computer or person (Export Profile): no stream key at all.
-    pub fn profile_export_json(&self) -> Result<String, String> {
-        let mut copy = Self { window: None, last_recording: None, skipped_version: None, language: None, profile: None, ..self.clone() };
-        copy.stream.keys_mut().for_each(String::clear);
-        serde_json::to_string_pretty(&copy).map_err(|e| e.to_string())
-    }
-
-    /// A profile file read as the settings to switch to: brought within range, its keys
-    /// decrypted (one that cannot be is left empty, `secrets_lost`), and with this copy's own
-    /// window, recording to repair, language, skipped version and profile name kept from `keep`.
-    /// `None` if it is not a settings file.
-    pub fn from_profile_json(json: &str, keep: &Self) -> Option<Self> {
-        let mut config = Self::parse(json)?.within_range();
-        config.unseal_secrets();
-        config.audio_setup = true;
-        config.preview_fps_upgraded = true;
-        config.migrate_to_scenes();
-        config.language = keep.language;
-        config.window = keep.window;
-        config.last_recording = keep.last_recording.clone();
-        config.last_recording_on_disk = keep.last_recording_on_disk.clone();
-        config.skipped_version = keep.skipped_version.clone();
-        config.profile = keep.profile.clone();
-        Some(config)
-    }
-
-    /// The settings as written to their file: stream keys encrypted (`seal`).
     fn for_disk(&self) -> Self {
         let mut copy = self.clone();
         for key in copy.stream.keys_mut() {
@@ -1514,7 +1159,6 @@ impl Config {
         let untouched = std::iter::once(&self.system_channel)
             .chain(std::iter::once(&self.mic_channel))
             .chain(self.app_audios.iter().map(|a| &a.channel))
-            .chain(std::iter::once(&self.phone.channel))
             .all(|c| c.tracks == TrackMask::default());
         if !untouched {
             return;
@@ -1524,7 +1168,6 @@ impl Config {
         for app in &mut self.app_audios {
             app.channel.tracks = TrackMask(TrackMask::APPLICATIONS);
         }
-        self.phone.channel.tracks = TrackMask(TrackMask::APPLICATIONS);
     }
 
     /// Whether some enabled channel is heard on the monitor.
@@ -1532,7 +1175,6 @@ impl Config {
         (self.system_audio && self.system_channel.monitor != MonitorMode::Off)
             || (self.mic && self.mic_channel.monitor != MonitorMode::Off)
             || self.app_audios.iter().any(|a| a.channel.monitor != MonitorMode::Off)
-            || self.phone.channel.monitor != MonitorMode::Off
     }
 
     /// Settings from before scenes: the source, its region and the webcam become the one scene.
@@ -1601,7 +1243,6 @@ impl Config {
             app.volume = if app.volume.is_finite() { app.volume.clamp(0.0, MAX_VOLUME) } else { 1.0 };
             app.channel = app.channel.clamped();
         }
-        self.phone.within_range();
         if !self.output_dir.is_absolute() {
             self.output_dir = Self::default().output_dir;
         }
@@ -1933,35 +1574,6 @@ mod tests {
     }
 
     #[test]
-    fn post_upscale_is_off_in_old_settings_and_round_trips() {
-        let old: Config = serde_json::from_str(r#"{"quality": "High", "fps": 60}"#).unwrap();
-        assert_eq!(old.post_upscale, PostUpscaleConfig::default(), "settings from before it: off");
-        let d = PostUpscaleConfig::default();
-        assert!(!d.enabled && !d.replace_original && d.ffmpeg_path.is_none());
-        assert_eq!((d.target, d.sharpen, d.quality), (UpscaleTarget::P1440, UpscaleSharpen::Subtle, UpscaleQuality::Balanced));
-        let partial: Config = serde_json::from_str(r#"{"post_upscale": {"enabled": true, "target": "Uhd4k"}}"#).unwrap();
-        assert!(partial.post_upscale.enabled);
-        assert_eq!((partial.post_upscale.target, partial.post_upscale.sharpen), (UpscaleTarget::Uhd4k, UpscaleSharpen::Subtle), "what is missing: the default");
-        let set = Config {
-            post_upscale: PostUpscaleConfig {
-                enabled: true,
-                target: UpscaleTarget::Uhd4k,
-                sharpen: UpscaleSharpen::Crisp,
-                quality: UpscaleQuality::High,
-                replace_original: true,
-                ffmpeg_path: Some(PathBuf::from(r"C:\tools\ffmpeg.exe")),
-            },
-            ..Config::default()
-        };
-        let round: Config = serde_json::from_str(&serde_json::to_string(&set).unwrap()).unwrap();
-        assert_eq!(round.post_upscale, set.post_upscale);
-        assert_eq!(UpscaleSharpen::Subtle.strength(), Some(0.25));
-        assert_eq!(UpscaleSharpen::Crisp.strength(), Some(0.45));
-        assert_eq!(UpscaleSharpen::Off.strength(), None);
-        assert_eq!((UpscaleTarget::P1440.sides(), UpscaleTarget::Uhd4k.sides()), ((2560, 1440), (3840, 2160)));
-    }
-
-    #[test]
     fn resolution_scales_down_only_and_keeps_aspect() {
         assert_eq!(Resolution::P1080.apply((3840, 2160)), (1920, 1080));
         assert_eq!(Resolution::P720.apply((2560, 1440)), (1280, 720));
@@ -2156,57 +1768,6 @@ mod tests {
         let c: Config = serde_json::from_str(r#"{"fps": 30}"#).unwrap();
         assert_eq!(c.fps, 30);
         assert_eq!(c.quality, Quality::Medium);
-    }
-
-    /// Settings from before Phone Mirroring load with its defaults; its own settings come back
-    /// as saved, and hand edits are brought within limits.
-    #[test]
-    fn phone_mirroring_settings_load_old_saved_and_hand_edited() {
-        let old = Config::parse(r#"{"fps": 60, "mic": false, "app_audios": []}"#).unwrap().within_range();
-        assert_eq!(old.phone, PhoneConfig::default());
-        assert_eq!((old.fps, old.mic), (60, false), "the rest is kept");
-        assert_eq!((old.phone.port, old.phone.stream_key.as_str(), old.phone.auto_add), (1935, "mirror", true));
-
-        let phone = PhoneConfig { tab: PhoneTab::AndroidPro, port: 1940, stream_key: "k3yZ_-".into(), interface: Some("Wi-Fi".into()), auto_add: false, volume: 0.5, muted: true, ..PhoneConfig::default() };
-        let mut c = Config { phone, ..Config::default() };
-        c.phone.channel.monitor = MonitorMode::MonitorAndOutput;
-        let back = Config::parse(&serde_json::to_string(&c).unwrap()).unwrap().within_range();
-        assert_eq!(back.phone, c.phone);
-        assert!(back.monitoring(), "Phone Audio monitored");
-
-        let edited = Config::parse(r#"{"phone": {"port": 0, "stream_key": "my key/1", "volume": 9.0}}"#).unwrap().within_range();
-        assert_eq!((edited.phone.port, edited.phone.stream_key.as_str(), edited.phone.volume), (1935, "mykey1", MAX_VOLUME));
-        let empty = Config::parse(r#"{"phone": {"stream_key": "///"}}"#).unwrap().within_range();
-        assert_eq!(empty.phone.stream_key, "mirror");
-    }
-
-    /// Settings from 1.0.x (no Phone Mirroring) and from 1.1.0's first stage (Easy mode only) load
-    /// with scrcpy's and UxPlay's defaults and black bars cut; Stage 2's come back as saved, and
-    /// hand edits are brought within limits.
-    #[test]
-    fn android_pro_and_ios_settings_load_old_saved_and_hand_edited() {
-        let v100 = Config::parse(r#"{"fps": 60, "scenes": [], "app_audios": [{"exe": "Spotify.exe"}]}"#).unwrap().within_range();
-        assert_eq!(v100.phone, PhoneConfig::default());
-        assert!(v100.phone.auto_crop_black_bars && v100.phone.scrcpy.audio && v100.phone.scrcpy.auto_capture && v100.phone.uxplay.auto_audio);
-        assert_eq!((v100.phone.scrcpy.max_size, v100.phone.scrcpy.max_fps, v100.phone.scrcpy.bitrate_mbps, v100.phone.uxplay.name.as_str()), (1080, 60, 12, "RustKam"));
-
-        let stage1 = Config::parse(r#"{"phone": {"tab": "Easy", "port": 1936, "stream_key": "abc123", "interface": null, "auto_add": false, "volume": 0.8, "muted": false}}"#).unwrap().within_range();
-        assert_eq!((stage1.phone.port, stage1.phone.stream_key.as_str(), stage1.phone.auto_add), (1936, "abc123", false), "Stage 1's own settings kept");
-        assert!(stage1.phone.auto_crop_black_bars);
-        assert_eq!((stage1.phone.scrcpy.clone(), stage1.phone.uxplay.clone(), stage1.phone.last_android_wifi.clone()), (ScrcpyConfig::default(), UxPlayConfig::default(), None));
-
-        let mut c = Config::default();
-        c.phone.tab = PhoneTab::IosAirPlay;
-        c.phone.auto_crop_black_bars = false;
-        c.phone.last_android_wifi = Some("192.168.1.23:5555".into());
-        c.phone.scrcpy = ScrcpyConfig { path: Some(PathBuf::from("C:/tools/scrcpy.exe")), max_size: 1440, max_fps: 120, bitrate_mbps: 24, audio: false, no_control: true, serial: Some("R58N".into()), ..ScrcpyConfig::default() };
-        c.phone.uxplay = UxPlayConfig { name: "Studio".into(), resolution: UxPlayResolution::P720, nohold: false, ..UxPlayConfig::default() };
-        let back = Config::parse(&serde_json::to_string(&c).unwrap()).unwrap().within_range();
-        assert_eq!(back.phone, c.phone);
-
-        let edited = Config::parse(r#"{"phone": {"scrcpy": {"max_size": 999, "max_fps": 75, "bitrate_mbps": 0}, "uxplay": {"name": "  "}, "last_android_wifi": "phone.local:5555"}}"#).unwrap().within_range();
-        assert_eq!((edited.phone.scrcpy.max_size, edited.phone.scrcpy.max_fps, edited.phone.scrcpy.bitrate_mbps), (1080, 60, 1));
-        assert_eq!((edited.phone.uxplay.name.as_str(), edited.phone.last_android_wifi), ("RustKam", None));
     }
 
     #[test]
@@ -2437,7 +1998,7 @@ mod tests {
         let ids: Vec<u64> = c.stream.extra_targets.iter().map(|t| t.id).collect();
         assert!(ids.iter().all(|&id| id != 0), "{ids:?}");
         assert!(ids.windows(2).all(|w| w[0] != w[1]) && ids[0] != ids[2], "{ids:?}");
-        assert_eq!(c.stream.extra_targets[2].service, StreamService::Custom, "TikTok is for the main target");
+        assert_eq!(c.stream.extra_targets[2].service, StreamService::Twitch, "a removed service reads back as Twitch");
         let low = Config::parse(r#"{"stream": {"delay_enabled": true, "delay_secs": 0}}"#).unwrap().within_range();
         assert_eq!(low.stream.delay(), Some(1));
         let mut room = StreamConfig::default();
@@ -2456,12 +2017,12 @@ mod tests {
         assert_eq!(c.app_audios[0].exe, "Spotify.exe");
         assert!(c.stream.extra_targets.is_empty() && !c.stream.delay_enabled && c.stream.delay_secs == 15);
         assert_eq!(c.stream.delay(), None);
-        assert!(!c.auto_record_when_streaming && !c.keep_recording_when_stream_stops && !c.auto_start_replay_on_launch);
+        assert!(!c.auto_record_when_streaming && !c.keep_recording_when_stream_stops);
         // Written without the empty list, so older versions see what they wrote.
         let json = serde_json::to_string(&c).unwrap();
         assert!(!json.contains("extra_targets"));
-        let flags = Config::parse(r#"{"auto_record_when_streaming": true, "keep_recording_when_stream_stops": true, "auto_start_replay_on_launch": true}"#).unwrap();
-        assert!(flags.auto_record_when_streaming && flags.keep_recording_when_stream_stops && flags.auto_start_replay_on_launch);
+        let flags = Config::parse(r#"{"auto_record_when_streaming": true, "keep_recording_when_stream_stops": true}"#).unwrap();
+        assert!(flags.auto_record_when_streaming && flags.keep_recording_when_stream_stops);
     }
 
     #[test]
@@ -2469,9 +2030,8 @@ mod tests {
         let old: Config = Config::parse(r#"{"fps": 30}"#).unwrap();
         assert!(!old.confirm_stream_start);
         assert!(old.confirm_stream_stop, "settings from before the option ask before cutting a live");
-        assert!(!old.record_with_stream_settings);
-        let c = Config::parse(r#"{"confirm_stream_start": true, "confirm_stream_stop": false, "record_with_stream_settings": true}"#).unwrap();
-        assert!(c.confirm_stream_start && !c.confirm_stream_stop && c.record_with_stream_settings);
+        let c = Config::parse(r#"{"confirm_stream_start": true, "confirm_stream_stop": false}"#).unwrap();
+        assert!(c.confirm_stream_start && !c.confirm_stream_stop);
         let json = serde_json::to_string(&Config::default()).unwrap();
         assert!(!json.contains("secrets_lost") && !json.contains("secrets_in_plain_text"), "flags for this run only");
     }
@@ -2731,38 +2291,12 @@ mod tests {
     }
 
     #[test]
-    fn tiktok_topic_and_game_read_back_and_are_off_in_older_settings() {
-        let old = Config::parse(r#"{"stream":{"service":"TikTokLive","tiktok_title":"Hi"}}"#).unwrap();
-        assert_eq!((old.stream.tiktok_hashtag_id, old.stream.tiktok_game_tag_id), (None, None));
-        let mut config = Config::default();
-        config.stream.tiktok_hashtag_id = Some(5);
-        config.stream.tiktok_hashtag_name = "Gaming".into();
-        config.stream.tiktok_game_tag_id = Some(1001);
-        config.stream.tiktok_game_tag_name = "Mobile Legends".into();
-        let back = Config::parse(&serde_json::to_string(&config).unwrap()).unwrap();
-        assert_eq!(back.stream, config.stream);
-    }
-
-    #[test]
-    fn a_profile_file_keeps_its_keys_encrypted_and_this_copy_s_own_settings() {
-        let mut config = Config::default();
-        config.stream.key = "live_main".into();
-        config.window = Some(WindowPlace { position: None, size: [1.0, 2.0], maximized: true });
-        config.last_recording = Some(PathBuf::from("rec.mp4"));
-        let json = config.profile_json().unwrap();
-        assert!(!json.contains("live_main"));
-        assert!(!json.contains("rec.mp4") && !json.contains("maximized"), "{json}");
-        if cfg!(windows) {
-            assert!(json.contains("dpapi:"));
+    fn settings_naming_removed_services_still_load() {
+        for service in ["TikTokLive", "Custom", "Kick", "FacebookLive"] {
+            let json = format!(r#"{{"stream":{{"service":"{service}","tiktok_title":"Hi","tiktok_hashtag_id":5}}}}"#);
+            let old = Config::parse(&json).unwrap();
+            assert_eq!(old.stream.service, StreamService::Twitch, "{service}");
         }
-        let keep = Config { language: Some(Language::German), skipped_version: Some("9.9".into()), profile: Some("Mine".into()), ..Config::default() };
-        let back = Config::from_profile_json(&json, &keep).unwrap();
-        assert_eq!(back.stream.key, "live_main");
-        assert_eq!((back.language, back.skipped_version.as_deref(), back.profile.as_deref()), (Some(Language::German), Some("9.9"), Some("Mine")));
-        assert!(back.window.is_none() && back.last_recording.is_none(), "this copy's, from `keep`");
-        let export = config.profile_export_json().unwrap();
-        assert!(!export.contains("live_main") && !export.contains("dpapi:"), "{export}");
-        assert!(Config::from_profile_json("not json", &keep).is_none());
     }
 
     #[test]
@@ -2776,13 +2310,11 @@ mod tests {
         std::fs::write(old.join("settings.json"), r#"{"fps": 48}"#).unwrap();
         std::fs::write(old.join("profiles").join("Live.json"), "{}").unwrap();
         std::fs::write(old.join("fonts").join("installed.json"), "[]").unwrap();
-        std::fs::write(old.join("tiktok-categories.json"), "[]").unwrap();
 
         assert!(migrate_legacy(&old, &new));
         assert_eq!(Config::load_from(&new.join("settings.json")).fps, 48, "the old settings are read from the new folder");
         assert!(new.join("profiles").join("Live.json").is_file());
         assert!(new.join("fonts").join("installed.json").is_file());
-        assert!(new.join("tiktok-categories.json").is_file());
         assert!(!new.join("tiktok-edge").exists(), "browser profiles stay behind");
         assert_eq!(std::fs::read_to_string(old.join("settings.json")).unwrap(), r#"{"fps": 48}"#, "the old file is untouched");
 
