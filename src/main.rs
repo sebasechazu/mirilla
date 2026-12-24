@@ -15,6 +15,7 @@ pub mod rtmp;
 mod scene;
 mod hotkeys;
 mod tray;
+mod twitch;
 mod update;
 
 #[cfg(windows)]

@@ -418,6 +418,56 @@ pub fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
     get().map_err(|e| e.to_string())
 }
 
+/// Sends an HTTP POST with `application/x-www-form-urlencoded` body and returns the response body.
+pub fn http_post_form(url: &str, form_body: &str) -> Result<String, String> {
+    use windows::Web::Http::HttpStringContent;
+    use windows::Storage::Streams::UnicodeEncoding;
+    use windows::core::HSTRING;
+    let send = || -> windows::core::Result<String> {
+        let content = HttpStringContent::CreateFromStringWithEncodingAndMediaType(
+            &HSTRING::from(form_body),
+            UnicodeEncoding::Utf8,
+            &HSTRING::from("application/x-www-form-urlencoded"),
+        )?;
+        let resp = http_client()?.PostAsync(&uri(url)?, &content)?.join()?;
+        Ok(resp.Content()?.ReadAsStringAsync()?.join()?.to_string())
+    };
+    send().map_err(|e| e.to_string())
+}
+
+/// Sends an HTTP GET or POST with custom headers and optional JSON body.
+pub fn http_request_json(
+    url: &str,
+    method_post: bool,
+    headers: &[(&str, &str)],
+    json_body: Option<&str>,
+) -> Result<(u16, String), String> {
+    use windows::Storage::Streams::UnicodeEncoding;
+    use windows::Web::Http::{HttpMethod, HttpRequestMessage, HttpStringContent};
+    use windows::core::HSTRING;
+    let send = || -> windows::core::Result<(u16, String)> {
+        let method = if method_post { HttpMethod::Post()? } else { HttpMethod::Get()? };
+        let req = HttpRequestMessage::Create(&method, &uri(url)?)?;
+        let req_headers = req.Headers()?;
+        for (k, v) in headers {
+            req_headers.TryAppendWithoutValidation(&HSTRING::from(*k), &HSTRING::from(*v))?;
+        }
+        if let Some(body) = json_body {
+            let content = HttpStringContent::CreateFromStringWithEncodingAndMediaType(
+                &HSTRING::from(body),
+                UnicodeEncoding::Utf8,
+                &HSTRING::from("application/json"),
+            )?;
+            req.SetContent(&content)?;
+        }
+        let resp = http_client()?.SendRequestAsync(&req)?.join()?;
+        let status = resp.StatusCode()?.0 as u16;
+        let text = resp.Content()?.ReadAsStringAsync()?.join()?.to_string();
+        Ok((status, text))
+    };
+    send().map_err(|e| e.to_string())
+}
+
 /// SHA-256 of `data`, from Windows' own cryptography.
 pub fn sha256(data: &[u8]) -> Result<[u8; 32], String> {
     use windows::Win32::Security::Cryptography::{BCRYPT_SHA256_ALG_HANDLE, BCryptHash};

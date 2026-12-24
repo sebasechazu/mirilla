@@ -395,6 +395,9 @@ pub struct App {
     last_fullscreen_check: Instant,
     /// Hotkeys that Windows refused to register (shown in prepare mode).
     hotkey_warning: Option<String>,
+    /// Twitch EventSub chat and native alerts.
+    twitch_state: crate::twitch::TwitchState,
+    twitch_worker: Option<crate::twitch::TwitchWorker>,
     /// Where the window is, kept as it moves and saved when Mirilla closes.
     window_place: Option<WindowPlace>,
     tray: Option<Tray>,
@@ -497,6 +500,8 @@ impl App {
             overlay: OverlayState::new(),
             last_fullscreen_check: Instant::now() - Duration::from_secs(10),
             hotkey_warning: None,
+            twitch_state: Default::default(),
+            twitch_worker: None,
             window_place: None,
             tray: None,
             tray_commands: Arc::new(Mutex::new(Vec::new())),
@@ -2040,6 +2045,57 @@ impl App {
         }
     }
 
+    fn poll_twitch(&mut self) {
+        let mut clear_worker = false;
+        if let Some(worker) = &self.twitch_worker {
+            while let Ok(event) = worker.rx.try_recv() {
+                match event {
+                    crate::twitch::TwitchEvent::Connected { user } => {
+                        self.twitch_state.connected = true;
+                        self.twitch_state.status = Some(format!("Twitch conectado: {user}"));
+                    }
+                    crate::twitch::TwitchEvent::Reconnecting => {
+                        self.twitch_state.connected = false;
+                        self.twitch_state.status = Some("Reconectando al chat de Twitch…".to_owned());
+                    }
+                    crate::twitch::TwitchEvent::Disconnected(err) => {
+                        self.twitch_state.connected = false;
+                        self.twitch_state.status = Some(format!("Chat de Twitch desconectado: {err}"));
+                    }
+                    crate::twitch::TwitchEvent::Chat(msg) => {
+                        if !self.overlay.chat_open {
+                            self.overlay.unread_chat = self.overlay.unread_chat.saturating_add(1);
+                        }
+                        self.twitch_state.push_message(msg);
+                    }
+                    crate::twitch::TwitchEvent::Alert(alert) => {
+                        self.twitch_state.push_alert(alert);
+                    }
+                    crate::twitch::TwitchEvent::AuthCode { user_code, verification_uri } => {
+                        self.twitch_state.auth_code = Some((user_code, verification_uri));
+                    }
+                    crate::twitch::TwitchEvent::AuthReady { login, user_id, access_token, refresh_token } => {
+                        self.twitch_state.auth_code = None;
+                        self.config.twitch.login = login;
+                        self.config.twitch.user_id = user_id;
+                        self.config.twitch.access_token = access_token;
+                        self.config.twitch.refresh_token = refresh_token;
+                        let _ = self.config.save();
+                        clear_worker = true;
+                    }
+                    crate::twitch::TwitchEvent::AuthError(err) => {
+                        self.twitch_state.auth_code = None;
+                        self.twitch_state.status = Some(err);
+                        clear_worker = true;
+                    }
+                }
+            }
+        }
+        if clear_worker {
+            self.twitch_worker = None;
+        }
+    }
+
     fn toggle_overlay_mode(&mut self, ctx: &egui::Context) {
         if !self.is_session_active() {
             return;
@@ -2728,6 +2784,8 @@ impl App {
         // also close the dialog.
         let capturing = dialog.capturing.is_some();
         let mut decision = None;
+        let mut start_twitch_auth = false;
+        let twitch_auth_code = self.twitch_state.auth_code.clone();
         let response = egui::Modal::new(egui::Id::unique("settings"))
             .frame(dialog_frame(12))
             .show(ctx, |ui| {
@@ -2770,6 +2828,8 @@ impl App {
                                     &self.system_devices,
                                     &self.mic_devices,
                                     frame,
+                                    twitch_auth_code.as_ref(),
+                                    &mut start_twitch_auth,
                                 );
                             });
                         });
@@ -2788,6 +2848,13 @@ impl App {
                     }
                 });
             });
+        if start_twitch_auth {
+            let client_id = self.settings.as_ref().map(|d| d.draft.twitch.client_id.clone()).unwrap_or_default();
+            if !client_id.trim().is_empty() {
+                self.config.twitch.client_id = client_id.clone();
+                self.twitch_worker = Some(crate::twitch::TwitchWorker::start_device_auth(client_id, ctx.clone()));
+            }
+        }
         if response.should_close() && decision.is_none() && !capturing {
             decision = Some(false);
         }
@@ -2986,6 +3053,7 @@ impl App {
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll(ctx);
+        self.poll_twitch();
         self.audio_upkeep();
         self.save_changed_settings();
         // A session that ended puts the window back into captures; one that started takes it out.
@@ -3025,10 +3093,14 @@ impl eframe::App for App {
         self.last_drawn = Instant::now();
         let ctx = ui.ctx().clone();
         self.apply_overlay_mode(&ctx);
+        if self.is_streaming() && self.twitch_worker.is_none() && self.config.twitch.has_credentials() {
+            self.twitch_worker = Some(crate::twitch::TwitchWorker::start_eventsub(self.config.twitch.clone(), ctx.clone()));
+        }
         if self.overlay.mode(self.is_session_active()) == OverlayMode::Bar {
             let scene_names: Vec<String> = self.config.scenes.iter().map(|s| s.name.clone()).collect();
             let (elapsed_secs, dropped_frames) = self.session_elapsed_and_drops();
             let low_disk = self.telemetry.disk_free.lock().unwrap().is_some_and(|b| disk_level(b) == DiskLevel::Critical);
+            let current_alert = self.twitch_state.current_alert(Instant::now()).cloned();
             let view = BarView {
                 streaming: self.is_streaming(),
                 recording: self.is_recording(),
@@ -3043,6 +3115,8 @@ impl eframe::App for App {
                 },
                 scene_names: &scene_names,
                 active_scene: self.config.active_scene,
+                chat_messages: &self.twitch_state.messages,
+                current_alert: current_alert.as_ref(),
             };
             if let Some(action) = overlay_ui::draw_overlay(ui, &mut self.overlay, &view) {
                 match action {
@@ -3568,6 +3642,8 @@ mod tests {
             overlay: OverlayState::new(),
             last_fullscreen_check: Instant::now() - Duration::from_secs(10),
             hotkey_warning: None,
+            twitch_state: Default::default(),
+            twitch_worker: None,
             window_place: None,
             tray: None,
             tray_commands: Arc::new(Mutex::new(Vec::new())),

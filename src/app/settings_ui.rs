@@ -59,6 +59,8 @@ pub(super) fn settings_page(
     system: &[Device],
     mic: &[Device],
     frame: &eframe::Frame,
+    twitch_auth_code: Option<&(String, String)>,
+    start_twitch_auth: &mut bool,
 ) {
     let SettingsDialog { draft: c, page, capturing, show_stream_key, source } = dialog;
     let source = *source;
@@ -145,6 +147,41 @@ pub(super) fn settings_page(
                 output_ui::encoder_picker_row(ui, c, "stream_video_encoder");
                 ui.label(tr!("Reconexión", "Reconnect"));
                 ui.checkbox(&mut c.stream.auto_reconnect, tr!("Reconectar automáticamente al desconectarse", "Reconnect automatically on disconnect"));
+                ui.end_row();
+            });
+            ui.add_space(8.0);
+            group_title(ui, tr!("Chat y alertas de Twitch", "Twitch Chat & Alerts"));
+            grid("twitch_chat").show(ui, |ui| {
+                ui.label("Client ID");
+                ui.add(
+                    egui::TextEdit::singleline(&mut c.twitch.client_id)
+                        .hint_text(tr!("ID público de app de Twitch", "Public Twitch app Client ID"))
+                        .desired_width(280.0),
+                );
+                ui.end_row();
+                ui.label(tr!("Cuenta", "Account"));
+                if c.twitch.has_credentials() {
+                    let who = if c.twitch.login.is_empty() { c.twitch.user_id.clone() } else { c.twitch.login.clone() };
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(who).color(GREEN));
+                        if ui.button(tr!("Desconectar", "Disconnect")).clicked() {
+                            c.twitch.login.clear();
+                            c.twitch.user_id.clear();
+                            c.twitch.access_token.clear();
+                            c.twitch.refresh_token.clear();
+                        }
+                    });
+                } else if let Some((code, uri)) = twitch_auth_code {
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(tr!("Ingresa este código en tu navegador: {}", "Enter this code in your browser: {}", code)).small().color(ACCENT));
+                        ui.hyperlink(uri);
+                    });
+                } else {
+                    let can_connect = !c.twitch.client_id.trim().is_empty();
+                    if ui.add_enabled(can_connect, Button::new(tr!("Conectar con Twitch", "Connect Twitch"))).clicked() {
+                        *start_twitch_auth = true;
+                    }
+                }
                 ui.end_row();
             });
             ui.add_space(8.0);

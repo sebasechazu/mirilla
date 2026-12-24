@@ -864,6 +864,8 @@ pub struct Config {
     /// Seconds the replay buffer keeps.
     pub replay_seconds: u32,
     pub stream: StreamConfig,
+    /// Twitch read-only chat and alerts over EventSub WebSocket.
+    pub twitch: crate::twitch::TwitchConfig,
     /// Saved when Mirilla closes, so the window opens again where it was.
     pub window: Option<WindowPlace>,
     /// The last recording started, repaired at start-up in case mirilla stopped while writing it.
@@ -952,6 +954,7 @@ impl Default for Config {
             hotkeys: Hotkeys::default(),
             replay_seconds: 20,
             stream: StreamConfig::default(),
+            twitch: crate::twitch::TwitchConfig::default(),
             window: None,
             last_recording: None,
             last_recording_on_disk: None,
@@ -1089,6 +1092,8 @@ impl Config {
         for key in copy.stream.keys_mut() {
             *key = seal(key);
         }
+        copy.twitch.access_token = seal(&copy.twitch.access_token);
+        copy.twitch.refresh_token = seal(&copy.twitch.refresh_token);
         copy
     }
 
@@ -1097,7 +1102,9 @@ impl Config {
     /// kept, and encrypted at the next save.
     fn unseal_secrets(&mut self) {
         let (mut lost, mut plain) = (false, false);
-        for key in self.stream.keys_mut() {
+        for key in self.stream.keys_mut()
+            .chain([&mut self.twitch.access_token, &mut self.twitch.refresh_token])
+        {
             match unseal(key) {
                 Unsealed::Plain => plain |= !key.is_empty(),
                 Unsealed::Decrypted(secret) => *key = secret,
