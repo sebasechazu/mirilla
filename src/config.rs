@@ -2179,7 +2179,8 @@ mod tests {
         let bad = Config::parse(r#"{"hotkeys": {"record": "Ctrl+F9", "scenes": 7}}"#).unwrap();
         assert!(bad.hotkeys.scenes.is_empty());
         assert_eq!(bad.hotkeys.record.as_deref(), Some("Ctrl+F9"), "the other hotkeys stay");
-        let json = serde_json::to_string(&Hotkeys::default()).unwrap();
+        let empty = Hotkeys { scenes: Vec::new(), ..Hotkeys::default() };
+        let json = serde_json::to_string(&empty).unwrap();
         assert!(!json.contains("scenes"), "left out while none is set: {json}");
         let many = Config::parse(r#"{"hotkeys": {"scenes": ["1", "2", "3", "4", "5", "6", "7", "8"]}}"#).unwrap();
         assert_eq!(many.hotkeys.scenes.len(), crate::scene::SCENE_HOTKEYS);

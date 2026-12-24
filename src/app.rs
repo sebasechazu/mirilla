@@ -3854,7 +3854,7 @@ mod tests {
         let second = crate::config::SecondHotkeys { push_to_talk: Some("F10".into()), ..Default::default() };
         let hotkeys = Hotkeys { push_to_talk: Some("F9".into()), second, ..Default::default() };
         let (bindings, actions) = hotkey_bindings(&hotkeys);
-        assert_eq!(registered_talks(&bindings, &actions, &["F9".into()]), [3], "Start / Stop, Pause, F9, F10");
+        assert_eq!(registered_talks(&bindings, &actions, &["F9".into()]), [5], "Start / Stop, Pause, Screenshot, Mute, F9, F10");
         // Global hotkeys unavailable on this desktop.
         let mut app = test_app();
         app.config.hotkeys.push_to_talk = Some("F9".into());
@@ -3981,6 +3981,7 @@ mod tests {
     #[test]
     fn saved_message_survives_a_source_that_is_gone() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+        i18n::set(Language::Spanish);
         let ctx = egui::Context::default();
         let mut app = test_app();
         // The recorded window was closed: its handle no longer exists.
@@ -4634,7 +4635,21 @@ mod tests {
     fn both_combinations_of_an_action_are_registered_once_each() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         i18n::set(Language::English);
-        let mut hotkeys = Hotkeys::default();
+        let mut hotkeys = Hotkeys {
+            record: Some("Ctrl+Alt+R".into()),
+            pause: Some("Ctrl+Alt+P".into()),
+            screenshot: None,
+            mute_mic: None,
+            push_to_talk: None,
+            replay: None,
+            save_replay: None,
+            stream: None,
+            toggle_overlay: None,
+            toggle_chat: None,
+            toggle_controls: None,
+            second: Default::default(),
+            scenes: Vec::new(),
+        };
         hotkeys.second.record = Some("F9".into());
         hotkeys.push_to_talk = Some("F10".into());
         hotkeys.second.push_to_talk = Some("ControlLeft".into());
@@ -4663,14 +4678,14 @@ mod tests {
         let ctx = egui::Context::default();
         let mut app = test_app();
         // + was clicked on the first row: its second combination waits for a key (row 8).
-        app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: Some(8), show_stream_key: false, source: None });
+        app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: Some(HOTKEY_ACTIONS), show_stream_key: false, source: None });
         settings_pass(&ctx, &mut app, Vec::new());
         settings_pass(&ctx, &mut app, vec![key(egui::Key::F9, true)]);
         let dialog = app.settings.as_ref().unwrap();
         assert_eq!((dialog.draft.hotkeys.record.as_deref(), dialog.draft.hotkeys.second.record.as_deref()), (Some("Ctrl+Alt+R"), Some("F9")));
         assert_eq!(dialog.capturing, None);
         // Pause's first combination given to Start / Stop's second: taken from Pause.
-        app.settings.as_mut().unwrap().capturing = Some(8);
+        app.settings.as_mut().unwrap().capturing = Some(HOTKEY_ACTIONS);
         settings_pass(&ctx, &mut app, Vec::new());
         let ctrl_alt = egui::Modifiers { alt: true, ctrl: true, ..Default::default() };
         settings_pass(&ctx, &mut app, vec![egui::Event::Key { key: egui::Key::P, physical_key: None, pressed: true, repeat: false, modifiers: ctrl_alt }]);
