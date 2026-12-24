@@ -1878,7 +1878,6 @@ impl App {
         c.auto_record_when_streaming = new.auto_record_when_streaming;
         c.keep_recording_when_stream_stops = new.keep_recording_when_stream_stops;
         c.check_updates = new.check_updates;
-        c.hide_from_capture = new.hide_from_capture;
         c.quality = new.quality;
         c.replay_seconds = new.replay_seconds;
         c.stream = new.stream;
@@ -2019,7 +2018,7 @@ impl App {
     /// a running session excludes it; idle, it stays visible so screenshots (Snipping Tool,
     /// Print Screen, another app) show the window rather than a transparent hole.
     fn apply_capture_visibility(&mut self) {
-        let exclude = self.config.hide_from_capture && self.is_session_active();
+        let exclude = self.is_session_active();
         if self.capture_excluded == exclude {
             return;
         }
@@ -2930,9 +2929,6 @@ fn settings_page(
                 if cfg!(windows) {
                     ui.label(tr!("Actualizaciones", "Updates"));
                     ui.checkbox(&mut c.check_updates, tr!("Buscar versiones nuevas al iniciar", "Check for new versions at startup"));
-                    ui.end_row();
-                    ui.label(tr!("Captura", "Capture"));
-                    ui.checkbox(&mut c.hide_from_capture, tr!("Ocultar RustKam de la captura de pantalla", "Hide RustKam from screen capture"));
                     ui.end_row();
                 }
             });

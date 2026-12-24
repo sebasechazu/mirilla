@@ -758,8 +758,6 @@ pub struct WindowPlace {
 pub struct Config {
     /// `None` follows the Windows display language.
     pub language: Option<Language>,
-    /// Keep the rustkam window out of every capture, including its own preview.
-    pub hide_from_capture: bool,
     /// Minimizing hides the window; the tray icon brings it back.
     pub minimize_to_tray: bool,
     /// A desktop notification when a recording, a replay or a screenshot has been saved.
@@ -888,7 +886,6 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             language: None,
-            hide_from_capture: true,
             minimize_to_tray: false,
             notifications: false,
             preview: true,
