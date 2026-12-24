@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/mirilla-icono.svg" width="112" alt="Ícono de Mirilla: un ojo con la pupila roja">
+</p>
+
 <h1 align="center">Mirilla</h1>
 
 <p align="center">

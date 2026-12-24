@@ -6,6 +6,8 @@
 <meta name="claude:search" content="Maqueta de una ventanita flotante para grabar y transmitir juegos con un solo monitor. Muestra la ventanita sobre una captura de un videojuego en 16:9 y, aparte, la misma imagen como la recibe el público, sin la ventanita. Se puede cambiar de esquina y colapsar el chat, con una campanita que cuenta los mensajes nuevos.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#0f3b40">
+<link rel="icon" type="image/svg+xml" href="images/mirilla-icono.svg">
 <style>
 :root{--fondo:#0f3b40;--hondo:#0a2b2f;--tinta:#f4f8f5;--suave:#b9d0cc;--sol:#ffd35c;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -15,6 +17,7 @@ body{margin:0;background:var(--fondo);color:var(--tinta);font:17px/1.55 "Segoe U
 h1{font-size:34px;line-height:1.1;font-weight:700;margin-top:0;margin-bottom:8px}
 h2{font-size:22px;line-height:1.2;margin:0 0 6px}
 p{margin-top:0;margin-bottom:14px;max-width:66ch}
+.icono{width:1.3em;height:1.3em;margin-right:.35em;vertical-align:-.32em}
 .banda>p{max-width:1240px}
 .escena{display:block;width:100%;height:auto;border-radius:6px;background:#000}
 .titulo{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:10px}
@@ -42,16 +45,19 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
   <defs>
     <g id="dibujo" font-family="'Segoe UI',system-ui,Inter,sans-serif">
       <rect id="marco" x="1" y="1" width="418" height="558" rx="16" fill="#0b2226" fill-opacity=".94" stroke="#ffd35c" stroke-width="2"/>
-    <text x="24" y="42" font-size="22" font-weight="700" fill="#f4f8f5" data-nombre=""></text>
+    <g transform="translate(24 19) scale(.125)">
+      <path d="M12 128Q128 10 244 128Q128 246 12 128Z" fill="none" stroke="#ffd35c" stroke-width="22" stroke-linejoin="round"/><circle cx="128" cy="128" r="38" fill="#e5484d"/><circle cx="141" cy="115" r="10" fill="#f4f8f5"/>
+    </g>
+    <text x="64" y="42" font-size="22" font-weight="700" fill="#f4f8f5" data-nombre=""></text>
     <g fill="none" stroke="#ffd35c" stroke-width="2.4" stroke-linecap="round">
       <path d="M226 35q13-14 26 0q-13 14-26 0z"/><circle cx="239" cy="35" r="3"/><path d="M228 46L250 24"/>
     </g>
     <text x="396" y="41" font-size="17" fill="#ffd35c" text-anchor="end">Solo la ves vos</text>
 
-    <rect x="24" y="62" width="180" height="42" rx="8" fill="#d63a3a"/>
+    <rect x="24" y="62" width="180" height="42" rx="8" fill="#e5484d"/>
     <circle cx="44" cy="83" r="7" fill="#fff"/>
     <text x="60" y="90" font-size="19" font-weight="700" fill="#fff">REC 00:12:48</text>
-    <rect x="216" y="62" width="180" height="42" rx="8" fill="#d63a3a"/>
+    <rect x="216" y="62" width="180" height="42" rx="8" fill="#e5484d"/>
     <path d="M230 74l15 9l-15 9z" fill="#fff"/>
     <text x="254" y="90" font-size="19" font-weight="700" fill="#fff">Vivo 00:12:31</text>
 
@@ -87,7 +93,7 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
 
 <main>
   <section class="banda">
-    <h1><span data-nombre=""></span> sobre tu juego</h1>
+    <h1><img class="icono" src="images/mirilla-icono.svg" width="56" height="56" alt=""><span data-nombre=""></span> sobre tu juego</h1>
     <p>Es una maqueta para decidir el diseño. Podés mover la ventanita y colapsar el chat con su flecha. Los demás botones todavía no hacen nada.</p>
     <div class="titulo"><h2>Lo que ves vos</h2><span>El juego, con la ventanita encima</span></div>
     <svg class="escena" id="escena" viewBox="0 0 1920 1080" role="group" aria-label="Captura de un videojuego en 16:9 con la ventanita flotante encima: grabación, transmisión, controles y chat">
@@ -130,7 +136,7 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
           <dt>Chat</dt><dd>Los últimos mensajes de Twitch y YouTube, solo para leer. Si lo colapsás, una campanita cuenta los mensajes nuevos y se mueve cuando entra uno. No suena.</dd>
         </dl>
         <p>Para que quede oculta hace falta Windows 10 versión 2004 o más nuevo.</p>
-        <p><strong>Por definir:</strong> el diseño final, los colores y qué avisa el programa si Windows no puede ocultar la ventanita. Todo se anota en <a href="https://github.com/sebasechazu/mirilla/blob/main/cambios.md">cambios.md</a>.</p>
+        <p><strong>Por definir:</strong> el diseño final y qué avisa el programa si Windows no puede ocultar la ventanita. Todo se anota en <a href="https://github.com/sebasechazu/mirilla/blob/main/cambios.md">cambios.md</a>.</p>
       </div>
     </div>
   </section>

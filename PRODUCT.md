@@ -9,6 +9,13 @@ el chat en una ventanita flotante que ve quien juega y no ve el público.
 
 El nombre viene de ahí: por la mirilla ves vos, y del otro lado no te ven.
 
+## Identidad
+
+- **Ícono:** [un ojo con la pupila roja de REC](docs/images/mirilla-icono.svg).
+- **Colores:** verde azulado oscuro `#0f3b40`, amarillo `#ffd35c` y rojo `#e5484d` para lo que se graba o está en vivo.
+
+Por ahora están en la maqueta y el README. El programa sigue con el ícono y los colores de RustKam.
+
 ## El chat
 
 Es solo para leer. Se puede colapsar, y en ese caso una campanita sin sonido muestra cuántos mensajes nuevos

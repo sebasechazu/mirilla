@@ -14,7 +14,10 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Maqueta de la ventanita [publicada](https://sebasechazu.github.io/mirilla/) | Hecho |
 | 24/12/2026 | Identidad propia en el programa: que deje de decir RustKam | Decidido |
 | 24/12/2026 | Nombre del ejecutable, del instalador y de la carpeta de datos | Por definir |
-| 24/12/2026 | Ícono y colores propios | Por definir |
+| 24/12/2026 | Ícono: [un ojo con la pupila roja de REC](docs/images/mirilla-icono.svg) | Decidido |
+| 24/12/2026 | Colores: verde azulado oscuro `#0f3b40`, amarillo `#ffd35c` y rojo `#e5484d` para lo que se graba o está en vivo | Decidido |
+| 24/12/2026 | Ícono y colores nuevos en la maqueta y el README | Hecho |
+| 24/12/2026 | Falta poner el ícono y los colores en el programa: `assets/icon.png` sigue siendo el de RustKam | Decidido |
 | 24/12/2026 | Ventanita flotante con estado de la grabación, controles y chat, sin cámara | Decidido |
 | 24/12/2026 | La ventanita no sale en la grabación ni en la transmisión | Decidido |
 | 24/12/2026 | Diseño final de la ventanita | Por definir |

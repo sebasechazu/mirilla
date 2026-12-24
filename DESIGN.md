@@ -1,6 +1,6 @@
 ---
 name: Mirilla
-description: El diseño de la interfaz actual, heredado de RustKam. La identidad visual propia de Mirilla está por definir.
+description: El diseño de la interfaz actual, heredado de RustKam. Los colores propios de Mirilla están en PRODUCT.md y todavía no se aplicaron.
 colors:
   void: "#1E1F22"
   base: "#26272C"
@@ -135,7 +135,8 @@ components:
 # Diseño de la interfaz
 
 Esto describe la interfaz que el programa tiene hoy, heredada de RustKam. No es la identidad visual de
-Mirilla, que está por definir (ver [cambios.md](cambios.md)). La ventanita flotante tampoco está acá:
+Mirilla: el ícono y los colores propios ya están elegidos ([PRODUCT.md](PRODUCT.md#identidad)) y falta
+pasarlos al programa. La ventanita flotante tampoco está acá:
 por ahora solo existe como [maqueta](https://sebasechazu.github.io/mirilla/).
 
 Los valores salen de `src/app/theme.rs`. Si este documento y el código no coinciden, vale el código.
