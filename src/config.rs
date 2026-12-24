@@ -793,6 +793,10 @@ pub struct Config {
     pub preview_fps_upgraded: bool,
     /// Ask GitHub for a newer release at start-up.
     pub check_updates: bool,
+    /// Adapt stream bitrate downward during congestion and recover when stable.
+    pub adaptive_bitrate: bool,
+    /// Ask Windows for above-normal process priority while recording or streaming.
+    pub high_priority_recording: bool,
     /// Release whose start-up dialog the user asked not to see again.
     pub skipped_version: Option<String>,
     pub output_dir: PathBuf,
@@ -916,6 +920,8 @@ impl Default for Config {
             preview_fps: 30,
             preview_fps_upgraded: false,
             check_updates: false,
+            adaptive_bitrate: true,
+            high_priority_recording: false,
             skipped_version: None,
             output_dir: dirs::video_dir().or_else(dirs::home_dir).unwrap_or_else(|| PathBuf::from(".")),
             fps: 60,

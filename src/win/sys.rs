@@ -142,6 +142,15 @@ pub fn monitor_vertical_bounds(window: isize) -> Option<(i32, i32)> {
     unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool().then_some((info.rcWork.top, info.rcWork.bottom))
 }
 
+/// Raises or restores the process priority class when `high_priority_recording` is enabled.
+pub fn set_recording_priority(high: bool) {
+    use windows::Win32::System::Threading::{
+        ABOVE_NORMAL_PRIORITY_CLASS, GetCurrentProcess, NORMAL_PRIORITY_CLASS, SetPriorityClass,
+    };
+    let class = if high { ABOVE_NORMAL_PRIORITY_CLASS } else { NORMAL_PRIORITY_CLASS };
+    let _ = unsafe { SetPriorityClass(GetCurrentProcess(), class) };
+}
+
 /// CPU time used by this process so far, in 100 ns units.
 pub fn process_cpu_time() -> Option<u64> {
     use windows::Win32::Foundation::FILETIME;

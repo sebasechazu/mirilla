@@ -398,6 +398,7 @@ pub struct App {
     /// Twitch EventSub chat and native alerts.
     twitch_state: crate::twitch::TwitchState,
     twitch_worker: Option<crate::twitch::TwitchWorker>,
+    adaptive: Option<crate::perf::AdaptiveBitrate>,
     /// Where the window is, kept as it moves and saved when Mirilla closes.
     window_place: Option<WindowPlace>,
     tray: Option<Tray>,
@@ -502,6 +503,7 @@ impl App {
             hotkey_warning: None,
             twitch_state: Default::default(),
             twitch_worker: None,
+            adaptive: None,
             window_place: None,
             tray: None,
             tray_commands: Arc::new(Mutex::new(Vec::new())),
@@ -1878,6 +1880,8 @@ impl App {
         c.auto_record_when_streaming = new.auto_record_when_streaming;
         c.keep_recording_when_stream_stops = new.keep_recording_when_stream_stops;
         c.check_updates = new.check_updates;
+        c.adaptive_bitrate = new.adaptive_bitrate;
+        c.high_priority_recording = new.high_priority_recording;
         c.quality = new.quality;
         c.replay_seconds = new.replay_seconds;
         c.stream = new.stream;
@@ -2134,6 +2138,12 @@ impl App {
             match (prev, target) {
                 (OverlayMode::Prepare, OverlayMode::Bar) => {
                     self.overlay.on_session_start();
+                    if self.config.high_priority_recording {
+                        crate::platform::sys::set_recording_priority(true);
+                    }
+                    if self.config.adaptive_bitrate && self.is_streaming() {
+                        self.adaptive = Some(crate::perf::AdaptiveBitrate::new(self.config.stream.video_bitrate_kbps));
+                    }
                     let info = ctx.input(|i| i.viewport().clone());
                     let size = info.inner_rect.map_or(vec2(1180.0, 800.0), |r| r.size());
                     let pos = info.outer_rect.map(|r| r.min);
@@ -2192,6 +2202,8 @@ impl App {
                 }
                 (OverlayMode::Bar | OverlayMode::ExpandedInSession, OverlayMode::Prepare) => {
                     self.overlay.on_session_end();
+                    crate::platform::sys::set_recording_priority(false);
+                    self.adaptive = None;
                     if let Some(window) = self.native_window {
                         crate::platform::sys::set_no_activate(window, false);
                     }
@@ -3062,7 +3074,8 @@ impl eframe::App for App {
         // A disabled preview makes no pictures either, except while a region is being picked on it.
         let no_preview = hidden || (!self.config.preview && !self.picking_region);
         if let Some(session) = self.active_session().or(self.preview.as_ref()) {
-            session.shared.preview_hidden.store(no_preview, Ordering::Release);
+            let bar_mode = self.overlay.applied_mode == OverlayMode::Bar;
+            session.shared.preview_hidden.store(no_preview || bar_mode, Ordering::Release);
             #[cfg(windows)]
             if !no_preview && (self.texture.is_some() || self.active_session().is_some()) {
                 session.refresh_preview_if_needed();
@@ -3082,7 +3095,12 @@ impl eframe::App for App {
         if hidden {
             self.meters.clear();
         }
-        ctx.request_repaint_after(repaint_interval(self.active_session().is_some(), &self.meters.iter().map(|m| m.level).collect::<Vec<_>>()));
+        let interval = if self.overlay.applied_mode == OverlayMode::Bar {
+            Duration::from_secs(1)
+        } else {
+            repaint_interval(self.active_session().is_some(), &self.meters.iter().map(|m| m.level).collect::<Vec<_>>())
+        };
+        ctx.request_repaint_after(interval);
         // The gate's light and the compressor's reduction move with the sound.
         if self.audio_filters.is_some() && !hidden {
             ctx.request_repaint_after(Duration::from_millis(66));
@@ -3099,6 +3117,17 @@ impl eframe::App for App {
         if self.overlay.mode(self.is_session_active()) == OverlayMode::Bar {
             let scene_names: Vec<String> = self.config.scenes.iter().map(|s| s.name.clone()).collect();
             let (elapsed_secs, dropped_frames) = self.session_elapsed_and_drops();
+            if self.config.adaptive_bitrate
+                && self.is_streaming()
+                && let Some(ab) = &mut self.adaptive
+            {
+                let now = Instant::now();
+                if dropped_frames {
+                    let _ = ab.on_congestion(now);
+                } else {
+                    let _ = ab.on_stable(now);
+                }
+            }
             let low_disk = self.telemetry.disk_free.lock().unwrap().is_some_and(|b| disk_level(b) == DiskLevel::Critical);
             let current_alert = self.twitch_state.current_alert(Instant::now()).cloned();
             let view = BarView {
@@ -3159,7 +3188,8 @@ impl eframe::App for App {
             .resizable(false)
             .exact_size(DOCK_HEIGHT)
             .show(ui, |ui| self.docks(ui));
-        if !self.is_session_active() && (self.overlay.fullscreen_warning || !self.overlay.capture_hidden_ok || self.hotkey_warning.is_some()) {
+        let sw_warn = self.config.video_encoder == crate::config::EncoderPreference::Software || self.telemetry.encoder.as_deref().is_some_and(crate::perf::is_software_encoder);
+        if !self.is_session_active() && (self.overlay.fullscreen_warning || !self.overlay.capture_hidden_ok || self.hotkey_warning.is_some() || sw_warn) {
             let warn_frame = egui::Frame::new().fill(AMBER_WASH).inner_margin(Margin::symmetric(10, 5));
             egui::Panel::top("prepare_warnings").frame(warn_frame).show_separator_line(true).show(ui, |ui| {
                 if self.overlay.fullscreen_warning {
@@ -3176,6 +3206,14 @@ impl eframe::App for App {
                 }
                 if let Some(hw) = &self.hotkey_warning {
                     ui.label(RichText::new(hw).small().color(AMBER));
+                }
+                if self.config.video_encoder == crate::config::EncoderPreference::Software
+                    || self.telemetry.encoder.as_deref().is_some_and(crate::perf::is_software_encoder)
+                {
+                    ui.label(RichText::new(tr!(
+                        "Aviso: el video se codifica con el procesador (CPU). Usar la placa de video mejora los fps del juego.",
+                        "Warning: video is encoded on the CPU. Using a hardware GPU encoder improves game FPS."
+                    )).small().color(AMBER));
                 }
             });
         }
@@ -3644,6 +3682,7 @@ mod tests {
             hotkey_warning: None,
             twitch_state: Default::default(),
             twitch_worker: None,
+            adaptive: None,
             window_place: None,
             tray: None,
             tray_commands: Arc::new(Mutex::new(Vec::new())),
