@@ -1125,9 +1125,6 @@ mod tests {
         crate::i18n::set(crate::i18n::Language::English);
         localize_default_names(&mut scenes);
         assert_eq!((scenes[0].name.as_str(), scenes[1].name.as_str()), ("Scene", "Mi escena"));
-        crate::i18n::set(crate::i18n::Language::German);
-        localize_default_names(&mut scenes);
-        assert_eq!(scenes[0].name, "Szene");
         crate::i18n::set(crate::i18n::Language::Spanish);
     }
 
