@@ -8,8 +8,10 @@
 mod audio_ui;
 mod output_ui;
 mod scene_ui;
+mod settings_ui;
 mod stream_ui;
 mod theme;
+mod widgets;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -20,7 +22,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
-    self, Align, Align2, Button, Color32, ComboBox, CornerRadius, FontId, Layout, Margin, Rect, RichText, Sense,
+    self, Align, Align2, Button, Color32, ComboBox, FontId, Layout, Margin, Rect, RichText, Sense,
     Stroke, TextureHandle, TextureOptions, Vec2, pos2, vec2,
 };
 
@@ -28,7 +30,7 @@ use crate::audio::{self, Device, Input, InputKind, METER_FLOOR, Mixer};
 use crate::camera::{self, Camera, CameraConfig, CameraDevice, CameraFrame, PixelRect, Place};
 use crate::capture::{self, EncodingProfile, RecordConfig, Session, SessionOptions, Source, SourceId, VideoChoice};
 use crate::platform::encoder::{Encoder, PendingFile};
-use crate::config::{Config, HOTKEY_ACTIONS, Hotkeys, MAX_VOLUME, Quality, RateControl, Region, Resolution, SECONDS_MOVE_UP, StreamConfig, StreamService, VideoCodec, WindowPlace};
+use crate::config::{Config, HOTKEY_ACTIONS, Hotkeys, RateControl, Region, Resolution, StreamConfig, StreamService, VideoCodec, WindowPlace};
 use crate::hotkeys::{self, Binding, GlobalHotkeys};
 use crate::i18n::{self, Language, tr};
 use crate::rtmp::{StreamClient, StreamConnectionState, StreamMeta, parse_rtmp_url};
@@ -37,7 +39,20 @@ use crate::update::{self, Release};
 use audio_ui::{ChannelId, ChannelMeter};
 use scene_ui::{SCENE_HOTKEY_IDS, SceneUi};
 use stream_ui::{LiveTarget, StreamUi};
+use settings_ui::{
+    SettingsDialog, SettingsPage, file_dialog, hotkey_hint, open_url, settings_page,
+};
+#[cfg(test)]
+use settings_ui::take_from_others;
+#[cfg(test)]
+use crate::config::{MAX_VOLUME, Quality, SECONDS_MOVE_UP};
 use theme::*;
+use widgets::{
+    Icon, button_width, combo, fit, icon_button, list_row, meter, mute_button,
+    separator_dot, settings_nav_item, status_dot, status_icon, telemetry, volume_slider,
+};
+#[cfg(test)]
+use widgets::VOLUME_HANDLE_RADIUS;
 
 const DOCK_HEIGHT: f32 = 256.0;
 /// Widest the update dialog gets, in points; its texts wrap within it.
@@ -174,28 +189,6 @@ struct Status {
     text: String,
     file: Option<PathBuf>,
     error: bool,
-}
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum SettingsPage {
-    General,
-    Stream,
-    Output,
-    Audio,
-    Video,
-    Hotkeys,
-}
-
-/// The Settings dialog edits a copy; tr!("Aceptar", "OK") applies it, tr!("Cancelar", "Cancel") discards it.
-struct SettingsDialog {
-    draft: Config,
-    page: SettingsPage,
-    /// The hotkey row waiting for a key combination.
-    capturing: Option<usize>,
-    show_stream_key: bool,
-    /// The size of what is captured now, for the actual output size and bitrate the settings
-    /// would give.
-    source: Option<(u32, u32)>,
 }
 
 /// The video bitrate a session is set to instead of its quality's, bits a second: the stream's
@@ -1481,43 +1474,6 @@ impl App {
             Err(e) => return self.set_status(tr!("No se pudo hacer la captura: {}", "Could not take the screenshot: {}", e), None, true),
         };
         // The canvas as recorded: every layer drawn, at the canvas size.
-        #[cfg(windows)]
-        return self.save_screenshot(ctx, width, height, rgba);
-        #[cfg(not(windows))]
-        let area = match capture::recorded_area(self.config.region, (width, height)) {
-            Ok(area) => area,
-            Err(e) => return self.set_status(tr!("No se pudo hacer la captura: {}", "Could not take the screenshot: {}", e), None, true),
-        };
-        #[cfg(not(windows))]
-        if let Some(region) = area {
-            rgba = capture::crop_rgba(&rgba, width, region);
-            (width, height) = (region.width, region.height);
-        }
-        // Stretch to 16:9 records the source stretched to the frame, so the screenshot
-        // shows that too, with the webcam placed as in the recording. The recording is
-        // even-sized, so an odd-sized source loses its last row or column by cropping:
-        // crop the snapshot to the recorded size first, or the resize would resample
-        // the whole picture and blur it.
-        #[cfg(not(windows))]
-        if self.stretch_applies(Some(session), Some((width, height))) {
-            let even = (width & !1, height & !1);
-            if (width, height) != even {
-                rgba = capture::crop_rgba(&rgba, width, Region { x: 0, y: 0, width: even.0, height: even.1 });
-                (width, height) = even;
-            }
-            let frame = crate::config::canvas_size(true, (width, height));
-            if frame != (width, height) {
-                rgba = camera::resize(&rgba, (width, height), frame);
-                (width, height) = frame;
-            }
-        }
-        #[cfg(not(windows))]
-        if let (Some(place), Some(camera)) = (self.overlay(), self.camera.as_ref())
-            && let Some(frame) = camera.shared.latest.lock().unwrap().clone()
-        {
-            paste_camera(&mut rgba, width, height, &frame, place);
-        }
-        #[cfg(not(windows))]
         self.save_screenshot(ctx, width, height, rgba);
     }
 
@@ -1630,8 +1586,6 @@ impl App {
                 Ok(msi) => {
                     #[cfg(windows)]
                     update::install_on_exit(msi);
-                    #[cfg(not(windows))]
-                    let _ = msi;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     Updating::No
                 }
@@ -2180,10 +2134,7 @@ impl App {
         let painter = ui.painter_at(rect);
         let picture = self.texture.as_ref().map(|t| t.resolution());
         // Room around the canvas for the handles of a layer on its edge: half of each is outside.
-        #[cfg(windows)]
         let room = rect.shrink(PREVIEW_PADDING.min(rect.width().min(rect.height()) / 8.0));
-        #[cfg(not(windows))]
-        let room = rect;
         let (canvas, _) = preview_canvas(room, ui.ctx().pixels_per_point(), preview_source, picture);
         // The capture thread makes the preview from the raw frame, so ask for the width the
         // source is drawn at, not the stretched width: for a narrow source the stretched
@@ -2227,32 +2178,6 @@ impl App {
             } else {
                 self.scene_preview(ui, &response, &painter, canvas, source);
             }
-        }
-        #[cfg(not(windows))]
-        let area = self.config.region.and_then(|r| r.fit(source));
-        // The frame the recording is on: the region, or the whole source stretched to 16:9.
-        #[cfg(not(windows))]
-        let frame = preview_source.unwrap_or(source);
-        #[cfg(not(windows))]
-        let camera = self.overlay().zip(self.camera_texture.as_ref().map(|t| (t.id(), t.resolution())));
-        #[cfg(not(windows))]
-        if let Some((place, (texture, size))) = camera
-            && !self.picking_region
-        {
-            // The overlay sits in the recorded area, at the recording's size: the region, or
-            // the whole frame. Placed on the source, the stretch would squash it and move it,
-            // while the recording places it on the frame.
-            let area = area.unwrap_or(Region { x: 0, y: 0, width: frame.0, height: frame.1 });
-            let at = camera::overlay_rect((area.width, area.height), (size[0] as u32, size[1] as u32), place);
-            let rect = region_rect(Region { x: area.x + at.0, y: area.y + at.1, width: at.2, height: at.3 }, canvas, frame);
-            painter.image(texture, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-            self.move_camera(ui, &painter, rect, at, (area.width, area.height), frame.0 as f32 / canvas.width());
-        }
-        #[cfg(not(windows))]
-        if self.picking_region {
-            self.pick_region(ui, &response, &painter, canvas, source);
-        } else if let Some(region) = self.config.region.and_then(|r| r.fit(source)) {
-            outline_region(&painter, canvas, region_rect(region, canvas, source));
         }
     }
 
@@ -2853,301 +2778,9 @@ impl App {
             });
             self.updating = Updating::Downloading(rx);
         }
-        #[cfg(not(windows))]
-        let _ = start;
         // While downloading, Escape or a click outside does not close it: it closes Mirilla.
         if response.should_close() && !downloading {
             self.update_dialog = false;
-        }
-    }
-}
-
-/// Opens a web page in the default browser (only the update check, on Windows, has any).
-fn open_url(url: &str) {
-    #[cfg(windows)]
-    crate::platform::sys::open_url(url);
-    #[cfg(not(windows))]
-    let _ = url;
-}
-
-fn file_dialog(frame: &eframe::Frame) -> rfd::FileDialog {
-    let dialog = rfd::FileDialog::new();
-    // Windows keeps an owned modal dialog above its owner and disables input to the owner.
-    if cfg!(windows) { dialog.set_parent(frame) } else { dialog }
-}
-
-fn settings_page(
-    ui: &mut egui::Ui,
-    dialog: &mut SettingsDialog,
-    system: &[Device],
-    mic: &[Device],
-    frame: &eframe::Frame,
-) {
-    let SettingsDialog { draft: c, page, capturing, show_stream_key, source } = dialog;
-    let source = *source;
-    let grid = |id: &str| egui::Grid::new(id).num_columns(2).spacing([16.0, 10.0]);
-    match page {
-        SettingsPage::General => {
-            group_title(ui, "General");
-            grid("general").show(ui, |ui| {
-                ui.label(tr!("Idioma", "Language"));
-                let options: Vec<_> = std::iter::once(None).chain(Language::ALL.map(Some)).collect();
-                let name = |l: Option<Language>| match l {
-                    None => tr!("Automático (idioma del sistema)", "Automatic (system language)").to_owned(),
-                    Some(l) => l.name().to_owned(),
-                };
-                combo(ui, "language", &mut c.language, &options, name, 260.0);
-                ui.end_row();
-                ui.label(tr!("Bandeja del sistema", "System Tray"));
-                ui.checkbox(&mut c.minimize_to_tray, tr!("Minimizar a la bandeja del sistema", "Minimize to the system tray"));
-                ui.end_row();
-                ui.label(tr!("Notificaciones", "Notifications"));
-                ui.checkbox(&mut c.notifications, tr!("Mostrar notificaciones", "Show notifications"));
-                ui.end_row();
-                ui.label(tr!("Emisión", "Stream"));
-                ui.vertical(|ui| {
-                    ui.checkbox(&mut c.confirm_stream_start, tr!("Preguntar antes de iniciar la transmisión", "Ask before starting the stream"));
-                    ui.checkbox(&mut c.confirm_stream_stop, tr!("Preguntar antes de detener la transmisión", "Ask before stopping the stream"));
-                });
-                ui.end_row();
-                ui.label(tr!("Salida", "Output"));
-                ui.vertical(|ui| {
-                    ui.checkbox(&mut c.auto_record_when_streaming, tr!("Grabar automáticamente al transmitir", "Automatically record when streaming"));
-                    ui.add_enabled_ui(c.auto_record_when_streaming, |ui| {
-                        ui.checkbox(&mut c.keep_recording_when_stream_stops, tr!("Seguir grabando al detener la transmisión", "Keep recording when the stream stops"));
-                    });
-                });
-                ui.end_row();
-                // Neither applies on Linux: the Flatpak has no network access, and Wayland
-                // cannot keep a window out of screen captures.
-                if cfg!(windows) {
-                    ui.label(tr!("Actualizaciones", "Updates"));
-                    ui.checkbox(&mut c.check_updates, tr!("Buscar versiones nuevas al iniciar", "Check for new versions at startup"));
-                    ui.end_row();
-                }
-            });
-        }
-        SettingsPage::Stream => {
-            group_title(ui, tr!("Servicio de transmisión", "Stream Service"));
-            grid("stream_service").show(ui, |ui| {
-                ui.label(tr!("Servicio", "Service"));
-                ui.horizontal(|ui| {
-                    let mut selected = c.stream.service;
-                    let dash_label = tr!("Panel", "Dashboard");
-                    let width = fit(ui, 280.0, button_width(ui, dash_label));
-                    combo(ui, "stream_service_combo", &mut selected, &StreamService::ALL, |s| s.label().into(), width);
-                    if selected != c.stream.service {
-                        c.stream.switch_service(selected);
-                    }
-                    let dash = c.stream.service.dashboard_url();
-                    let btn = ui.add_enabled(dash.is_some(), Button::new(dash_label));
-                    if let Some(url) = dash
-                        && btn.on_hover_text(url).clicked()
-                    {
-                        open_url(url);
-                    }
-                });
-                ui.end_row();
-                ui.label(tr!("Servidor", "Server"));
-                ui.add(
-                    egui::TextEdit::singleline(&mut c.stream.server)
-                        .hint_text("rtmps://... or rtmp://...")
-                        .desired_width(280.0),
-                );
-                ui.end_row();
-                ui.label(tr!("Clave de transmisión", "Stream Key"));
-                ui.horizontal(|ui| {
-                    let toggle_text = if *show_stream_key { tr!("Ocultar", "Hide") } else { tr!("Mostrar", "Show") };
-                    let width = fit(ui, 280.0, button_width(ui, toggle_text));
-                    ui.add(
-                        egui::TextEdit::singleline(&mut c.stream.key)
-                            .password(!*show_stream_key)
-                            .desired_width(width),
-                    );
-                    if ui.button(toggle_text).clicked() {
-                        *show_stream_key = !*show_stream_key;
-                    }
-                });
-                ui.end_row();
-            });
-            ui.add_space(8.0);
-            group_title(ui, tr!("Codificación en vivo", "Live Encoding"));
-            grid("stream_encoding").show(ui, |ui| {
-                ui.label(tr!("Bitrate de vídeo", "Video Bitrate"));
-                ui.add(egui::DragValue::new(&mut c.stream.video_bitrate_kbps).range(500..=25_000).speed(50).suffix(" kbps"));
-                ui.end_row();
-                ui.label(tr!("Control de tasa", "Rate Control"));
-                combo(ui, "stream_rc", &mut c.stream.rate_control, &RateControl::ALL, |r| r.label().into(), 260.0);
-                ui.end_row();
-                ui.label(tr!("Intervalo de keyframes", "Keyframe Interval"));
-                ui.add(egui::DragValue::new(&mut c.stream.keyframe_interval_secs).range(1..=4).suffix(" s"));
-                ui.end_row();
-                ui.label(tr!("Bitrate de audio", "Audio Bitrate"));
-                combo(ui, "stream_abr", &mut c.stream.audio_bitrate_kbps, &[96, 128, 160, 192], |b| format!("{b} kbps"), 160.0);
-                ui.end_row();
-                ui.label(tr!("Reconexión", "Reconnect"));
-                ui.checkbox(&mut c.stream.auto_reconnect, tr!("Reconectar automáticamente al desconectarse", "Reconnect automatically on disconnect"));
-                ui.end_row();
-                stream_ui::delay_settings(ui, &mut c.stream);
-            });
-            ui.add_space(8.0);
-            stream_ui::multistream_settings(ui, &mut c.stream, *show_stream_key);
-        }
-        SettingsPage::Output => {
-            group_title(ui, tr!("Grabación", "Recording"));
-            grid("output").show(ui, |ui| {
-                ui.label(tr!("Ruta de grabación", "Recording Path"));
-                ui.horizontal(|ui| {
-                    let shown = crate::platform::sys::display_path(&c.output_dir);
-                    let mut path = shown.display().to_string();
-                    // A folder granted through the folder picker (in the Linux sandbox) shows
-                    // where it really is, which cannot be typed back in: only Browse changes it.
-                    let editable = shown == c.output_dir;
-                    let browse = tr!("Examinar", "Browse");
-                    let width = fit(ui, 290.0, button_width(ui, browse));
-                    let field = egui::TextEdit::singleline(&mut path).desired_width(width).interactive(editable);
-                    if ui.add(field).changed() {
-                        c.output_dir = PathBuf::from(path);
-                    }
-                    if ui.button(browse).clicked()
-                        && let Some(dir) = file_dialog(frame).set_directory(&c.output_dir).pick_folder()
-                    {
-                        c.output_dir = dir;
-                    }
-                });
-                ui.end_row();
-                ui.label(tr!("Calidad de grabación", "Recording Quality"));
-                combo(ui, "quality", &mut c.quality, &Quality::ALL, |q| q.label().into(), 360.0);
-                ui.end_row();
-                output_ui::recording_bitrate_row(ui, c, source);
-                ui.label(tr!("Formato de grabación", "Recording Format"));
-                ui.label("MP4");
-                ui.end_row();
-                output_ui::encoder_rows(ui, c);
-                let scene = c.scenes.get(c.active_scene).map(|s| s.name.clone()).unwrap_or_default();
-                output_ui::file_rows(ui, c, &scene);
-            });
-            ui.add_space(8.0);
-            group_title(ui, tr!("Búfer de repetición", "Replay Buffer"));
-            grid("replay").show(ui, |ui| {
-                ui.label(tr!("Tiempo máximo de repetición", "Maximum Replay Time"));
-                ui.add(egui::DragValue::new(&mut c.replay_seconds).range(5..=600).suffix(" s"));
-                ui.end_row();
-            });
-            ui.add_space(8.0);
-        }
-        SettingsPage::Audio => {
-            group_title(ui, tr!("Dispositivos de audio globales", "Global Audio Devices"));
-            grid("audio").show(ui, |ui| {
-                ui.label(tr!("Audio del escritorio", "Desktop Audio"));
-                device_combo(ui, "sysdev", &mut c.system_audio, &mut c.system_device, system);
-                ui.end_row();
-                ui.label(tr!("Dispositivo de audio Mic/auxiliar", "Mic/Auxiliary Audio"));
-                device_combo(ui, "micdev", &mut c.mic, &mut c.mic_device, mic);
-                ui.end_row();
-                ui.label("");
-                ui.checkbox(&mut c.mic_denoise, tr!("Supresión de ruido del micrófono (RNNoise)", "Microphone noise suppression (RNNoise)"));
-                ui.end_row();
-            });
-            ui.add_space(8.0);
-            group_title(ui, tr!("Avanzado", "Advanced"));
-            grid("audio advanced").show(ui, |ui| {
-                ui.label(tr!("Dispositivo de monitorización", "Monitoring Device"));
-                output_combo(ui, "monitordev", &mut c.monitor_device, system);
-                ui.end_row();
-                ui.label(tr!("Pistas de audio", "Audio Tracks"));
-                ui.checkbox(&mut c.multi_track_audio, tr!("Grabar varias pistas de audio", "Record multiple audio tracks"))
-                    .on_hover_text(tr!(
-                        "Cada canal va a las pistas marcadas en sus filtros de audio. La pista 1 se transmite.",
-                        "Each channel goes to the tracks ticked in its Audio Filters. Track 1 is streamed."
-                    ));
-                ui.end_row();
-            });
-        }
-        SettingsPage::Video => {
-            group_title(ui, tr!("Vídeo", "Video"));
-            grid("video").show(ui, |ui| {
-                // Images, texts and vertical canvases are drawn by the Windows compositor.
-                #[cfg(windows)]
-                {
-                    ui.label(tr!("Lienzo", "Canvas"));
-                    combo(ui, "canvas", &mut c.canvas, &crate::scene::CanvasMode::ALL, |m| m.label().into(), 200.0);
-                    ui.end_row();
-                    if c.canvas.is_vertical() {
-                        ui.label(tr!("Diseño vertical", "Vertical Layout"));
-                        combo(ui, "vertical", &mut c.vertical_layout, &crate::scene::VerticalLayout::ALL, |l| l.label().into(), 200.0);
-                        ui.end_row();
-                    }
-                }
-                output_ui::video_rows(ui, c, source);
-                ui.label(tr!("FPS de la vista previa", "Preview FPS"));
-                combo(ui, "preview_fps", &mut c.preview_fps, &[5, 10, 15, 30, 60], |f| f.to_string(), 200.0);
-                ui.end_row();
-            });
-        }
-        SettingsPage::Hotkeys => {
-            group_title(ui, tr!("Atajos globales", "Global Hotkeys"));
-            let scene_names = App::scene_hotkey_names(&c.scenes);
-            let mut scene_keys = std::mem::take(&mut c.hotkeys.scenes);
-            scene_keys.resize(scene_names.len(), None);
-            let mut slots = c.hotkeys.slots_mut();
-            // A second combination moves up when the first is cleared, or taken by another action.
-            for (i, [first, second]) in slots.iter_mut().enumerate() {
-                if SECONDS_MOVE_UP && first.is_none() && second.is_some() && !matches!(*capturing, Some(row) if row % HOTKEY_ACTIONS == i) {
-                    **first = second.take();
-                }
-            }
-            grid("hotkeys").show(ui, |ui| {
-                let (mut firsts, mut seconds) = (Vec::new(), Vec::new());
-                let mut set = None;
-                // Rows 0 to 6 are the first combinations, 7 to 13 the second ones.
-                for (i, ((name, action, _), [first, second])) in hotkey_actions().into_iter().zip(slots).enumerate() {
-                    // Only push-to-talk can be a key alone: held, it types nothing; a toggle on
-                    // Ctrl or Alt would fire with every combination that uses it.
-                    let alone = matches!(action, Action::Talk(..));
-                    let more = i + HOTKEY_ACTIONS;
-                    let shown = second.is_some() || *capturing == Some(more);
-                    ui.label(name);
-                    let (now_set, add) = hotkey_field(ui, i, first, capturing, alone, first.is_some() && !shown);
-                    if now_set {
-                        set = Some(i);
-                    }
-                    if add {
-                        wait_for_key(ui, capturing, more);
-                    }
-                    ui.end_row();
-                    if shown || add {
-                        ui.label("");
-                        if hotkey_field(ui, more, second, capturing, alone, false).0 {
-                            set = Some(more);
-                        }
-                        ui.end_row();
-                    }
-                    firsts.push(first);
-                    seconds.push(second);
-                }
-                // Then the scenes' (rows from 2 × the actions on), one combination each.
-                let mut scenes = Vec::new();
-                for (n, (name, key)) in scene_names.iter().zip(scene_keys.iter_mut()).enumerate() {
-                    let row = 2 * HOTKEY_ACTIONS + n;
-                    ui.label(name);
-                    if hotkey_field(ui, row, key, capturing, false, false).0 {
-                        set = Some(row);
-                    }
-                    ui.end_row();
-                    scenes.push(key);
-                }
-                if let Some(row) = set {
-                    let mut slots: Vec<&mut Option<String>> = firsts.into_iter().chain(seconds).chain(scenes).collect();
-                    take_from_others(&mut slots, row);
-                }
-            });
-            while scene_keys.last().is_some_and(Option::is_none) {
-                scene_keys.pop();
-            }
-            c.hotkeys.scenes = scene_keys;
-            ui.add_space(6.0);
-            ui.label(RichText::new(tr!("Funcionan aunque Mirilla esté minimizado o en segundo plano.", "They work even when Mirilla is minimized or in the background.")).small().color(TEXT_SECONDARY));
         }
     }
 }
@@ -3338,72 +2971,6 @@ fn typed_output_dir(typed: PathBuf, previous: &Path) -> PathBuf {
 }
 
 /// The volume sliders' handle, a little smaller than egui's (9.6 at this height).
-const VOLUME_HANDLE_RADIUS: f32 = 7.0;
-
-/// A mixer volume slider `width` wide: 100 % in the middle, up to +12 dB for a quiet source, with
-/// a mark at 100 %. Drawn here rather than with egui's slider, which jumps to any click: this one
-/// moves only when dragged by its handle, so a stray click changes nothing, and a double click
-/// goes back to 100 %. Only the handle lights up, under the pointer or dragged; the cursor stays
-/// the same. With focus (Tab) the arrow keys step it. Whether it changed.
-fn volume_slider(ui: &mut egui::Ui, volume: &mut f32, muted: bool, width: f32) -> bool {
-    const STEP: f32 = 0.05;
-    let old = *volume;
-    let (rect, mut response) = ui.allocate_exact_size(vec2(width, ui.spacing().interact_size.y), egui::Sense::click_and_drag());
-    let radius = VOLUME_HANDLE_RADIUS;
-    let track = rect.left() + radius..=rect.right() - radius;
-    let handle_x = |v: f32| egui::remap_clamp(v, 0.0..=MAX_VOLUME, track.clone());
-
-    // Where the handle was taken, from its center, kept for the drag; none if taken beside it.
-    let grab_id = response.id.with("grab");
-    if response.drag_started() {
-        let offset = ui.input(|i| i.pointer.press_origin()).map(|p| p.x - handle_x(old)).filter(|o| o.abs() <= radius + 2.0);
-        ui.data_mut(|d| d.insert_temp(grab_id, offset));
-    }
-    let grab = ui.data(|d| d.get_temp::<Option<f32>>(grab_id)).flatten().filter(|_| response.dragged());
-    if let (Some(offset), Some(p)) = (grab, response.interact_pointer_pos()) {
-        *volume = egui::remap_clamp(p.x - offset, track.clone(), 0.0..=MAX_VOLUME);
-    }
-    if response.drag_stopped() {
-        ui.data_mut(|d| d.remove::<Option<f32>>(grab_id));
-    }
-    if response.double_clicked() {
-        *volume = 1.0;
-    }
-    if response.has_focus() {
-        // The arrows step the volume instead of moving the focus.
-        let filter = egui::EventFilter { horizontal_arrows: true, ..Default::default() };
-        ui.memory_mut(|m| m.set_focus_lock_filter(response.id, filter));
-        let steps = ui.input(|i| i.num_presses(egui::Key::ArrowRight) as f32 - i.num_presses(egui::Key::ArrowLeft) as f32);
-        if steps != 0.0 {
-            // On whole steps, so that 100 % stays exactly 100 %.
-            *volume = ((*volume / STEP).round() + steps).clamp(0.0, MAX_VOLUME / STEP) * STEP;
-        }
-    }
-    if *volume != old {
-        response.mark_changed();
-    }
-    response.widget_info(|| egui::WidgetInfo::slider(true, f64::from(*volume), ""));
-
-    let x = handle_x(*volume);
-    let on_handle = response.hover_pos().is_some_and(|p| (p.x - x).abs() <= radius + 2.0);
-    if ui.is_rect_visible(rect) {
-        let painter = ui.painter();
-        let corner = ui.visuals().widgets.inactive.corner_radius;
-        let y = rect.center().y;
-        // The mark first, so it shows above and below the rail and the handle covers it.
-        painter.line_segment([pos2(rect.center().x, y - radius), pos2(rect.center().x, y + radius)], Stroke::new(1.0, HAIRLINE_STRONG));
-        let rail_radius = ui.spacing().slider_rail_height / 2.0;
-        let rail = Rect::from_min_max(pos2(rect.left(), y - rail_radius), pos2(rect.right(), y + rail_radius));
-        painter.rect_filled(rail, corner, BASE);
-        painter.rect_stroke(rail, corner, Stroke::new(1.0, HAIRLINE), egui::StrokeKind::Outside);
-        painter.rect_filled(Rect::from_min_max(rail.min, pos2(x, rail.max.y)), corner, if muted { TEXT_FAINT } else { ACCENT });
-        let lit = grab.is_some() || on_handle || response.has_focus();
-        let (fill, stroke, grow) = if lit { (TEXT, Stroke::new(1.5, ACCENT_BRIGHT), 1.0) } else { (TEXT, Stroke::new(1.0, BASE), 0.0) };
-        painter.circle(pos2(x, y), radius + grow, fill, stroke);
-    }
-    *volume != old
-}
-
 /// Slider position (0..MAX_VOLUME) to linear gain; squared for a more natural loudness curve.
 fn channel_gain(volume: f32, muted: bool) -> f32 {
     if muted { 0.0 } else { volume * volume }
@@ -3491,473 +3058,6 @@ fn paste_camera(rgba: &mut [u8], width: u32, height: u32, frame: &CameraFrame, p
     }
 }
 
-/// A page in the Settings sidebar: the open one on the overlay tone with the accent bar.
-fn settings_nav_item(ui: &mut egui::Ui, name: &str, selected: bool) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(130.0, 28.0), Sense::click());
-    if selected {
-        ui.painter().rect_filled(rect, 2, SELECTED);
-        paint_row(ui, Rect::from_min_size(rect.min, vec2(3.0, rect.height())), true, false);
-    } else if response.hovered() {
-        ui.painter().rect_filled(rect, 2, RAISED);
-    }
-    let color = if selected { TEXT } else { TEXT_SECONDARY };
-    let galley = ui.painter().layout_no_wrap(name.to_owned(), egui::TextStyle::Button.resolve(ui.style()), color);
-    ui.painter().galley(pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0), galley, color);
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, selected, name));
-    response
-}
-
-/// A row of the Sources list that cannot be selected (an application's audio): it only answers
-/// right-clicks.
-fn list_row(ui: &mut egui::Ui, text: &str) -> egui::Response {
-    let response = select_row(ui, text, false, 26.0, TEXT);
-    response.on_hover_text(format!("{text}\n{}", tr!("Clic derecho para ver sus opciones", "Right-click for its options")))
-}
-
-/// Stereo volume meter, read like an instrument: two bars with dimmed colour zones, peak hold,
-/// reference marks at -20 and -9 dB and a 0 dB line, and the dB scale under them.
-fn meter(ui: &mut egui::Ui, db: [f32; 2], peak_db: [f32; 2], muted: bool) {
-    let width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(vec2(width, 20.0), Sense::hover());
-    let bars_top = rect.top();
-    let bar_h = 4.0;
-    let gap = 1.0;
-    let bars_bottom = bars_top + bar_h * 2.0 + gap;
-    let painter = ui.painter();
-    let x_of = |db: f32| rect.left() + width * ((db + 60.0) / 60.0).clamp(0.0, 1.0);
-    let zones = if muted {
-        [(-60.0, -20.0, RAISED, TEXT_FAINT), (-20.0, -9.0, RAISED, TEXT_FAINT), (-9.0, 0.0, RAISED, TEXT_FAINT)]
-    } else {
-        [(-60.0, -20.0, GREEN_DIM, GREEN), (-20.0, -9.0, AMBER_WASH, AMBER), (-9.0, 0.0, RED_WASH, RED)]
-    };
-    for ch in 0..2 {
-        let y0 = bars_top + ch as f32 * (bar_h + gap);
-        let bar = Rect::from_min_size(pos2(rect.left(), y0), vec2(width, bar_h));
-        let level = x_of(db[ch]);
-        for (from, to, dim, lit) in zones {
-            // A pixel between zones, as on a hardware meter's segments.
-            let zone = Rect::from_x_y_ranges(x_of(from)..=x_of(to) - 1.0, bar.y_range());
-            painter.rect_filled(zone, 1, dim);
-            if level > zone.left() {
-                painter.rect_filled(Rect::from_x_y_ranges(zone.left()..=level.min(zone.right()), bar.y_range()), 1, lit);
-            }
-        }
-        if !muted && peak_db[ch] > -60.0 {
-            let px = x_of(peak_db[ch]).clamp(bar.left() + 1.0, bar.right() - 1.0);
-            let peak_color = if peak_db[ch] >= -9.0 {
-                RED
-            } else if peak_db[ch] >= -20.0 {
-                AMBER
-            } else {
-                GREEN
-            };
-            painter.line_segment([pos2(px, bar.top()), pos2(px, bar.bottom())], Stroke::new(2.0, peak_color));
-        }
-    }
-    // The zones' edges run through both bars and the scale; 0 dB is the brightest.
-    for (mark, color) in [(-20.0, HAIRLINE_STRONG), (-9.0, HAIRLINE_STRONG), (0.0, TEXT_SECONDARY)] {
-        let x = x_of(mark) - if mark == 0.0 { 0.5 } else { 0.0 };
-        painter.line_segment([pos2(x, bars_top - 1.0), pos2(x, bars_bottom + 3.0)], Stroke::new(1.0, color));
-    }
-    for tick in [-60, -50, -40, -30, -20, -10, 0] {
-        let x = x_of(tick as f32);
-        painter.line_segment([pos2(x, bars_bottom + 1.0), pos2(x, bars_bottom + 3.0)], Stroke::new(1.0, TEXT_FAINT));
-        let align = match tick {
-            -60 => Align2::LEFT_TOP,
-            0 => Align2::RIGHT_TOP,
-            _ => Align2::CENTER_TOP,
-        };
-        painter.text(pos2(x, bars_bottom + 3.0), align, tick.to_string(), FontId::monospace(8.5), TEXT_SECONDARY);
-    }
-}
-
-#[derive(Clone, Copy)]
-enum Icon {
-    Record,
-    Pause,
-    Play,
-    Save,
-}
-
-/// Draws an icon centred on `c`; drawn with shapes because the bundled fonts lack these glyphs.
-fn paint_icon(painter: &egui::Painter, icon: Icon, c: egui::Pos2, s: f32, color: Color32) {
-    match icon {
-        Icon::Record => {
-            painter.circle_filled(c, s * 0.8, color);
-        }
-        Icon::Pause => {
-            let bar = vec2(s * 0.55, s * 1.8);
-            painter.rect_filled(Rect::from_center_size(c - vec2(s * 0.45, 0.0), bar), 1.0, color);
-            painter.rect_filled(Rect::from_center_size(c + vec2(s * 0.45, 0.0), bar), 1.0, color);
-        }
-        Icon::Play => {
-            let pts = vec![c + vec2(-s * 0.7, -s), c + vec2(-s * 0.7, s), c + vec2(s, 0.0)];
-            painter.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
-        }
-        Icon::Save => {
-            // A downward arrow onto a tray.
-            let stroke = Stroke::new(1.6, color);
-            painter.line_segment([c + vec2(0.0, -s), c + vec2(0.0, s * 0.35)], stroke);
-            let head = vec![c + vec2(-s * 0.55, -s * 0.05), c + vec2(s * 0.55, -s * 0.05), c + vec2(0.0, s * 0.55)];
-            painter.add(egui::Shape::convex_polygon(head, color, Stroke::NONE));
-            painter.line_segment([c + vec2(-s, s), c + vec2(s, s)], stroke);
-        }
-    }
-}
-
-/// Square button with a drawn icon (the pause button next to tr!("Detener Grabación", "Stop Recording")).
-fn icon_button(ui: &mut egui::Ui, icon: Icon, size: f32, enabled: bool, checked: bool) -> egui::Response {
-    let button = Button::new("").min_size(vec2(size, size));
-    let response = if checked { toned(ui, Tone::Primary, |ui| ui.add_enabled(enabled, button)) } else { ui.add_enabled(enabled, button) };
-    let color = match (enabled, checked) {
-        (false, _) => TEXT_FAINT,
-        (true, true) => ON_FILL,
-        (true, false) => TEXT,
-    };
-    paint_icon(ui.painter(), icon, response.rect.center(), 6.0, color);
-    response
-}
-
-/// A dot before a button's centred text, saying what runs (red: recording, teal: the replay
-/// buffer); left out when the text leaves it no room.
-fn status_dot(ui: &egui::Ui, button: &egui::Response, text: &str, color: Color32) {
-    let text_width = button_width(ui, text) - 2.0 * ui.spacing().button_padding.x;
-    let room = (button.rect.width() - text_width) / 2.0;
-    if room >= 22.0 {
-        let c = pos2(button.rect.center().x - text_width / 2.0 - 10.0, button.rect.center().y);
-        ui.painter().circle_filled(c, 3.5, color);
-    }
-}
-
-/// Speaker button that turns red with a cross when muted.
-fn mute_button(ui: &mut egui::Ui, muted: bool) -> egui::Response {
-    let button = Button::new("").min_size(vec2(28.0, 22.0)).corner_radius(CornerRadius::same(4));
-    // Muted stays red whatever the pointer does: it is a state, not a hover.
-    let response = ui.add(if muted { button.fill(RED_WASH).stroke(Stroke::new(1.0, TALLY_RED_PRESSED)) } else { button });
-    let c = response.rect.center() - vec2(2.5, 0.0);
-    let color = if muted { RED } else { TEXT };
-    let painter = ui.painter();
-
-    // Rounded speaker base + tapered cone.
-    painter.rect_filled(Rect::from_min_max(c + vec2(-6.5, -2.8), c + vec2(-2.8, 2.8)), CornerRadius::same(1), color);
-    let cone = vec![
-        c + vec2(-3.2, -2.8),
-        c + vec2(1.4, -6.2),
-        c + vec2(2.0, -5.8),
-        c + vec2(2.0, 5.8),
-        c + vec2(1.4, 6.2),
-        c + vec2(-3.2, 2.8),
-    ];
-    painter.add(egui::Shape::convex_polygon(cone, color, Stroke::NONE));
-
-    if muted {
-        let stroke = Stroke::new(1.8, color);
-        painter.line_segment([c + vec2(5.0, -3.0), c + vec2(10.5, 3.0)], stroke);
-        painter.line_segment([c + vec2(10.5, -3.0), c + vec2(5.0, 3.0)], stroke);
-    } else {
-        let stroke = Stroke::new(1.5, color);
-        let arc_origin = c + vec2(2.2, 0.0);
-        for (radius, max_angle) in [(3.6f32, 0.72f32), (6.6f32, 0.82f32)] {
-            const STEPS: usize = 12;
-            let pts: Vec<egui::Pos2> = (0..=STEPS)
-                .map(|i| {
-                    let t = i as f32 / STEPS as f32;
-                    let a = -max_angle + 2.0 * max_angle * t;
-                    arc_origin + vec2(a.cos() * radius, a.sin() * radius)
-                })
-                .collect();
-            painter.add(egui::Shape::line(pts, stroke));
-        }
-    }
-    response
-}
-
-/// A timer and its icon in the status bar; `None` while nothing runs.
-fn status_icon(ui: &mut egui::Ui, icon: Icon, color: Option<Color32>, text: &str) {
-    ui.label(telemetry(text.to_owned(), if color.is_some() { TEXT } else { TEXT_FAINT }));
-    let (rect, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
-    paint_icon(ui.painter(), icon, rect.center(), 5.0, color.unwrap_or(TEXT_FAINT));
-}
-
-/// A figure that changes (a time, a rate, a percentage): monospaced, so its digits stay put.
-fn telemetry(text: impl Into<String>, color: Color32) -> RichText {
-    RichText::new(text.into()).monospace().color(color)
-}
-
-/// The dot between two figures of the status bar.
-fn separator_dot(ui: &mut egui::Ui) {
-    let (rect, _) = ui.allocate_exact_size(vec2(3.0, 10.0), Sense::hover());
-    ui.painter().circle_filled(rect.center(), 1.2, TEXT_FAINT);
-}
-
-fn combo<T: Copy + PartialEq>(
-    ui: &mut egui::Ui,
-    id: &str,
-    value: &mut T,
-    options: &[T],
-    label: impl Fn(T) -> String,
-    width: f32,
-) {
-    ComboBox::from_id_salt(id).width(fit(ui, width, 0.0)).selected_text(label(*value)).show_ui(ui, |ui| {
-        for &option in options {
-            ui.selectable_value(value, option, label(option));
-        }
-    });
-}
-
-/// `wanted` wide, or less when the row has no room for it and for `then` after it: a long label
-/// in some languages must not widen the Settings dialog.
-fn fit(ui: &egui::Ui, wanted: f32, then: f32) -> f32 {
-    let room = ui.available_width() - if then > 0.0 { then + ui.spacing().item_spacing.x } else { 0.0 };
-    wanted.min(room).max(0.0)
-}
-
-/// How wide a button with `text` is.
-fn button_width(ui: &egui::Ui, text: &str) -> f32 {
-    let galley = egui::WidgetText::from(text).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Button);
-    galley.size().x + 2.0 * ui.spacing().button_padding.x
-}
-
-/// OBS-style device picker: "(Por defecto)", "Deshabilitado" or a specific device.
-fn device_combo(ui: &mut egui::Ui, id: &str, enabled: &mut bool, device: &mut Option<String>, devices: &[Device]) {
-    let default = tr!("(Por defecto)", "Default");
-    let disabled = tr!("Deshabilitado", "Disabled");
-    let current = if !*enabled {
-        disabled.to_owned()
-    } else {
-        device
-            .as_ref()
-            .and_then(|id| devices.iter().find(|d| &d.id == id))
-            .map_or(default.to_owned(), |d| d.name.clone())
-    };
-    ComboBox::from_id_salt(id).width(fit(ui, 330.0, 0.0)).height(360.0).truncate().selected_text(current).show_ui(ui, |ui| {
-        if ui.selectable_label(*enabled && device.is_none(), default).clicked() {
-            (*enabled, *device) = (true, None);
-        }
-        if ui.selectable_label(!*enabled, disabled).clicked() {
-            *enabled = false;
-        }
-        for d in devices {
-            let selected = *enabled && device.as_deref() == Some(d.id.as_str());
-            if ui.selectable_label(selected, &d.name).clicked() {
-                (*enabled, *device) = (true, Some(d.id.clone()));
-            }
-        }
-    });
-}
-
-/// The output monitored channels are heard on: Windows' default, or a chosen device.
-fn output_combo(ui: &mut egui::Ui, id: &str, device: &mut Option<String>, devices: &[Device]) {
-    let default = tr!("(Por defecto)", "Default");
-    let current = device.as_ref().and_then(|id| devices.iter().find(|d| &d.id == id)).map_or(default.to_owned(), |d| d.name.clone());
-    ComboBox::from_id_salt(id).width(fit(ui, 330.0, 0.0)).height(360.0).truncate().selected_text(current).show_ui(ui, |ui| {
-        if ui.selectable_label(device.is_none(), default).clicked() {
-            *device = None;
-        }
-        for d in devices {
-            if ui.selectable_label(device.as_deref() == Some(d.id.as_str()), &d.name).clicked() {
-                *device = Some(d.id.clone());
-            }
-        }
-    });
-}
-
-/// "(Ctrl+Alt+R)" or "(Ctrl+Alt+R, F9)" for tooltips, or nothing when unassigned.
-fn hotkey_hint(first: &Option<String>, second: &Option<String>) -> String {
-    let set: Vec<&str> = [first, second].into_iter().filter_map(|h| h.as_deref()).collect();
-    if set.is_empty() { String::new() } else { format!("({})", set.join(", ")) }
-}
-
-/// OBS-style hotkey field: click it, then press the combination; Escape cancels, × clears, and
-/// `add` shows a + that asks for a second combination. Whether a new combination was just set,
-/// and whether + was clicked.
-/// `alone`: a key that can be a hotkey by itself (Ctrl, Alt, Shift, Caps Lock), pressed and let go
-/// alone, is taken too (push-to-talk).
-fn hotkey_field(ui: &mut egui::Ui, row: usize, slot: &mut Option<String>, capturing: &mut Option<usize>, alone: bool, add: bool) -> (bool, bool) {
-    let mut set = false;
-    let mut added = false;
-    ui.horizontal(|ui| {
-        let waiting = *capturing == Some(row);
-        let waited_on = egui::Id::unique(KEYS_WAITED_ON);
-        if !waiting && ui.data(|d| d.get_temp::<KeyWait>(waited_on)).is_some_and(|wait| wait.row == row) {
-            ui.data_mut(|d| d.remove::<KeyWait>(waited_on));
-        }
-        let text = if waiting {
-            tr!("Pulsa una combinación…", "Press a combination…").to_owned()
-        } else {
-            slot.clone().unwrap_or_else(|| tr!("(ninguno)", "(none)").to_owned())
-        };
-        // Narrow buttons, so that × and + fit beside the longest names.
-        ui.spacing_mut().button_padding.x = 5.0;
-        // A rare very long combination still shows whole, the dialog growing for it. Room is
-        // kept for + in every row, so the fields line up.
-        let buttons = button_width(ui, "×") + ui.spacing().item_spacing.x + button_width(ui, "+");
-        let width = fit(ui, 220.0, buttons);
-        let button = Button::new(RichText::new(text).monospace()).min_size(vec2(width, 24.0));
-        let button = if waiting { button.fill(ACCENT_WASH).stroke(Stroke::new(1.0, ACCENT)) } else { button.fill(RAISED) };
-        if ui.add(button).clicked() {
-            wait_for_key(ui, capturing, row);
-        }
-        if ui.add_enabled(slot.is_some(), Button::new("×")).on_hover_text(tr!("Quitar", "Clear")).clicked() {
-            *slot = None;
-        }
-        if add && ui.button("+").on_hover_text(tr!("Añadir otra combinación", "Add another combination")).clicked() {
-            added = true;
-        }
-        if waiting {
-            let mut wait = match ui.data(|d| d.get_temp::<KeyWait>(waited_on)) {
-                Some(wait) if wait.row == row => wait,
-                _ => KeyWait { row, ..Default::default() },
-            };
-            let pressed = ui.input(|i| {
-                // The window left: the keys it let go meanwhile (Alt of Alt+Tab, say) go unseen, or
-                // are made-up releases that come with leaving. It starts over.
-                if i.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(false))) {
-                    wait = KeyWait { row, ..Default::default() };
-                    return None;
-                }
-                wait.frame(&i.events, alone)
-            });
-            if pressed.is_some() {
-                ui.data_mut(|d| d.remove::<KeyWait>(waited_on));
-            } else {
-                ui.data_mut(|d| d.insert_temp(waited_on, wait));
-            }
-            if let Some(text) = pressed {
-                if text.is_some() {
-                    *slot = text;
-                    set = true;
-                }
-                *capturing = None;
-            }
-        }
-    });
-    (set, added)
-}
-
-/// Where the waiting hotkey field keeps its `KeyWait`.
-const KEYS_WAITED_ON: &str = "keys waited on";
-
-/// Makes the hotkey field of `row` wait for a key, none pressed yet.
-fn wait_for_key(ui: &egui::Ui, capturing: &mut Option<usize>, row: usize) {
-    *capturing = Some(row);
-    ui.data_mut(|d| d.remove::<KeyWait>(egui::Id::unique(KEYS_WAITED_ON)));
-}
-
-/// The keys a hotkey field has seen while it waits. Ctrl, Alt and Shift arrive as key presses of
-/// their own before the actual key, so one let go is a key alone only if no other key was pressed
-/// since all were last up: not after a combination that is refused (Shift+T) or that egui turns
-/// into Copy, Cut or Paste. A key egui never tells of (Ctrl+V with nothing to paste, one another
-/// application registered as a hotkey) counts when it is let go before the modifier or in the same
-/// frame, and Windows is asked whether one is still down when the modifier goes first. One that a
-/// keyboard hook swallows (AutoHotkey) cannot be seen at all. Keys are told apart by where
-/// they are on the keyboard: one let go can be named after other modifiers than when pressed
-/// (Shift+1 is "!" pressed and "1" let go if Shift goes first).
-#[derive(Clone, Default)]
-struct KeyWait {
-    row: usize,
-    /// Pressed during the wait and not let go yet.
-    down: Vec<egui::Key>,
-    /// Pressed since `down` was last empty; `Copy` for a press egui did not tell.
-    pressed: Vec<egui::Key>,
-    /// Already held when the wait began (seen as they repeat).
-    before: Vec<egui::Key>,
-}
-
-impl KeyWait {
-    /// What a frame's events end the wait with, if they do. A key alone is not taken when a key
-    /// whose press went unseen is let go after it in the same frame: let go after the modifier,
-    /// but before Windows could be asked whether it is down.
-    fn frame(&mut self, events: &[egui::Event], alone: bool) -> Option<Option<String>> {
-        let place = |key: &egui::Key, physical_key: &Option<egui::Key>| physical_key.unwrap_or(*key);
-        for (i, event) in events.iter().enumerate() {
-            let Some(end) = self.event(event, alone) else { continue };
-            let later = &events[i + 1..];
-            let pressed_later: Vec<egui::Key> = later
-                .iter()
-                .filter_map(|e| match e {
-                    egui::Event::Key { key, physical_key, pressed: true, .. } => Some(place(key, physical_key)),
-                    _ => None,
-                })
-                .collect();
-            let unseen_let_go = later.iter().any(|e| {
-                matches!(e, egui::Event::Key { key, physical_key, pressed: false, .. }
-                    if !pressed_later.contains(&place(key, physical_key)) && !self.before.contains(&place(key, physical_key)))
-            });
-            if !(matches!(event, egui::Event::Key { pressed: false, .. }) && unseen_let_go) {
-                return Some(end);
-            }
-        }
-        None
-    }
-
-    /// What one event ends the wait with, if it does: a combination, a key alone (`alone`), or
-    /// none (Escape).
-    fn event(&mut self, event: &egui::Event, alone: bool) -> Option<Option<String>> {
-        match event {
-            egui::Event::Key { key: egui::Key::Escape, pressed: true, .. } => Some(None),
-            egui::Event::Key { key, physical_key, pressed: true, repeat, modifiers } => {
-                let place = physical_key.unwrap_or(*key);
-                if self.down.contains(&place) || self.before.contains(&place) {
-                    return None; // held down, repeating
-                }
-                if *repeat && self.down.is_empty() {
-                    // Held since before the wait: egui saw it go down then.
-                    self.before.push(place);
-                    return None;
-                }
-                self.down.push(place);
-                self.pressed.push(*key);
-                hotkeys::format(*modifiers, *key).map(Some)
-            }
-            egui::Event::Key { key, physical_key, pressed: false, .. } => {
-                let place = physical_key.unwrap_or(*key);
-                if let Some(i) = self.before.iter().position(|k| *k == place) {
-                    self.before.remove(i);
-                    return None;
-                }
-                let Some(i) = self.down.iter().position(|k| *k == place) else {
-                    // Its press went elsewhere (Ctrl+V with nothing to paste, another
-                    // application's hotkey): another key all the same.
-                    if !self.down.is_empty() {
-                        self.pressed.push(egui::Key::Copy);
-                    }
-                    return None;
-                };
-                self.down.remove(i);
-                // A key egui never told of may still be down (see `other_key_down`); not in tests,
-                // where the keys are made up.
-                let others = || !cfg!(test) && crate::platform::hotkeys::other_key_down();
-                let set = if alone { key_alone(&self.pressed, *key).filter(|_| !others()).and_then(hotkeys::format_alone) } else { None };
-                if self.down.is_empty() {
-                    self.pressed.clear();
-                }
-                set.map(Some)
-            }
-            egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_) | egui::Event::PasteImage(_) => {
-                if !self.down.is_empty() {
-                    self.pressed.push(egui::Key::Copy);
-                }
-                None
-            }
-            _ => None,
-        }
-    }
-}
-
-/// The key alone that letting go of `key` gives, from the keys pressed since all were up: `key`,
-/// if it was the only one. AltGr is Right Alt, also when Windows' made-up Left Ctrl that comes with it
-/// gets through (a program with a keyboard hook can hold back the Right Alt it is told apart by),
-/// as the hotkey then sees it.
-fn key_alone(pressed: &[egui::Key], key: egui::Key) -> Option<egui::Key> {
-    use egui::Key::{AltRight, ControlLeft};
-    match pressed {
-        [only] if *only == key => Some(key),
-        [a, b] if cfg!(windows) && matches!((*a, *b), (ControlLeft, AltRight) | (AltRight, ControlLeft)) && [ControlLeft, AltRight].contains(&key) => Some(AltRight),
-        _ => None,
-    }
-}
-
 /// Where the preview picture goes in `rect`, with `ppp` pixels per point, and how many pixels
 /// wide to ask for it. Its shape is the source's (`source`; before it is known, the `picture`'s,
 /// else 16:9), never the picture's: that one's height is rounded down, so the width asked from its
@@ -3997,17 +3097,6 @@ fn preview_canvas(rect: Rect, ppp: f32, source: Option<(u32, u32)>, picture: Opt
             (Rect::from_min_size(min, size / ppp), pixels)
         }
         _ => (Rect::from_center_size(rect.center(), fitted), pixels),
-    }
-}
-
-/// A combination set for one action is taken from any other that had it: the system would
-/// refuse the second registration, and blame another application.
-fn take_from_others(slots: &mut [&mut Option<String>], row: usize) {
-    let taken = slots[row].clone();
-    for (i, slot) in slots.iter_mut().enumerate() {
-        if i != row && **slot == taken {
-            **slot = None;
-        }
     }
 }
 

@@ -1694,13 +1694,6 @@ mod tests {
         fs::create_dir_all(dir.join("nested")).unwrap();
         let path = dir.join("settings.json");
         let mut aliases = vec![dir.join("nested").join("..").join("settings.json")];
-        #[cfg(unix)]
-        {
-            std::os::unix::fs::symlink(&dir, dir.join("alias")).unwrap();
-            aliases.push(dir.join("alias").join("settings.json"));
-            std::os::unix::fs::symlink(&path, dir.join("file-alias.json")).unwrap();
-            aliases.push(dir.join("file-alias.json"));
-        }
         #[cfg(windows)]
         aliases.push(dir.join("SETTINGS.JSON"));
         for target in aliases {
@@ -1719,8 +1712,6 @@ mod tests {
             config.export_with_settings(&backup, Some(&path)).unwrap();
             assert!(Config::load_from(&backup).last_recording.is_none(), "a separate export still leaves recovery with this copy");
         }
-        #[cfg(unix)]
-        assert!(fs::symlink_metadata(dir.join("file-alias.json")).unwrap().file_type().is_symlink(), "a file alias is kept intact");
         fs::remove_dir_all(dir).unwrap();
     }
 

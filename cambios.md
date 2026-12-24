@@ -14,6 +14,7 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | En Windows pide Windows 10 versión 2004 o más nuevo, o Windows 11 | Decidido |
 | 24/12/2026 | Mirilla es solo para Windows. Se saca el código de Linux | Decidido |
 | 24/12/2026 | El plan por etapas está en [PRODUCT.md](PRODUCT.md#plan-por-etapas) | Decidido |
+| 24/12/2026 | Se suma una Etapa 2.5 de limpieza y reestructuración antes de la Etapa 3 (partir `src/app.rs` y quitar restos de Linux) | Decidido |
 | 24/12/2026 | Cada etapa del plan va en una rama aparte de `main`, que se une al terminar la etapa | Decidido |
 | 24/12/2026 | Repositorio propio: nombre, README, documentos y plantillas | Hecho |
 | 24/12/2026 | Maqueta de la ventanita [publicada](https://sebasechazu.github.io/mirilla/) | Hecho |
