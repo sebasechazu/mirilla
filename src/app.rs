@@ -7,6 +7,7 @@
 
 mod audio_ui;
 mod output_ui;
+mod overlay_ui;
 mod scene_ui;
 mod settings_ui;
 mod stream_ui;
@@ -39,6 +40,7 @@ use crate::update::{self, Release};
 use audio_ui::{ChannelId, ChannelMeter};
 use scene_ui::{SCENE_HOTKEY_IDS, SceneUi};
 use stream_ui::{LiveTarget, StreamUi};
+use overlay_ui::{BarView, OverlayAction, OverlayMode, OverlayState, OverlayWarnings, PrepareGeometry};
 use settings_ui::{
     SettingsDialog, SettingsPage, file_dialog, hotkey_hint, open_url, settings_page,
 };
@@ -69,6 +71,12 @@ enum Action {
     /// A push-to-talk hotkey (the first or second combination) went down (`true`) or up.
     Talk(usize, bool),
     ToggleStream,
+    /// Expand to the full window or collapse back to the floating bar.
+    ToggleOverlay,
+    /// Open or close the chat panel on the floating bar.
+    ToggleChat,
+    /// Open or close the controls panel on the floating bar.
+    ToggleControls,
     /// Switch to scene n (from 0).
     Scene(usize),
 }
@@ -85,6 +93,9 @@ fn hotkey_actions() -> [(&'static str, Action, [&'static str; 2]); HOTKEY_ACTION
         (tr!("Silenciar / Activar Mic/Aux", "Mute / Unmute Mic/Aux"), Action::ToggleMicMute, ["mute-mic", "mute-mic-2"]),
         (tr!("Pulsar para hablar Mic/Aux", "Push-to-Talk Mic/Aux"), Action::Talk(0, false), [hotkeys::PUSH_TO_TALK, hotkeys::PUSH_TO_TALK_2]),
         (tr!("Iniciar / Detener transmisión", "Start / Stop Streaming"), Action::ToggleStream, ["stream", "stream-2"]),
+        (tr!("Agrandar / Volver a la ventanita", "Expand / Collapse bar"), Action::ToggleOverlay, ["toggle-overlay", "toggle-overlay-2"]),
+        (tr!("Abrir / Cerrar chat", "Open / Close chat"), Action::ToggleChat, ["toggle-chat", "toggle-chat-2"]),
+        (tr!("Abrir / Cerrar controles", "Open / Close controls"), Action::ToggleControls, ["toggle-controls", "toggle-controls-2"]),
     ]
 }
 
@@ -378,6 +389,12 @@ pub struct App {
     /// recording, the replay buffer or a stream is running. While idle it is left in captures,
     /// so screenshots of Mirilla show the window instead of a see-through hole.
     capture_excluded: bool,
+    /// The two moments (prepare vs live/recording) and the floating bar ("la tirita").
+    overlay: OverlayState,
+    /// Last time we checked for an exclusive fullscreen game in prepare mode.
+    last_fullscreen_check: Instant,
+    /// Hotkeys that Windows refused to register (shown in prepare mode).
+    hotkey_warning: Option<String>,
     /// Where the window is, kept as it moves and saved when Mirilla closes.
     window_place: Option<WindowPlace>,
     tray: Option<Tray>,
@@ -477,6 +494,9 @@ impl App {
             talk_bindings: Vec::new(),
             native_window: crate::platform::sys::window_handle(cc),
             capture_excluded: false,
+            overlay: OverlayState::new(),
+            last_fullscreen_check: Instant::now() - Duration::from_secs(10),
+            hotkey_warning: None,
             window_place: None,
             tray: None,
             tray_commands: Arc::new(Mutex::new(Vec::new())),
@@ -897,6 +917,19 @@ impl App {
                 self.apply_mic_gain();
             }
             Action::ToggleStream => self.request_toggle_stream(ctx),
+            Action::ToggleOverlay => self.toggle_overlay_mode(ctx),
+            Action::ToggleChat => {
+                if self.is_streaming() {
+                    self.overlay.toggle_chat(true);
+                    self.apply_overlay_mode(ctx);
+                }
+            }
+            Action::ToggleControls => {
+                if self.is_session_active() {
+                    self.overlay.toggle_controls();
+                    self.apply_overlay_mode(ctx);
+                }
+            }
             Action::Scene(n) => self.switch_scene(ctx, n),
         }
     }
@@ -1413,6 +1446,9 @@ impl App {
     /// Keeps where the window is and how big, for `on_exit` to save. Minimized or full screen it
     /// is not where it should open again; maximized, its size and place are the ones from before.
     fn track_window_place(&mut self, ctx: &egui::Context) {
+        if self.overlay.applied_mode != OverlayMode::Prepare {
+            return;
+        }
         let zoom = ctx.zoom_factor();
         // The size from the area egui draws in, known everywhere: the window's own rectangles
         // need its position, which Wayland does not tell.
@@ -1808,6 +1844,10 @@ impl App {
     }
 
     fn open_settings_page(&mut self, page: SettingsPage) {
+        if self.is_session_active() && !self.overlay.capture_hidden_ok {
+            self.overlay.try_expand();
+            return;
+        }
         self.refresh_devices();
         self.settings = Some(SettingsDialog {
             draft: self.config.clone(),
@@ -1933,7 +1973,11 @@ impl App {
         self.set_push_to_talk(!self.talk_bindings.is_empty());
         if !failed.is_empty() {
             let list = failed.join(", ");
-            self.set_status(tr!("Atajos no disponibles (¿los usa otra aplicación?): {}", "Hotkeys unavailable (used by another application?): {}", list), None, true);
+            let msg = tr!("Atajos no disponibles (¿los usa otra aplicación?): {}", "Hotkeys unavailable (used by another application?): {}", list);
+            self.hotkey_warning = Some(msg.clone());
+            self.set_status(msg, None, true);
+        } else {
+            self.hotkey_warning = None;
         }
     }
 
@@ -1977,7 +2021,152 @@ impl App {
         }
         self.capture_excluded = exclude;
         if let Some(window) = self.native_window {
-            crate::platform::sys::exclude_from_capture(window, exclude);
+            let ok = crate::platform::sys::exclude_from_capture(window, exclude);
+            if exclude {
+                self.overlay.capture_hidden_ok = ok;
+                if !ok {
+                    self.set_status(
+                        tr!(
+                            "Windows no pudo ocultar Mirilla de la captura: el público podría ver la ventanita.",
+                            "Windows could not hide Mirilla from capture: viewers may see the floating bar."
+                        ),
+                        None,
+                        true,
+                    );
+                }
+            } else {
+                self.overlay.capture_hidden_ok = true;
+            }
+        }
+    }
+
+    fn toggle_overlay_mode(&mut self, ctx: &egui::Context) {
+        if !self.is_session_active() {
+            return;
+        }
+        if self.overlay.expanded_during_session {
+            self.overlay.collapse_to_bar();
+        } else {
+            self.overlay.try_expand();
+        }
+        self.apply_overlay_mode(ctx);
+    }
+
+    fn session_elapsed_and_drops(&self) -> (u64, bool) {
+        let mut drops = false;
+        let mut secs = 0u64;
+        if let RecState::Active { stream: Some(client), .. } = &self.rec {
+            let st = client.status();
+            drops = st.dropped_frames > 0;
+            if let Some(t) = st.live_since {
+                secs = t.elapsed().as_secs();
+            }
+        } else if let (Some(session), RecState::Active { recording: Some(_), .. }) = (self.active_session(), &self.rec) {
+            secs = session.shared.outputs.lock().unwrap().recorded().as_secs();
+        }
+        (secs, drops)
+    }
+
+    /// Synchronizes OS window flags, decorations, always-on-top and size with `OverlayMode`.
+    fn apply_overlay_mode(&mut self, ctx: &egui::Context) {
+        let active = self.is_session_active();
+        let streaming = self.is_streaming();
+        let target = self.overlay.mode(active);
+        let prev = self.overlay.applied_mode;
+
+        if target != prev {
+            match (prev, target) {
+                (OverlayMode::Prepare, OverlayMode::Bar) => {
+                    self.overlay.on_session_start();
+                    let info = ctx.input(|i| i.viewport().clone());
+                    let size = info.inner_rect.map_or(vec2(1180.0, 800.0), |r| r.size());
+                    let pos = info.outer_rect.map(|r| r.min);
+                    let maximized = info.maximized.unwrap_or(false);
+                    self.overlay.saved_prepare = Some(PrepareGeometry { pos, size, maximized });
+                    self.settings = None;
+                    if let Some(window) = self.native_window {
+                        let ok = crate::platform::sys::exclude_from_capture(window, true);
+                        self.capture_excluded = true;
+                        self.overlay.capture_hidden_ok = ok;
+                        crate::platform::sys::set_no_activate(window, true);
+                        if let (Some((top, bottom)), Some(rect)) = (crate::platform::sys::monitor_vertical_bounds(window), info.outer_rect) {
+                            self.overlay.open_upwards = overlay_ui::should_open_upwards(rect.top() as i32, top, bottom);
+                        }
+                    }
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(false));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnTop));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(vec2(140.0, overlay_ui::BAR_HEIGHT)));
+                    let bar_size = self.overlay.window_size(streaming);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(bar_size));
+                    self.overlay.applied_bar_size = Some(bar_size);
+                }
+                (OverlayMode::Bar, OverlayMode::ExpandedInSession) => {
+                    if let Some(window) = self.native_window {
+                        crate::platform::sys::set_no_activate(window, false);
+                    }
+                    ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::Normal));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(true));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(vec2(900.0, 620.0)));
+                    if let Some(g) = self.overlay.saved_prepare {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(g.size));
+                        if let Some(pos) = g.pos {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos));
+                        }
+                        if g.maximized {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                        }
+                    }
+                    self.overlay.applied_bar_size = None;
+                }
+                (OverlayMode::ExpandedInSession, OverlayMode::Bar) => {
+                    if let Some(window) = self.native_window {
+                        let ok = crate::platform::sys::exclude_from_capture(window, true);
+                        self.capture_excluded = true;
+                        self.overlay.capture_hidden_ok = ok;
+                        crate::platform::sys::set_no_activate(window, true);
+                    }
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(false));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnTop));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(vec2(140.0, overlay_ui::BAR_HEIGHT)));
+                    let bar_size = self.overlay.window_size(streaming);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(bar_size));
+                    self.overlay.applied_bar_size = Some(bar_size);
+                }
+                (OverlayMode::Bar | OverlayMode::ExpandedInSession, OverlayMode::Prepare) => {
+                    self.overlay.on_session_end();
+                    if let Some(window) = self.native_window {
+                        crate::platform::sys::set_no_activate(window, false);
+                    }
+                    ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::Normal));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(true));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(vec2(900.0, 620.0)));
+                    if let Some(g) = self.overlay.saved_prepare.take() {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(g.size));
+                        if let Some(pos) = g.pos {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos));
+                        }
+                        if g.maximized {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                        }
+                    }
+                    self.overlay.applied_bar_size = None;
+                }
+                _ => {}
+            }
+            self.overlay.applied_mode = target;
+        } else if target == OverlayMode::Bar {
+            if let (Some(window), Some(rect)) = (self.native_window, ctx.input(|i| i.viewport().outer_rect))
+                && let Some((top, bottom)) = crate::platform::sys::monitor_vertical_bounds(window)
+            {
+                self.overlay.open_upwards = overlay_ui::should_open_upwards(rect.top() as i32, top, bottom);
+            }
+            let wanted = self.overlay.window_size(streaming);
+            if self.overlay.applied_bar_size != Some(wanted) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(wanted));
+                self.overlay.applied_bar_size = Some(wanted);
+            }
         }
     }
 
@@ -2023,6 +2212,14 @@ impl App {
                     ui.close();
                 }
             });
+            if self.overlay.mode(self.is_session_active()) == OverlayMode::ExpandedInSession {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if toned_button(ui, Tone::Primary, tr!("Volver a la ventanita", "Back to floating bar"), Vec2::ZERO).clicked() {
+                        self.overlay.collapse_to_bar();
+                        self.apply_overlay_mode(ui.ctx());
+                    }
+                });
+            }
         });
     }
 
@@ -2826,6 +3023,51 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.last_drawn = Instant::now();
         let ctx = ui.ctx().clone();
+        self.apply_overlay_mode(&ctx);
+        if self.overlay.mode(self.is_session_active()) == OverlayMode::Bar {
+            let scene_names: Vec<String> = self.config.scenes.iter().map(|s| s.name.clone()).collect();
+            let (elapsed_secs, dropped_frames) = self.session_elapsed_and_drops();
+            let low_disk = self.telemetry.disk_free.lock().unwrap().is_some_and(|b| disk_level(b) == DiskLevel::Critical);
+            let view = BarView {
+                streaming: self.is_streaming(),
+                recording: self.is_recording(),
+                paused: self.is_paused(),
+                mic_muted: self.config.mic_muted,
+                elapsed_secs,
+                warnings: OverlayWarnings {
+                    mic_muted: self.config.mic_muted,
+                    paused: self.is_paused(),
+                    dropped_frames,
+                    low_disk,
+                },
+                scene_names: &scene_names,
+                active_scene: self.config.active_scene,
+            };
+            if let Some(action) = overlay_ui::draw_overlay(ui, &mut self.overlay, &view) {
+                match action {
+                    OverlayAction::Stop => {
+                        if self.is_streaming() {
+                            self.finish_stop_streaming(&ctx);
+                        } else if self.is_recording() {
+                            self.stop_recording(&ctx);
+                        }
+                    }
+                    OverlayAction::TogglePause => self.handle(&ctx, Action::TogglePause),
+                    OverlayAction::ToggleMicMute => self.handle(&ctx, Action::ToggleMicMute),
+                    OverlayAction::Screenshot => self.handle(&ctx, Action::Screenshot),
+                    OverlayAction::SwitchScene(n) => self.switch_scene(&ctx, n),
+                    OverlayAction::Expand => {
+                        self.overlay.try_expand();
+                        self.apply_overlay_mode(&ctx);
+                    }
+                }
+            }
+            return;
+        }
+        if !self.is_session_active() && self.last_fullscreen_check.elapsed() >= Duration::from_secs(2) {
+            self.last_fullscreen_check = Instant::now();
+            self.overlay.fullscreen_warning = crate::platform::sys::exclusive_fullscreen_running(self.native_window);
+        }
         self.update_texture(&ctx);
         self.update_camera_texture(&ctx);
         // Menu and status bar on the base tone, split from the rest by a hairline; the docks and
@@ -2842,6 +3084,26 @@ impl eframe::App for App {
             .resizable(false)
             .exact_size(DOCK_HEIGHT)
             .show(ui, |ui| self.docks(ui));
+        if !self.is_session_active() && (self.overlay.fullscreen_warning || !self.overlay.capture_hidden_ok || self.hotkey_warning.is_some()) {
+            let warn_frame = egui::Frame::new().fill(AMBER_WASH).inner_margin(Margin::symmetric(10, 5));
+            egui::Panel::top("prepare_warnings").frame(warn_frame).show_separator_line(true).show(ui, |ui| {
+                if self.overlay.fullscreen_warning {
+                    ui.label(RichText::new(tr!(
+                        "Se detectó un juego en pantalla completa exclusiva. Mirilla recomienda «ventana sin bordes» para que la ventanita se vea encima.",
+                        "An exclusive fullscreen game was detected. Mirilla recommends 'borderless window' so the floating bar stays visible."
+                    )).small().color(AMBER));
+                }
+                if !self.overlay.capture_hidden_ok {
+                    ui.label(RichText::new(tr!(
+                        "Windows no pudo ocultar la ventana de la captura: el público podría ver la ventanita.",
+                        "Windows could not hide the window from capture: viewers may see the floating bar."
+                    )).small().color(AMBER));
+                }
+                if let Some(hw) = &self.hotkey_warning {
+                    ui.label(RichText::new(hw).small().color(AMBER));
+                }
+            });
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(VOID).inner_margin(Margin::same(6)))
             .show(ui, |ui| self.preview_area(ui));
@@ -3302,6 +3564,9 @@ mod tests {
             talk_bindings: Vec::new(),
             native_window: None,
             capture_excluded: false,
+            overlay: OverlayState::new(),
+            last_fullscreen_check: Instant::now() - Duration::from_secs(10),
+            hotkey_warning: None,
             window_place: None,
             tray: None,
             tray_commands: Arc::new(Mutex::new(Vec::new())),
@@ -3589,7 +3854,7 @@ mod tests {
         let second = crate::config::SecondHotkeys { push_to_talk: Some("F10".into()), ..Default::default() };
         let hotkeys = Hotkeys { push_to_talk: Some("F9".into()), second, ..Default::default() };
         let (bindings, actions) = hotkey_bindings(&hotkeys);
-        assert_eq!(registered_talks(&bindings, &actions, &["F9".into()]), [3], "Start / Stop, Pause, F9, F10");
+        assert_eq!(registered_talks(&bindings, &actions, &["F9".into()]), [5], "Start / Stop, Pause, Screenshot, Mute, F9, F10");
         // Global hotkeys unavailable on this desktop.
         let mut app = test_app();
         app.config.hotkeys.push_to_talk = Some("F9".into());
@@ -3716,6 +3981,7 @@ mod tests {
     #[test]
     fn saved_message_survives_a_source_that_is_gone() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+        i18n::set(Language::Spanish);
         let ctx = egui::Context::default();
         let mut app = test_app();
         // The recorded window was closed: its handle no longer exists.
@@ -3933,7 +4199,7 @@ mod tests {
         let cases = pages.map(|page| (page, None, false)).into_iter().chain([
             (SettingsPage::Hotkeys, Some(0), false),
             (SettingsPage::Hotkeys, Some(6), false),
-            (SettingsPage::Hotkeys, Some(14), false),
+            (SettingsPage::Hotkeys, Some(6 + HOTKEY_ACTIONS), false),
             (SettingsPage::Stream, None, true),
             (SettingsPage::Output, None, true),
             (SettingsPage::Video, None, true),
@@ -4369,7 +4635,21 @@ mod tests {
     fn both_combinations_of_an_action_are_registered_once_each() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         i18n::set(Language::English);
-        let mut hotkeys = Hotkeys::default();
+        let mut hotkeys = Hotkeys {
+            record: Some("Ctrl+Alt+R".into()),
+            pause: Some("Ctrl+Alt+P".into()),
+            screenshot: None,
+            mute_mic: None,
+            push_to_talk: None,
+            replay: None,
+            save_replay: None,
+            stream: None,
+            toggle_overlay: None,
+            toggle_chat: None,
+            toggle_controls: None,
+            second: Default::default(),
+            scenes: Vec::new(),
+        };
         hotkeys.second.record = Some("F9".into());
         hotkeys.push_to_talk = Some("F10".into());
         hotkeys.second.push_to_talk = Some("ControlLeft".into());
@@ -4398,14 +4678,14 @@ mod tests {
         let ctx = egui::Context::default();
         let mut app = test_app();
         // + was clicked on the first row: its second combination waits for a key (row 8).
-        app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: Some(8), show_stream_key: false, source: None });
+        app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: Some(HOTKEY_ACTIONS), show_stream_key: false, source: None });
         settings_pass(&ctx, &mut app, Vec::new());
         settings_pass(&ctx, &mut app, vec![key(egui::Key::F9, true)]);
         let dialog = app.settings.as_ref().unwrap();
         assert_eq!((dialog.draft.hotkeys.record.as_deref(), dialog.draft.hotkeys.second.record.as_deref()), (Some("Ctrl+Alt+R"), Some("F9")));
         assert_eq!(dialog.capturing, None);
         // Pause's first combination given to Start / Stop's second: taken from Pause.
-        app.settings.as_mut().unwrap().capturing = Some(8);
+        app.settings.as_mut().unwrap().capturing = Some(HOTKEY_ACTIONS);
         settings_pass(&ctx, &mut app, Vec::new());
         let ctrl_alt = egui::Modifiers { alt: true, ctrl: true, ..Default::default() };
         settings_pass(&ctx, &mut app, vec![egui::Event::Key { key: egui::Key::P, physical_key: None, pressed: true, repeat: false, modifiers: ctrl_alt }]);

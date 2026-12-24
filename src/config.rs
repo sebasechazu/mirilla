@@ -587,6 +587,12 @@ pub struct Hotkeys {
     pub replay: Option<String>,
     pub save_replay: Option<String>,
     pub stream: Option<String>,
+    /// Expand to the full window or collapse back to the floating bar during a session.
+    pub toggle_overlay: Option<String>,
+    /// Open or close the chat panel on the floating bar.
+    pub toggle_chat: Option<String>,
+    /// Open or close the controls panel on the floating bar.
+    pub toggle_controls: Option<String>,
     /// A second combination for any action ("+" in Settings). Left out of the file while there
     /// is none; versions before it ignore it. One that cannot be read (a hand edit, another
     /// version's shape) loses only the second combinations, not the first ones with it.
@@ -614,14 +620,21 @@ impl Default for Hotkeys {
         Self {
             record: Some("Ctrl+Alt+R".into()),
             pause: Some("Ctrl+Alt+P".into()),
-            screenshot: None,
-            mute_mic: None,
+            screenshot: Some("Ctrl+Alt+F".into()),
+            mute_mic: Some("Ctrl+Alt+M".into()),
             push_to_talk: None,
             replay: None,
             save_replay: None,
-            stream: None,
+            stream: Some("Ctrl+Alt+T".into()),
+            toggle_overlay: Some("Ctrl+Alt+V".into()),
+            toggle_chat: Some("Ctrl+Alt+C".into()),
+            toggle_controls: None,
             second: SecondHotkeys::default(),
-            scenes: Vec::new(),
+            scenes: vec![
+                Some("Ctrl+Shift+1".into()),
+                Some("Ctrl+Shift+2".into()),
+                Some("Ctrl+Shift+3".into()),
+            ],
         }
     }
 }
@@ -638,6 +651,9 @@ pub struct SecondHotkeys {
     pub replay: Option<String>,
     pub save_replay: Option<String>,
     pub stream: Option<String>,
+    pub toggle_overlay: Option<String>,
+    pub toggle_chat: Option<String>,
+    pub toggle_controls: Option<String>,
 }
 
 impl SecondHotkeys {
@@ -647,7 +663,7 @@ impl SecondHotkeys {
 }
 
 /// How many actions have hotkeys.
-pub const HOTKEY_ACTIONS: usize = 8;
+pub const HOTKEY_ACTIONS: usize = 11;
 
 /// Whether a second combination takes the place of a first one that was cleared. Not on Linux:
 /// the desktop keeps each shortcut's key under its id, the second one's under its own, so moved
@@ -675,6 +691,9 @@ impl Hotkeys {
             [&self.mute_mic, &s.mute_mic],
             [&self.push_to_talk, &s.push_to_talk],
             [&self.stream, &s.stream],
+            [&self.toggle_overlay, &s.toggle_overlay],
+            [&self.toggle_chat, &s.toggle_chat],
+            [&self.toggle_controls, &s.toggle_controls],
         ]
     }
 
@@ -703,6 +722,9 @@ impl Hotkeys {
             [&mut self.mute_mic, &mut s.mute_mic],
             [&mut self.push_to_talk, &mut s.push_to_talk],
             [&mut self.stream, &mut s.stream],
+            [&mut self.toggle_overlay, &mut s.toggle_overlay],
+            [&mut self.toggle_chat, &mut s.toggle_chat],
+            [&mut self.toggle_controls, &mut s.toggle_controls],
         ]
     }
 
@@ -2157,7 +2179,8 @@ mod tests {
         let bad = Config::parse(r#"{"hotkeys": {"record": "Ctrl+F9", "scenes": 7}}"#).unwrap();
         assert!(bad.hotkeys.scenes.is_empty());
         assert_eq!(bad.hotkeys.record.as_deref(), Some("Ctrl+F9"), "the other hotkeys stay");
-        let json = serde_json::to_string(&Hotkeys::default()).unwrap();
+        let empty = Hotkeys { scenes: Vec::new(), ..Hotkeys::default() };
+        let json = serde_json::to_string(&empty).unwrap();
         assert!(!json.contains("scenes"), "left out while none is set: {json}");
         let many = Config::parse(r#"{"hotkeys": {"scenes": ["1", "2", "3", "4", "5", "6", "7", "8"]}}"#).unwrap();
         assert_eq!(many.hotkeys.scenes.len(), crate::scene::SCENE_HOTKEYS);
