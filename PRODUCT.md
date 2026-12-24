@@ -11,6 +11,19 @@ Es para que la baje cualquiera. Pide Windows 10 versión 2004 o más nuevo, o Wi
 
 El nombre viene de ahí: por la mirilla ves vos, y del otro lado no te ven.
 
+## Los dos momentos
+
+1. **Preparar:** una pantalla grande con vista previa. Ahí se acomodan el juego, la cámara y las demás fuentes, y se
+   elige la configuración de la transmisión.
+2. **En vivo:** al empezar a transmitir, esa pantalla se transforma sola en la ventanita.
+
+Un botón en la ventanita vuelve a la pantalla grande sin cortar la transmisión, y desde ahí se vuelve a la
+ventanita. En vivo, el público no ve ninguna de las dos.
+
+La cámara puede salir en la transmisión como una fuente más. La ventanita no la muestra.
+
+**Por definir:** que pase lo mismo al grabar sin transmitir, y que al terminar vuelva la pantalla grande.
+
 ## Identidad
 
 - **Ícono:** [un ojo con la pupila roja de REC](docs/images/mirilla-icono.svg).
@@ -23,12 +36,15 @@ Por ahora están en la maqueta y el README. El programa sigue con el ícono y lo
 Es solo para leer. Se puede colapsar, y en ese caso una campanita sin sonido muestra cuántos mensajes nuevos
 entraron y se mueve con cada uno.
 
-### Cómo se conectaría
+### Cómo se conecta
 
-Todavía no está decidido. Mirilla es para que la baje cualquiera, y eso complica YouTube.
+**Decidido:** el chat arranca por Twitch y el de YouTube se suma después. Transmitir a YouTube no cambia.
 
-**Recomendación:** empezar por Twitch. Sumar YouTube después, por la vía oficial y con la cuenta de cada
-usuario, y no ofrecerlo a todos hasta que Google dé más cupo. Si no lo da, queda mostrar la página de chat del propio YouTube, sin contador.
+El motivo es que Mirilla es para que la baje cualquiera, y el cupo de YouTube es para todo el programa.
+
+**Recomendación para YouTube, por definir:** sumarlo por la vía oficial y con la cuenta de cada
+usuario, y no ofrecerlo a todos hasta que Google dé más cupo. Si no lo da, queda mostrar la página de chat
+del propio YouTube, sin contador.
 
 Lo que sigue se leyó en la documentación oficial el 24/12/2026. No se probó nada.
 

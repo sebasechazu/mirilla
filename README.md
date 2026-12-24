@@ -28,13 +28,20 @@
 Con un solo monitor, el juego ocupa toda la pantalla. Para saber si estás grabando o leer el chat
 tenés que salir del juego, o ponerlos encima y que los vea todo el mundo.
 
-Mirilla es para que la baje cualquiera. Va a mostrar una ventanita flotante sobre el juego que no sale en la grabación ni en la
+Mirilla es para que la baje cualquiera. Va a tener dos momentos:
+
+1. **Preparar:** una pantalla grande con vista previa, para acomodar el juego, la cámara y las demás
+   fuentes, y elegir cómo transmitís.
+2. **En vivo:** al empezar, esa pantalla se achica sola y queda la ventanita. Un botón la agranda de nuevo
+   sin cortar la transmisión.
+
+Va a mostrar una ventanita flotante sobre el juego que no sale en la grabación ni en la
 transmisión. Va a tener:
 
 - **Estado:** si estás grabando o en vivo, hace cuánto, y si se pierden cuadros.
-- **Controles:** detener, pausar, silenciar el micrófono y sacar una captura.
-- **Chat:** los últimos mensajes de Twitch y YouTube, solo para leer. Si lo colapsás, una campanita
-  muestra cuántos mensajes nuevos entraron.
+- **Controles:** terminar, pausar, silenciar el micrófono, sacar una foto y volver a la pantalla grande.
+- **Chat:** los últimos mensajes de Twitch, solo para leer. El de YouTube llega más
+  adelante. Si lo colapsás, una campanita muestra cuántos mensajes nuevos entraron.
 
 ## En qué estado está
 
@@ -53,7 +60,7 @@ el ícono y el ejecutable siguen diciendo RustKam.
 | Sacar TikTok LIVE, el celular como fuente y el código de Linux | Planeado: hoy siguen en el código |
 | Sacar el buscador de tipografías y la mejora de resolución después de grabar | Planeado: hoy siguen en el código |
 | Dejar solo español e inglés | Planeado: hoy tiene 12 idiomas |
-| La ventanita flotante | Planeado: por ahora es una maqueta |
+| La pantalla para preparar y la ventanita flotante | Planeado: por ahora son una maqueta |
 
 Todavía no hay versiones para descargar.
 

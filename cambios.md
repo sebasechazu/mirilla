@@ -22,13 +22,20 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Falta poner el ícono y los colores en el programa: `assets/icon.png` sigue siendo el de RustKam | Decidido |
 | 24/12/2026 | Ventanita flotante con estado de la grabación, controles y chat, sin cámara | Decidido |
 | 24/12/2026 | La ventanita no sale en la grabación ni en la transmisión | Decidido |
+| 24/12/2026 | Antes de transmitir, una pantalla grande con vista previa para acomodar el juego, la cámara y las demás fuentes, y elegir la configuración | Decidido |
+| 24/12/2026 | Al empezar a transmitir, esa pantalla se transforma sola en la ventanita | Decidido |
+| 24/12/2026 | La cámara puede salir en la transmisión. Lo que no lleva cámara es la ventanita | Decidido |
+| 24/12/2026 | Un botón en la ventanita para volver a la pantalla grande sin cortar la transmisión. En vivo, la grande tampoco la ve el público y tiene cómo volver a la ventanita | Decidido |
+| 24/12/2026 | Que la pantalla también se achique al grabar sin transmitir (propuesta) | Por definir |
+| 24/12/2026 | Que al terminar vuelva la pantalla grande (propuesta) | Por definir |
+| 24/12/2026 | Los dos momentos, preparar y en vivo, en la maqueta | Hecho |
 | 24/12/2026 | Diseño final de la ventanita | Por definir |
 | 24/12/2026 | El chat sale solo de Twitch y YouTube | Decidido |
 | 24/12/2026 | El chat es solo para leer | Decidido |
 | 24/12/2026 | El chat se puede colapsar | Decidido |
 | 24/12/2026 | Con el chat colapsado, una campanita muestra cuántos mensajes nuevos entraron | Decidido |
 | 24/12/2026 | La campanita no suena: hace un movimiento cuando entra un mensaje nuevo | Decidido |
-| 24/12/2026 | Cómo se conecta el chat ([lo investigado y la recomendación](PRODUCT.md#cómo-se-conectaría)) | Por definir |
+| 24/12/2026 | El chat arranca por Twitch. El de YouTube se suma después ([por qué](PRODUCT.md#cómo-se-conecta)). Transmitir a YouTube no cambia | Decidido |
 | 24/12/2026 | Sacar TikTok LIVE | Decidido |
 | 24/12/2026 | Sacar el celular como fuente | Decidido |
 | 24/12/2026 | Sacar el código de Linux | Decidido |
