@@ -91,7 +91,7 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | La PC de medida: 8 GB de memoria, sin placa de video aparte, transmitiendo en 720p a 30 fps. Es una meta para probar, todavía sin medir | Decidido |
 | 24/12/2026 | Alertas propias de Twitch, sin navegador: seguidores, suscripciones, bits y raids | Decidido |
 | 24/12/2026 | Si la conexión no alcanza, la calidad baja un rato y después vuelve, en lugar de perder cuadros | Decidido |
-| 24/12/2026 | Al bajar la calidad baja también la grabación, porque comparten el video. Falta decir si se acepta ([por qué](PRODUCT.md#para-hacer-la-calidad-que-se-adapta)) | Por definir |
+| 24/12/2026 | Mientras la conexión no alcanza, baja también la calidad de la grabación, porque comparten el video ([por qué](PRODUCT.md#para-hacer-la-calidad-que-se-adapta)) | Decidido |
 | 24/12/2026 | «Probar mi PC» mide también la subida y dice si alcanza para las plataformas marcadas | Decidido |
 | 24/12/2026 | Si el juego usa toda la placa, Mirilla avisa y sugiere un tope de fps | Decidido |
 | 24/12/2026 | La subida y el aviso de placa al límite, en la maqueta | Hecho |

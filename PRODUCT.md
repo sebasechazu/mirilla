@@ -386,7 +386,7 @@ Leído en el código heredado el 24/12/2026. Cuánto se gana no está medido: ha
   mientras codifica, desde Windows 8, sin cortar el video. **A comprobar** con NVIDIA, AMD e Intel: esa página lo dice del
   codificador del propio Windows, no de los de cada placa.
 - Como el video se codifica una sola vez, al bajar la calidad baja para todo: la otra plataforma y también la grabación.
-  **Por definir:** si se acepta eso cuando se graba.
+  **Decidido:** se acepta, por ese rato. Hacer dos videos a la vez le pesaría más a una PC modesta.
 
 ### Para medir la subida
 
