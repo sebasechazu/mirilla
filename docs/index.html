@@ -118,7 +118,7 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
 
   <section class="banda">
     <div class="cerca">
-      <svg viewBox="0 0 420 560" role="group" aria-label="La ventanita de cerca">
+      <svg id="cerca" viewBox="0 0 420 560" role="group" aria-label="La ventanita de cerca">
         <use href="#dibujo"/>
         <rect class="tocar" fill="#fff" fill-opacity="0" x="8" y="264" width="404" height="48" rx="8" role="button" tabindex="0" aria-expanded="true" aria-label="Chat"/>
       </svg>
@@ -179,6 +179,7 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
     const x = estado.x === "i" ? 32 : 1920 - 420 - 32, y = estado.y === "a" ? 32 : 1080 - alto - 32;
     $("ventana").setAttribute("transform", `translate(${x} ${y})`);
     $("marco").setAttribute("height", alto - 2);
+    $("cerca").setAttribute("viewBox", `0 0 420 ${alto}`);
     $("flecha").setAttribute("d", abierto ? "M26 293l8-9l8 9" : "M26 285l8 9l8-9");
     for (const id of ["lectura", "mensajes"]) mostrar(id, abierto);
     mostrar("aviso", !abierto);
@@ -203,7 +204,7 @@ footer{font-size:15px;color:var(--suave)}a{color:var(--sol)}
         b.setAttribute("aria-pressed", String(Object.entries(b.dataset).every(([c, v]) => estado[c] === v)));
     for (const t of document.querySelectorAll(".tocar")) {
       t.setAttribute("aria-expanded", String(abierto));
-      t.setAttribute("aria-label", abierto ? "Colapsar el chat" : `Abrir el chat, ${nuevos} mensajes nuevos`);
+      t.setAttribute("aria-label", abierto ? "Colapsar el chat" : `Abrir el chat, ${nuevos} ${nuevos === 1 ? "mensaje nuevo" : "mensajes nuevos"}`);
     }
   };
   const cambiar = nuevo => {
