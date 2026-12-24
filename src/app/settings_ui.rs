@@ -48,6 +48,11 @@ pub(super) fn file_dialog(frame: &eframe::Frame) -> rfd::FileDialog {
     if cfg!(windows) { dialog.set_parent(frame) } else { dialog }
 }
 
+/// Whether a settings page is locked while recording or streaming.
+pub(super) fn locked_during_session(page: SettingsPage) -> bool {
+    matches!(page, SettingsPage::Stream | SettingsPage::Output | SettingsPage::Video)
+}
+
 pub(super) fn settings_page(
     ui: &mut egui::Ui,
     dialog: &mut SettingsDialog,
@@ -90,17 +95,13 @@ pub(super) fn settings_page(
                     });
                 });
                 ui.end_row();
-                // Neither applies on Linux: the Flatpak has no network access, and Wayland
-                // cannot keep a window out of screen captures.
-                if cfg!(windows) {
-                    ui.label(tr!("Actualizaciones", "Updates"));
-                    ui.checkbox(&mut c.check_updates, tr!("Buscar versiones nuevas al iniciar", "Check for new versions at startup"));
-                    ui.end_row();
-                }
+                ui.label(tr!("Actualizaciones", "Updates"));
+                ui.checkbox(&mut c.check_updates, tr!("Buscar versiones nuevas al iniciar", "Check for new versions at startup"));
+                ui.end_row();
             });
         }
         SettingsPage::Stream => {
-            group_title(ui, tr!("Servicio de transmisión", "Stream Service"));
+            group_title(ui, tr!("Transmisión", "Stream"));
             grid("stream_service").show(ui, |ui| {
                 ui.label(tr!("Servicio", "Service"));
                 ui.horizontal(|ui| {
@@ -141,39 +142,43 @@ pub(super) fn settings_page(
                     }
                 });
                 ui.end_row();
-            });
-            ui.add_space(8.0);
-            group_title(ui, tr!("Codificación en vivo", "Live Encoding"));
-            grid("stream_encoding").show(ui, |ui| {
-                ui.label(tr!("Bitrate de vídeo", "Video Bitrate"));
-                ui.add(egui::DragValue::new(&mut c.stream.video_bitrate_kbps).range(500..=25_000).speed(50).suffix(" kbps"));
-                ui.end_row();
-                ui.label(tr!("Control de tasa", "Rate Control"));
-                combo(ui, "stream_rc", &mut c.stream.rate_control, &RateControl::ALL, |r| r.label().into(), 260.0);
-                ui.end_row();
-                ui.label(tr!("Intervalo de keyframes", "Keyframe Interval"));
-                ui.add(egui::DragValue::new(&mut c.stream.keyframe_interval_secs).range(1..=4).suffix(" s"));
-                ui.end_row();
-                ui.label(tr!("Bitrate de audio", "Audio Bitrate"));
-                combo(ui, "stream_abr", &mut c.stream.audio_bitrate_kbps, &[96, 128, 160, 192], |b| format!("{b} kbps"), 160.0);
-                ui.end_row();
+                output_ui::encoder_picker_row(ui, c, "stream_video_encoder");
                 ui.label(tr!("Reconexión", "Reconnect"));
                 ui.checkbox(&mut c.stream.auto_reconnect, tr!("Reconectar automáticamente al desconectarse", "Reconnect automatically on disconnect"));
                 ui.end_row();
-                stream_ui::delay_settings(ui, &mut c.stream);
             });
             ui.add_space(8.0);
-            stream_ui::multistream_settings(ui, &mut c.stream, *show_stream_key);
+            egui::CollapsingHeader::new(tr!("Avanzado", "Advanced"))
+                .id_salt("stream_advanced")
+                .default_open(false)
+                .show(ui, |ui| {
+                    grid("stream_encoding").show(ui, |ui| {
+                        ui.label(tr!("Bitrate de vídeo", "Video Bitrate"));
+                        ui.add(egui::DragValue::new(&mut c.stream.video_bitrate_kbps).range(500..=25_000).speed(50).suffix(" kbps"));
+                        ui.end_row();
+                        ui.label(tr!("Bitrate de audio", "Audio Bitrate"));
+                        combo(ui, "stream_abr", &mut c.stream.audio_bitrate_kbps, &[96, 128, 160, 192], |b| format!("{b} kbps"), 160.0);
+                        ui.end_row();
+                        ui.label(tr!("Control de tasa", "Rate Control"));
+                        combo(ui, "stream_rc", &mut c.stream.rate_control, &RateControl::ALL, |r| r.label().into(), 260.0);
+                        ui.end_row();
+                        ui.label(tr!("Intervalo de keyframes", "Keyframe Interval"));
+                        ui.add(egui::DragValue::new(&mut c.stream.keyframe_interval_secs).range(1..=4).suffix(" s"));
+                        ui.end_row();
+                        stream_ui::delay_settings(ui, &mut c.stream);
+                    });
+                    ui.add_space(8.0);
+                    stream_ui::multistream_settings(ui, &mut c.stream, *show_stream_key);
+                });
         }
         SettingsPage::Output => {
             group_title(ui, tr!("Grabación", "Recording"));
             grid("output").show(ui, |ui| {
+                output_ui::encoder_picker_row(ui, c, "rec_video_encoder");
                 ui.label(tr!("Ruta de grabación", "Recording Path"));
                 ui.horizontal(|ui| {
                     let shown = crate::platform::sys::display_path(&c.output_dir);
                     let mut path = shown.display().to_string();
-                    // A folder granted through the folder picker (in the Linux sandbox) shows
-                    // where it really is, which cannot be typed back in: only Browse changes it.
                     let editable = shown == c.output_dir;
                     let browse = tr!("Examinar", "Browse");
                     let width = fit(ui, 290.0, button_width(ui, browse));
@@ -191,22 +196,25 @@ pub(super) fn settings_page(
                 ui.label(tr!("Calidad de grabación", "Recording Quality"));
                 combo(ui, "quality", &mut c.quality, &Quality::ALL, |q| q.label().into(), 360.0);
                 ui.end_row();
-                output_ui::recording_bitrate_row(ui, c, source);
                 ui.label(tr!("Formato de grabación", "Recording Format"));
                 ui.label("MP4");
                 ui.end_row();
-                output_ui::encoder_rows(ui, c);
-                let scene = c.scenes.get(c.active_scene).map(|s| s.name.clone()).unwrap_or_default();
-                output_ui::file_rows(ui, c, &scene);
-            });
-            ui.add_space(8.0);
-            group_title(ui, tr!("Búfer de repetición", "Replay Buffer"));
-            grid("replay").show(ui, |ui| {
-                ui.label(tr!("Tiempo máximo de repetición", "Maximum Replay Time"));
+                ui.label(tr!("Repetición instantánea", "Instant Replay"));
                 ui.add(egui::DragValue::new(&mut c.replay_seconds).range(5..=600).suffix(" s"));
                 ui.end_row();
             });
             ui.add_space(8.0);
+            egui::CollapsingHeader::new(tr!("Avanzado", "Advanced"))
+                .id_salt("output_advanced")
+                .default_open(false)
+                .show(ui, |ui| {
+                    grid("output_advanced_grid").show(ui, |ui| {
+                        output_ui::codec_and_gpu_rows(ui, c);
+                        output_ui::recording_bitrate_row(ui, c, source);
+                        let scene = c.scenes.get(c.active_scene).map(|s| s.name.clone()).unwrap_or_default();
+                        output_ui::file_rows(ui, c, &scene);
+                    });
+                });
         }
         SettingsPage::Audio => {
             group_title(ui, tr!("Dispositivos de audio globales", "Global Audio Devices"));
@@ -222,40 +230,48 @@ pub(super) fn settings_page(
                 ui.end_row();
             });
             ui.add_space(8.0);
-            group_title(ui, tr!("Avanzado", "Advanced"));
-            grid("audio advanced").show(ui, |ui| {
-                ui.label(tr!("Dispositivo de monitorización", "Monitoring Device"));
-                output_combo(ui, "monitordev", &mut c.monitor_device, system);
-                ui.end_row();
-                ui.label(tr!("Pistas de audio", "Audio Tracks"));
-                ui.checkbox(&mut c.multi_track_audio, tr!("Grabar varias pistas de audio", "Record multiple audio tracks"))
-                    .on_hover_text(tr!(
-                        "Cada canal va a las pistas marcadas en sus filtros de audio. La pista 1 se transmite.",
-                        "Each channel goes to the tracks ticked in its Audio Filters. Track 1 is streamed."
-                    ));
-                ui.end_row();
-            });
+            egui::CollapsingHeader::new(tr!("Avanzado", "Advanced"))
+                .id_salt("audio_advanced")
+                .default_open(false)
+                .show(ui, |ui| {
+                    grid("audio advanced").show(ui, |ui| {
+                        ui.label(tr!("Dispositivo de monitorización", "Monitoring Device"));
+                        output_combo(ui, "monitordev", &mut c.monitor_device, system);
+                        ui.end_row();
+                        ui.label(tr!("Pistas de audio", "Audio Tracks"));
+                        ui.checkbox(&mut c.multi_track_audio, tr!("Grabar varias pistas de audio", "Record multiple audio tracks"))
+                            .on_hover_text(tr!(
+                                "Cada canal va a las pistas marcadas en sus filtros de audio. La pista 1 se transmite.",
+                                "Each channel goes to the tracks ticked in its Audio Filters. Track 1 is streamed."
+                            ));
+                        ui.end_row();
+                    });
+                });
         }
         SettingsPage::Video => {
             group_title(ui, tr!("Vídeo", "Video"));
             grid("video").show(ui, |ui| {
-                // Images, texts and vertical canvases are drawn by the Windows compositor.
-                #[cfg(windows)]
-                {
-                    ui.label(tr!("Lienzo", "Canvas"));
-                    combo(ui, "canvas", &mut c.canvas, &crate::scene::CanvasMode::ALL, |m| m.label().into(), 200.0);
-                    ui.end_row();
-                    if c.canvas.is_vertical() {
-                        ui.label(tr!("Diseño vertical", "Vertical Layout"));
-                        combo(ui, "vertical", &mut c.vertical_layout, &crate::scene::VerticalLayout::ALL, |l| l.label().into(), 200.0);
-                        ui.end_row();
-                    }
-                }
                 output_ui::video_rows(ui, c, source);
-                ui.label(tr!("FPS de la vista previa", "Preview FPS"));
-                combo(ui, "preview_fps", &mut c.preview_fps, &[5, 10, 15, 30, 60], |f| f.to_string(), 200.0);
-                ui.end_row();
             });
+            ui.add_space(8.0);
+            egui::CollapsingHeader::new(tr!("Avanzado", "Advanced"))
+                .id_salt("video_advanced")
+                .default_open(false)
+                .show(ui, |ui| {
+                    grid("video_advanced_grid").show(ui, |ui| {
+                        ui.label(tr!("Lienzo", "Canvas"));
+                        combo(ui, "canvas", &mut c.canvas, &crate::scene::CanvasMode::ALL, |m| m.label().into(), 200.0);
+                        ui.end_row();
+                        if c.canvas.is_vertical() {
+                            ui.label(tr!("Diseño vertical", "Vertical Layout"));
+                            combo(ui, "vertical", &mut c.vertical_layout, &crate::scene::VerticalLayout::ALL, |l| l.label().into(), 200.0);
+                            ui.end_row();
+                        }
+                        ui.label(tr!("FPS de la vista previa", "Preview FPS"));
+                        combo(ui, "preview_fps", &mut c.preview_fps, &[5, 10, 15, 30, 60], |f| f.to_string(), 200.0);
+                        ui.end_row();
+                    });
+                });
         }
         SettingsPage::Hotkeys => {
             group_title(ui, tr!("Atajos globales", "Global Hotkeys"));
@@ -577,3 +593,18 @@ pub(super) fn take_from_others(slots: &mut [&mut Option<String>], row: usize) {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_stream_output_and_video_are_locked_during_session() {
+        assert!(!locked_during_session(SettingsPage::General));
+        assert!(locked_during_session(SettingsPage::Stream));
+        assert!(locked_during_session(SettingsPage::Output));
+        assert!(!locked_during_session(SettingsPage::Audio));
+        assert!(locked_during_session(SettingsPage::Video));
+        assert!(!locked_during_session(SettingsPage::Hotkeys));
+    }
+}
