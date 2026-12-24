@@ -11,13 +11,14 @@ El nombre viene de ahí: por la mirilla ves vos, y del otro lado no te ven.
 
 ## El chat
 
+Es solo para leer. Se puede colapsar, y en ese caso una campanita muestra cuántos mensajes nuevos entraron.
+
 Lo que dice la documentación oficial, leída el 24/12/2026. Todavía no se probó nada.
 
 | | Twitch | YouTube |
 | --- | --- | --- |
-| Leer | Con la cuenta conectada, permiso `user:read:chat` y [EventSub por WebSocket](https://dev.twitch.tv/docs/chat/authenticating/) | `liveChatMessages.streamList`, que manda los mensajes sin consultar a cada rato |
-| Responder | Otro permiso, `user:write:chat` | `liveChatMessages.insert` |
-| Costo | Sin revisar | [5 unidades](https://developers.google.com/youtube/data/determine_quota_cost) por llamada para leer y 20 para responder |
+| Cómo se lee | Con la cuenta conectada, permiso `user:read:chat` y [EventSub por WebSocket](https://dev.twitch.tv/docs/chat/authenticating/) | `liveChatMessages.streamList`, que manda los mensajes sin consultar a cada rato |
+| Costo | Sin revisar | [5 unidades](https://developers.google.com/youtube/data/determine_quota_cost) por llamada |
 
 YouTube da por defecto 10.000 unidades por día a cada proyecto registrado en Google, no a cada usuario.
 La documentación no aclara cómo se cuenta entre varios usuarios de la misma app, pero todo indica que lo

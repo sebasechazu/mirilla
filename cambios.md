@@ -19,7 +19,10 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | La ventanita no sale en la grabación ni en la transmisión | Decidido |
 | 24/12/2026 | Diseño final de la ventanita | Por definir |
 | 24/12/2026 | El chat sale solo de Twitch y YouTube | Decidido |
-| 24/12/2026 | Chat solo para leer, o también para responder | Por definir |
+| 24/12/2026 | El chat es solo para leer | Decidido |
+| 24/12/2026 | El chat se puede colapsar | Decidido |
+| 24/12/2026 | Con el chat colapsado, una campanita muestra cuántos mensajes nuevos entraron | Decidido |
+| 24/12/2026 | Si la campanita suena. El sonido podría colarse en la grabación si se graba el audio de la PC | Por definir |
 | 24/12/2026 | Cómo se conecta el chat ([lo investigado](PRODUCT.md#el-chat)) | Por definir |
 | 24/12/2026 | Sacar TikTok LIVE | Decidido |
 | 24/12/2026 | Sacar el celular como fuente | Decidido |
