@@ -235,6 +235,8 @@ pub(super) struct BarView<'a> {
     pub warnings: OverlayWarnings,
     pub scene_names: &'a [String],
     pub active_scene: usize,
+    pub chat_messages: &'a std::collections::VecDeque<crate::twitch::ChatMessage>,
+    pub current_alert: Option<&'a crate::twitch::AlertKind>,
 }
 
 /// Draws the floating bar ("la tirita") and any open panel, returning the requested action.
@@ -261,7 +263,7 @@ pub(super) fn draw_overlay(
                 }
             }
             if show_chat {
-                draw_chat_panel(ui, state);
+                draw_chat_panel(ui, state, view.chat_messages, view.current_alert);
             }
         };
         if state.open_upwards {
@@ -444,7 +446,12 @@ fn draw_controls_panel(
         });
 }
 
-fn draw_chat_panel(ui: &mut egui::Ui, state: &mut OverlayState) {
+fn draw_chat_panel(
+    ui: &mut egui::Ui,
+    state: &mut OverlayState,
+    messages: &std::collections::VecDeque<crate::twitch::ChatMessage>,
+    current_alert: Option<&crate::twitch::AlertKind>,
+) {
     egui::Frame::new()
         .fill(SURFACE)
         .stroke(Stroke::new(1.0, HAIRLINE_STRONG))
@@ -461,21 +468,62 @@ fn draw_chat_panel(ui: &mut egui::Ui, state: &mut OverlayState) {
                     }
                 });
             });
-            ui.separator();
-            ui.add_space(16.0);
-            ui.vertical_centered(|ui| {
-                ui.label(RichText::new(tr!("Sin mensajes todavía.", "No messages yet.")).color(TEXT_SECONDARY));
+            if let Some(alert) = current_alert {
+                let (title, body) = alert.title_and_body();
+                egui::Frame::new()
+                    .fill(ACCENT_WASH)
+                    .stroke(Stroke::new(1.0, ACCENT))
+                    .corner_radius(CornerRadius::same(6))
+                    .inner_margin(Margin::symmetric(8, 4))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(RichText::new(title).small().strong().color(ACCENT));
+                        ui.label(RichText::new(body).small().color(TEXT));
+                    });
                 ui.add_space(4.0);
-                ui.label(
-                    RichText::new(tr!(
-                        "La conexión al chat de Twitch se suma en la Etapa 5.",
-                        "Twitch chat connection is added in Stage 5."
-                    ))
-                    .small()
-                    .color(TEXT_FAINT),
-                );
-            });
+            }
+            ui.separator();
+            if messages.is_empty() {
+                ui.add_space(16.0);
+                ui.vertical_centered(|ui| {
+                    ui.label(RichText::new(tr!("Sin mensajes todavía.", "No messages yet.")).color(TEXT_SECONDARY));
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new(tr!(
+                            "Conecta tu cuenta de Twitch en Ajustes › Transmisión.",
+                            "Connect your Twitch account in Settings › Stream."
+                        ))
+                        .small()
+                        .color(TEXT_FAINT),
+                    );
+                });
+            } else {
+                egui::ScrollArea::vertical()
+                    .max_height(CHAT_HEIGHT - 56.0)
+                    .stick_to_bottom(true)
+                    .show(ui, |ui| {
+                        for msg in messages {
+                            let user_color = msg.color.as_deref().and_then(parse_hex_color).unwrap_or(ACCENT_BRIGHT);
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing.x = 4.0;
+                                ui.label(RichText::new(format!("{}:", msg.user)).small().strong().color(user_color));
+                                ui.label(RichText::new(&msg.text).small().color(TEXT));
+                            });
+                        }
+                    });
+            }
         });
+}
+
+fn parse_hex_color(hex: &str) -> Option<Color32> {
+    let h = hex.strip_prefix('#')?;
+    if h.len() != 6 {
+        return None;
+    }
+    let r = u8::from_str_radix(&h[0..2], 16).ok()?;
+    let g = u8::from_str_radix(&h[2..4], 16).ok()?;
+    let b = u8::from_str_radix(&h[4..6], 16).ok()?;
+    Some(Color32::from_rgb(r, g, b))
 }
 
 #[cfg(test)]
