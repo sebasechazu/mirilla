@@ -135,7 +135,7 @@ components:
 # Diseño de la interfaz
 
 Esto describe la interfaz que el programa tiene hoy, heredada de RustKam. No es la identidad visual de
-Mirilla, que está por definir (ver [PRODUCT.md](PRODUCT.md)). La ventanita flotante tampoco está acá:
+Mirilla, que está por definir (ver [cambios.md](cambios.md)). La ventanita flotante tampoco está acá:
 por ahora solo existe como [maqueta](https://sebasechazu.github.io/mirilla/).
 
 Los valores salen de `src/app/theme.rs`. Si este documento y el código no coinciden, vale el código.

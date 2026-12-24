@@ -1,7 +1,8 @@
 # Cambios
 
 Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
-[Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
+[Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Lo que está planificado va en
+[cambios.md](cambios.md).
 
 ## Sin publicar
 

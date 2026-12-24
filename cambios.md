@@ -1,0 +1,40 @@
+# Cambios, mejoras e ideas
+
+Todo lo que se va planificando para Mirilla. Qué es el producto está en [PRODUCT.md](PRODUCT.md), y lo
+que ya salió en cada versión, en [CHANGELOG.md](CHANGELOG.md).
+
+Estados: **decidido**, **por definir** y **hecho**.
+
+## Cambios
+
+| Fecha | Qué | Estado |
+| --- | --- | --- |
+| 24/12/2026 | El programa se llama Mirilla | Decidido |
+| 24/12/2026 | Repositorio propio: nombre, README, documentos y plantillas | Hecho |
+| 24/12/2026 | Maqueta de la ventanita [publicada](https://sebasechazu.github.io/mirilla/) | Hecho |
+| 24/12/2026 | Identidad propia en el programa: que deje de decir RustKam | Decidido |
+| 24/12/2026 | Nombre del ejecutable, del instalador y de la carpeta de datos | Por definir |
+| 24/12/2026 | Ícono y colores propios | Por definir |
+| 24/12/2026 | Ventanita flotante con estado de la grabación, controles y chat, sin cámara | Decidido |
+| 24/12/2026 | La ventanita no sale en la grabación ni en la transmisión | Decidido |
+| 24/12/2026 | Diseño final de la ventanita | Por definir |
+| 24/12/2026 | El chat sale solo de Twitch y YouTube | Decidido |
+| 24/12/2026 | Chat solo para leer, o también para responder | Por definir |
+| 24/12/2026 | Cómo se conecta el chat ([lo investigado](PRODUCT.md#el-chat)) | Por definir |
+| 24/12/2026 | Sacar TikTok LIVE | Decidido |
+| 24/12/2026 | Sacar el celular como fuente | Decidido |
+| 24/12/2026 | Sacar el código de Linux | Decidido |
+| 24/12/2026 | Transmitir también solo a Twitch y YouTube, y sacar Kick y Facebook Live (interpretación, falta confirmar) | Por definir |
+| 24/12/2026 | Si queda el servidor de transmisión personalizado | Por definir |
+| 24/12/2026 | Si quedan las escenas, las fuentes de navegador, el buscador de tipografías, la mejora de resolución y los 12 idiomas | Por definir |
+
+## Mejoras
+
+| Fecha | Qué | Estado |
+| --- | --- | --- |
+| 24/12/2026 | Avisar si Windows no puede ocultar la ventanita: hoy el programa no dice nada | Por definir |
+| 24/12/2026 | Que no busque actualizaciones de RustKam | Por definir |
+
+## Ideas
+
+Todavía no hay ninguna anotada.

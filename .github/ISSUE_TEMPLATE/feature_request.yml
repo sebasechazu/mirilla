@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Contá primero el problema. En [PRODUCT.md](https://github.com/sebasechazu/mirilla/blob/main/PRODUCT.md) está lo que ya se decidió y lo que falta definir.
+        Contá primero el problema. En [cambios.md](https://github.com/sebasechazu/mirilla/blob/main/cambios.md) está lo que ya se planificó.
   - type: textarea
     id: problem
     attributes:

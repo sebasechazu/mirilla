@@ -87,8 +87,8 @@ cargo clippy --locked --all-targets -- -D warnings
 ## Colaborar
 
 Los errores y las ideas van en los [issues](https://github.com/sebasechazu/mirilla/issues). Antes de
-mandar un cambio, leé [CONTRIBUTING.md](CONTRIBUTING.md). Lo que ya está decidido y lo que falta
-definir está en [PRODUCT.md](PRODUCT.md).
+mandar un cambio, leé [CONTRIBUTING.md](CONTRIBUTING.md). Lo que se va planificando
+está en [cambios.md](cambios.md).
 
 ## Créditos y licencia
 

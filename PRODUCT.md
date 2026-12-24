@@ -1,7 +1,6 @@
 # Producto
 
-Qué es Mirilla, qué está decidido y qué falta definir. Es la referencia para decidir qué entra y qué
-no.
+Qué es Mirilla. Lo que se va decidiendo y lo que falta definir está en [cambios.md](cambios.md).
 
 ## Qué es
 
@@ -9,30 +8,6 @@ Un programa de Windows para grabar y transmitir juegos con un solo monitor. Mues
 el chat en una ventanita flotante que ve quien juega y no ve el público.
 
 El nombre viene de ahí: por la mirilla ves vos, y del otro lado no te ven.
-
-## Decidido
-
-- **Nombre:** Mirilla.
-- **Identidad propia:** deja de ser una copia de RustKam.
-- **La ventanita:** estado de la grabación, controles y chat. Sin cámara.
-- **Quién la ve:** solo quien juega. No sale en la grabación ni en la transmisión.
-- **El chat:** sale solo de Twitch y YouTube.
-- **Se sacan:** TikTok LIVE, el celular como fuente y el código de Linux.
-
-## Por definir
-
-- El diseño final de la ventanita. La [maqueta](https://sebasechazu.github.io/mirilla/) es una
-  propuesta para conversar.
-- Si para transmitir también quedan solo Twitch y YouTube. Se interpreta que sí, pero falta
-  confirmarlo. En ese caso se sacan también Kick y Facebook Live, y hay que decidir si queda el
-  servidor personalizado.
-- Si el chat es solo para leer o también para responder.
-- Cómo se conecta el chat (ver [El chat](#el-chat)). El programa de hoy no tiene uno propio.
-- Qué pasa si Windows no puede ocultar la ventanita. La propuesta es avisar.
-- Qué otras partes heredadas se quedan: escenas, fuentes de navegador, buscador de tipografías,
-  mejora de resolución y los 12 idiomas.
-- El ícono y los colores propios.
-- El nombre del ejecutable, el instalador y la carpeta de datos.
 
 ## El chat
 
@@ -51,9 +26,9 @@ comparten. Si Mirilla la usa mucha gente, ese cupo puede quedar corto. Para ampl
 
 ## Etapas propuestas
 
-1. **Identidad:** nombre, ícono, textos, instalador, carpeta de datos y actualizaciones.
-2. **Simplificar:** sacar lo que ya está decidido.
-3. **La ventanita:** chica, siempre visible y oculta para el público.
+1. **Identidad** propia en el programa.
+2. **Simplificar:** sacar lo que no va.
+3. **La ventanita.**
 
 El programa todavía no empezó a cambiar.
 

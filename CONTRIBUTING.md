@@ -12,8 +12,8 @@ video y los pasos para que pase. Los problemas de seguridad no se cuentan en un 
 ## Proponer una idea
 
 Para algo más grande que un arreglo chico, abrí primero un issue y contá qué problema resuelve. Así
-nadie trabaja en algo que después no se puede sumar. Lo que ya está decidido está en
-[PRODUCT.md](PRODUCT.md).
+nadie trabaja en algo que después no se puede sumar. Lo que ya está planificado está
+en [cambios.md](cambios.md).
 
 TikTok LIVE, el celular como fuente y el código de Linux se van a sacar. No conviene mandar mejoras
 para esas partes.
