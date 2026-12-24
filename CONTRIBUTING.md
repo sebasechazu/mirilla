@@ -15,9 +15,9 @@ Para algo más grande que un arreglo chico, abrí primero un issue y contá qué
 nadie trabaja en algo que después no se puede sumar. Lo que ya está planificado está
 en [cambios.md](cambios.md).
 
-Hay partes que se van a sacar: TikTok LIVE, el celular como fuente, el código de Linux, el buscador de
-tipografías, la mejora de resolución y los idiomas que no son español ni inglés. No conviene mandar
-mejoras para ellas.
+Hay partes que se van a sacar: TikTok LIVE, Kick, Facebook Live, el servidor personalizado, el celular como
+fuente, el código de Linux, el buscador de tipografías, la mejora de resolución y los idiomas que no
+son español ni inglés. No conviene mandar mejoras para ellas.
 
 ## Mandar un cambio
 
@@ -37,6 +37,8 @@ mejoras para ellas.
   de `src/i18n/`. Una prueba revisa que no falte ninguna.
 - Lo que se note al usar el programa lleva una línea en [CHANGELOG.md](CHANGELOG.md), en
   *Sin publicar*.
+- La maqueta (`docs/index.html`) muestra cómo se ve y cómo se usa Mirilla. Lo que explica o documenta va en
+  [PRODUCT.md](PRODUCT.md) y [cambios.md](cambios.md).
 - El código no usa rustfmt: no reformatees lo que no cambiás.
 - Una dependencia nueva necesita un buen motivo, y su licencia tiene que estar aceptada en
   `deny.toml`.

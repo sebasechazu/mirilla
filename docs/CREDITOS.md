@@ -10,4 +10,7 @@ Veloren, de los colaboradores de Veloren.
 `images/mirilla-maqueta.jpg`, la imagen del README, es una captura de la maqueta e incluye esa misma
 imagen, así que también queda bajo GPL-3.0.
 
+Los mensajes y los números del chat son de ejemplo, y la cámara es un dibujo. Veloren no tiene relación con
+Mirilla.
+
 La licencia MIT del resto del repositorio no se aplica a esas dos imágenes.

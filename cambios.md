@@ -14,6 +14,7 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Pide Windows 10 versión 2004 o más nuevo, o Windows 11 | Decidido |
 | 24/12/2026 | Repositorio propio: nombre, README, documentos y plantillas | Hecho |
 | 24/12/2026 | Maqueta de la ventanita [publicada](https://sebasechazu.github.io/mirilla/) | Hecho |
+| 24/12/2026 | La maqueta muestra cómo se ve y cómo se usa, sin textos de documentación | Decidido |
 | 24/12/2026 | Identidad propia en el programa: que deje de decir RustKam | Decidido |
 | 24/12/2026 | El ejecutable, el instalador y la carpeta de datos se llaman Mirilla, separados de los de RustKam | Decidido |
 | 24/12/2026 | Ícono: [un ojo con la pupila roja de REC](docs/images/mirilla-icono.svg) | Decidido |
@@ -35,7 +36,8 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Hay atajos de teclado para todos los controles de la ventanita ([cuáles hay y cuáles faltan](PRODUCT.md#los-atajos-de-teclado)) | Decidido |
 | 24/12/2026 | Qué teclas usa cada atajo | Por definir |
 | 24/12/2026 | Antes de publicar, probar la ventanita con juegos que tengan anti-trampas | Decidido |
-| 24/12/2026 | La recomendación y el aviso, en la maqueta | Hecho |
+| 24/12/2026 | La recomendación, en la maqueta | Hecho |
+| 24/12/2026 | La ventanita se mueve arrastrándola, como en la maqueta | Por definir |
 | 24/12/2026 | Diseño final de la ventanita | Por definir |
 | 24/12/2026 | El chat sale solo de Twitch y YouTube | Decidido |
 | 24/12/2026 | El chat es solo para leer | Decidido |
