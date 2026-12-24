@@ -41,7 +41,7 @@ acortarlo.
   descargar scrcpy desde GitHub, si se lo pedís.
 - **Mejora de resolución:** ejecuta el `ffmpeg.exe` que vos indiques.
 
-TikTok LIVE y el celular se van a sacar.
+TikTok LIVE, el celular, el buscador de tipografías y la mejora de resolución se van a sacar.
 
 ## Ocultar una ventana no es una protección
 

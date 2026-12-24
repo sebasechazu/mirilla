@@ -15,8 +15,9 @@ Para algo más grande que un arreglo chico, abrí primero un issue y contá qué
 nadie trabaja en algo que después no se puede sumar. Lo que ya está planificado está
 en [cambios.md](cambios.md).
 
-TikTok LIVE, el celular como fuente y el código de Linux se van a sacar. No conviene mandar mejoras
-para esas partes.
+Hay partes que se van a sacar: TikTok LIVE, el celular como fuente, el código de Linux, el buscador de
+tipografías, la mejora de resolución y los idiomas que no son español ni inglés. No conviene mandar
+mejoras para ellas.
 
 ## Mandar un cambio
 

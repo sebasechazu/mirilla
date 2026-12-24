@@ -29,7 +29,10 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Sacar el código de Linux | Decidido |
 | 24/12/2026 | Transmitir también solo a Twitch y YouTube, y sacar Kick y Facebook Live (interpretación, falta confirmar) | Por definir |
 | 24/12/2026 | Si queda el servidor de transmisión personalizado | Por definir |
-| 24/12/2026 | Si quedan las escenas, las fuentes de navegador, el buscador de tipografías, la mejora de resolución y los 12 idiomas | Por definir |
+| 24/12/2026 | Se quedan las escenas y las fuentes de navegador, que sirven para mostrar alertas | Decidido |
+| 24/12/2026 | Sacar el buscador de tipografías. Las fuentes de texto siguen, con las tipografías instaladas en Windows | Decidido |
+| 24/12/2026 | Sacar la mejora de resolución después de grabar | Decidido |
+| 24/12/2026 | Solo español e inglés, en lugar de 12 idiomas. Los dos ya están escritos en el código | Decidido |
 
 ## Mejoras
 

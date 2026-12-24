@@ -47,6 +47,8 @@ el ícono y el ejecutable siguen diciendo RustKam.
 | Ocultar la ventana principal de la captura mientras grabás o transmitís | Heredado |
 | Nombre, ícono e instalador propios en el programa | Planeado |
 | Sacar TikTok LIVE, el celular como fuente y el código de Linux | Planeado: hoy siguen en el código |
+| Sacar el buscador de tipografías y la mejora de resolución después de grabar | Planeado: hoy siguen en el código |
+| Dejar solo español e inglés | Planeado: hoy tiene 12 idiomas |
 | La ventanita flotante | Planeado: por ahora es una maqueta |
 
 Todavía no hay versiones para descargar.
