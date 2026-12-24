@@ -334,8 +334,9 @@ impl Region {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum StreamService {
     #[default]
+    // Settings saved by older versions may still name the removed TikTok LIVE.
+    #[serde(alias = "TikTokLive")]
     Custom,
-    TikTokLive,
     YouTubeRtmps,
     YouTubeRtmp,
     Twitch,
@@ -344,9 +345,8 @@ pub enum StreamService {
 }
 
 impl StreamService {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 6] = [
         Self::Custom,
-        Self::TikTokLive,
         Self::YouTubeRtmps,
         Self::YouTubeRtmp,
         Self::Twitch,
@@ -357,7 +357,6 @@ impl StreamService {
     pub fn label(self) -> &'static str {
         match self {
             Self::Custom => tr!("Personalizado (RTMP / RTMPS)", "Custom (RTMP / RTMPS)"),
-            Self::TikTokLive => "TikTok Live (Direct RTMP)",
             Self::YouTubeRtmps => "YouTube - RTMPS",
             Self::YouTubeRtmp => "YouTube - RTMP",
             Self::Twitch => "Twitch",
@@ -368,7 +367,7 @@ impl StreamService {
 
     pub fn default_server(self) -> Option<&'static str> {
         match self {
-            Self::Custom | Self::TikTokLive => None,
+            Self::Custom => None,
             Self::YouTubeRtmps => Some("rtmps://a.rtmps.youtube.com/live2"),
             Self::YouTubeRtmp => Some("rtmp://a.rtmp.youtube.com/live2"),
             Self::Twitch => Some("rtmp://live.twitch.tv/app"),
@@ -380,7 +379,6 @@ impl StreamService {
     pub fn dashboard_url(self) -> Option<&'static str> {
         match self {
             Self::Custom => None,
-            Self::TikTokLive => Some("https://livecenter.tiktok.com/producer"),
             Self::YouTubeRtmps | Self::YouTubeRtmp => Some("https://studio.youtube.com/"),
             Self::Twitch => Some("https://dashboard.twitch.tv/settings/stream"),
             Self::Kick => Some("https://dashboard.kick.com/settings/stream"),
@@ -391,7 +389,6 @@ impl StreamService {
     pub fn storage_key(self) -> &'static str {
         match self {
             Self::Custom => "custom",
-            Self::TikTokLive => "tiktok_live",
             Self::YouTubeRtmps => "youtube_rtmps",
             Self::YouTubeRtmp => "youtube_rtmp",
             Self::Twitch => "twitch",
@@ -478,15 +475,6 @@ pub struct StreamConfig {
     pub rate_control: RateControl,
     pub keyframe_interval_secs: u32,
     pub auto_reconnect: bool,
-    /// The title of the room created when signing in to TikTok (TikTok requires one).
-    pub tiktok_title: String,
-    /// The LIVE topic (category) the room is created in, as TikTok lists it (`hashtag_id`), and
-    /// its name to show; none lets TikTok decide.
-    pub tiktok_hashtag_id: Option<u64>,
-    pub tiktok_hashtag_name: String,
-    /// The game the LIVE is listed under (`game_tag_id`), and its name to show.
-    pub tiktok_game_tag_id: Option<u64>,
-    pub tiktok_game_tag_name: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub profiles: BTreeMap<String, SavedStreamTarget>,
     /// Other servers streamed to at the same time (at most `MAX_EXTRA_TARGETS`).
@@ -508,11 +496,6 @@ impl Default for StreamConfig {
             rate_control: RateControl::Cbr,
             keyframe_interval_secs: 2,
             auto_reconnect: true,
-            tiktok_title: "Live".to_owned(),
-            tiktok_hashtag_id: None,
-            tiktok_hashtag_name: String::new(),
-            tiktok_game_tag_id: None,
-            tiktok_game_tag_name: String::new(),
             profiles: BTreeMap::new(),
             extra_targets: Vec::new(),
             delay_enabled: false,
@@ -595,10 +578,6 @@ impl StreamConfig {
                 target.id = next;
             }
             seen.push(target.id);
-            // TikTok's key comes from signing in, for the main target only.
-            if target.service == StreamService::TikTokLive {
-                target.service = StreamService::Custom;
-            }
         }
     }
 
@@ -1296,7 +1275,7 @@ const LEGACY_FOLDER: &str = "obs-lite";
 /// What lives next to `settings.json` and belongs to the user's set-up: carried over from the
 /// legacy folder along with the settings. Browser profiles (TikTok login, browser sources) are
 /// left behind: they are large caches that are made again when needed.
-const LEGACY_ITEMS: &[&str] = &["profiles", "fonts", "tiktok-categories.json", "screencast-token"];
+const LEGACY_ITEMS: &[&str] = &["profiles", "fonts", "screencast-token"];
 
 /// One-time move from Obs Lite's folder: when `new_dir` has no `settings.json` yet and
 /// `legacy_dir` has one, copies it and [`LEGACY_ITEMS`] into `new_dir`, so scenes, audio, stream
@@ -2437,7 +2416,7 @@ mod tests {
         let ids: Vec<u64> = c.stream.extra_targets.iter().map(|t| t.id).collect();
         assert!(ids.iter().all(|&id| id != 0), "{ids:?}");
         assert!(ids.windows(2).all(|w| w[0] != w[1]) && ids[0] != ids[2], "{ids:?}");
-        assert_eq!(c.stream.extra_targets[2].service, StreamService::Custom, "TikTok is for the main target");
+        assert_eq!(c.stream.extra_targets[2].service, StreamService::Custom, "a removed service reads back as custom");
         let low = Config::parse(r#"{"stream": {"delay_enabled": true, "delay_secs": 0}}"#).unwrap().within_range();
         assert_eq!(low.stream.delay(), Some(1));
         let mut room = StreamConfig::default();
@@ -2731,16 +2710,9 @@ mod tests {
     }
 
     #[test]
-    fn tiktok_topic_and_game_read_back_and_are_off_in_older_settings() {
-        let old = Config::parse(r#"{"stream":{"service":"TikTokLive","tiktok_title":"Hi"}}"#).unwrap();
-        assert_eq!((old.stream.tiktok_hashtag_id, old.stream.tiktok_game_tag_id), (None, None));
-        let mut config = Config::default();
-        config.stream.tiktok_hashtag_id = Some(5);
-        config.stream.tiktok_hashtag_name = "Gaming".into();
-        config.stream.tiktok_game_tag_id = Some(1001);
-        config.stream.tiktok_game_tag_name = "Mobile Legends".into();
-        let back = Config::parse(&serde_json::to_string(&config).unwrap()).unwrap();
-        assert_eq!(back.stream, config.stream);
+    fn settings_naming_tiktok_live_still_load() {
+        let old = Config::parse(r#"{"stream":{"service":"TikTokLive","tiktok_title":"Hi","tiktok_hashtag_id":5}}"#).unwrap();
+        assert_eq!(old.stream.service, StreamService::Custom);
     }
 
     #[test]
@@ -2776,13 +2748,11 @@ mod tests {
         std::fs::write(old.join("settings.json"), r#"{"fps": 48}"#).unwrap();
         std::fs::write(old.join("profiles").join("Live.json"), "{}").unwrap();
         std::fs::write(old.join("fonts").join("installed.json"), "[]").unwrap();
-        std::fs::write(old.join("tiktok-categories.json"), "[]").unwrap();
 
         assert!(migrate_legacy(&old, &new));
         assert_eq!(Config::load_from(&new.join("settings.json")).fps, 48, "the old settings are read from the new folder");
         assert!(new.join("profiles").join("Live.json").is_file());
         assert!(new.join("fonts").join("installed.json").is_file());
-        assert!(new.join("tiktok-categories.json").is_file());
         assert!(!new.join("tiktok-edge").exists(), "browser profiles stay behind");
         assert_eq!(std::fs::read_to_string(old.join("settings.json")).unwrap(), r#"{"fps": 48}"#, "the old file is untouched");
 

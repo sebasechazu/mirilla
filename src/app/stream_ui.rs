@@ -537,7 +537,7 @@ pub(super) fn multistream_settings(ui: &mut egui::Ui, stream: &mut StreamConfig,
         .small()
         .color(TEXT_SECONDARY),
     );
-    let services: Vec<StreamService> = StreamService::ALL.into_iter().filter(|s| *s != StreamService::TikTokLive).collect();
+    let services: Vec<StreamService> = StreamService::ALL.into_iter().collect();
     let mut remove = None;
     for (n, target) in stream.extra_targets.iter_mut().enumerate() {
         ui.add_space(4.0);

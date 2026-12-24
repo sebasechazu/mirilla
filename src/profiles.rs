@@ -35,8 +35,6 @@ pub fn clean_name(name: &str) -> Option<String> {
 pub enum Template {
     /// The settings in use, as they are.
     CopyCurrent,
-    /// A 1080 × 1920 canvas at 30 fps, streamed to TikTok LIVE.
-    TikTokVertical,
     /// 1080p at 60 fps, streamed to YouTube (RTMPS).
     YouTube1080p60,
     /// Recording at the highest quality, at the source's resolution, 60 fps.
@@ -44,12 +42,11 @@ pub enum Template {
 }
 
 impl Template {
-    pub const ALL: [Self; 4] = [Self::CopyCurrent, Self::TikTokVertical, Self::YouTube1080p60, Self::RecordOnlyHq];
+    pub const ALL: [Self; 3] = [Self::CopyCurrent, Self::YouTube1080p60, Self::RecordOnlyHq];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::CopyCurrent => tr!("Copiar los ajustes actuales", "Copy current settings"),
-            Self::TikTokVertical => tr!("TikTok vertical 9:16", "TikTok Vertical 9:16"),
             Self::YouTube1080p60 => "YouTube 1080p60",
             Self::RecordOnlyHq => tr!("Solo grabar, alta calidad", "Record Only High Quality"),
         }
@@ -67,12 +64,6 @@ impl Template {
         };
         match self {
             Self::CopyCurrent => {}
-            Self::TikTokVertical => {
-                canvas(&mut c, CanvasMode::Vertical1080);
-                c.fps = 30;
-                c.stream.switch_service(StreamService::TikTokLive);
-                (c.stream.video_bitrate_kbps, c.stream.rate_control, c.stream.keyframe_interval_secs) = (6000, RateControl::Cbr, 2);
-            }
             Self::YouTube1080p60 => {
                 canvas(&mut c, CanvasMode::Landscape);
                 (c.resolution, c.fps) = (Resolution::P1080, 60);
@@ -297,8 +288,6 @@ mod tests {
     #[test]
     fn templates_set_their_canvas_rates_and_service() {
         let current = Config::default();
-        let tiktok = Template::TikTokVertical.apply(&current);
-        assert_eq!((tiktok.canvas, tiktok.fps, tiktok.stream.service), (CanvasMode::Vertical1080, 30, StreamService::TikTokLive));
         let youtube = Template::YouTube1080p60.apply(&current);
         assert_eq!((youtube.resolution, youtube.fps, youtube.stream.service), (Resolution::P1080, 60, StreamService::YouTubeRtmps));
         let hq = Template::RecordOnlyHq.apply(&current);

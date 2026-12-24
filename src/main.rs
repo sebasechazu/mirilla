@@ -20,7 +20,6 @@ pub mod rtmp;
 mod qr;
 mod rtmp_ingest;
 mod scene;
-mod tiktok;
 mod hotkeys;
 mod tray;
 mod update;

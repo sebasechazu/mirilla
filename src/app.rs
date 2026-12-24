@@ -15,7 +15,6 @@ mod scene_ui;
 mod search_combo;
 mod stream_ui;
 mod theme;
-mod tiktok_ui;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -38,7 +37,6 @@ use crate::config::{Config, HOTKEY_ACTIONS, Hotkeys, MAX_VOLUME, Quality, RateCo
 use crate::hotkeys::{self, Binding, GlobalHotkeys};
 use crate::i18n::{self, Language, tr};
 use crate::rtmp::{StreamClient, StreamConnectionState, StreamMeta, parse_rtmp_url};
-use crate::tiktok::{self, Event as TikTokEvent, Room as TikTokRoom, Stage as TikTokStage};
 use crate::tray::{Tray, TrayCommand, TrayState};
 use crate::update::{self, Release};
 use audio_ui::{ChannelId, ChannelMeter};
@@ -193,33 +191,6 @@ enum SettingsPage {
     Audio,
     Video,
     Hotkeys,
-}
-
-/// What the TikTok block in Settings asks for after the frame is drawn.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum TikTokAction {
-    Login,
-    Cancel,
-}
-
-/// A TikTok login and room creation, or the last result of one.
-#[derive(Default)]
-enum TikTokState {
-    #[default]
-    Idle,
-    Working { stage: TikTokStage },
-    Ready { room: TikTokRoom, at: Instant },
-    Failed(String),
-}
-
-
-/// The TikTok block's texts, computed before the settings dialog borrows the app.
-struct TikTokView {
-    busy: bool,
-    ready: bool,
-    error: bool,
-    status: String,
-    detail: String,
 }
 
 /// The Settings dialog edits a copy; tr!("Aceptar", "OK") applies it, tr!("Cancelar", "Cancel") discards it.
@@ -439,19 +410,10 @@ pub struct App {
     upscaler: crate::upscale::Upscaler,
     /// Output files named this run, which may not exist yet.
     named: HashSet<PathBuf>,
-    /// The TikTok login window, while it is open.
-    tiktok_job: Option<tiktok::Job>,
-    /// The TikTok room being closed after the stream stops.
-    tiktok_end: Option<tiktok::EndJob>,
-    tiktok_state: TikTokState,
-    /// TikTok's LIVE topics and games, and reading them.
-    tiktok_ui: tiktok_ui::TikTokUi,
     /// The Profile menu's dialogs.
     profile_ui: profile_ui::ProfileUi,
     /// The Font Browser of text layers.
     font_ui: font_ui::FontUi,
-    /// Start streaming as soon as the TikTok login supplies a key.
-    tiktok_then_stream: bool,
     /// The question open about Start / Stop Streaming.
     confirm: Option<Confirm>,
     /// After a restart for streaming: whether to start the recording and the replay buffer
@@ -466,13 +428,7 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>, mut config: Config) -> Self {
-        // A TikTok key belongs to one live and dies with it, so a key carried over from the
-        // last run would only be rejected. Signing in again fetches a fresh one.
-        if config.stream.service == StreamService::TikTokLive && !config.stream.key.is_empty() {
-            config.stream.key.clear();
-            let _ = config.save();
-        }
+    pub fn new(cc: &eframe::CreationContext<'_>, config: Config) -> Self {
         // In the background: otherwise the first recording would start more than a second late.
         #[cfg(windows)]
         crate::platform::encoder::list_hardware_encoders_early();
@@ -554,13 +510,8 @@ impl App {
             jobs: Vec::new(),
             upscaler: Default::default(),
             named: HashSet::new(),
-            tiktok_job: None,
-            tiktok_end: None,
-            tiktok_state: TikTokState::Idle,
-            tiktok_ui: Default::default(),
             profile_ui: Default::default(),
             font_ui: Default::default(),
-            tiktok_then_stream: false,
             confirm: None,
             restart_outputs: None,
             telemetry: Telemetry::default(),
@@ -1171,20 +1122,6 @@ impl App {
     }
 
     fn start_streaming(&mut self, ctx: &egui::Context) {
-        // A TikTok key is generated for one live and expires; with none, sign in first and
-        // start as soon as the room exists (one click, as with StreamElements).
-        if self.config.stream.service == StreamService::TikTokLive
-            && self.config.stream.key.trim().is_empty()
-        {
-            self.tiktok_then_stream = true;
-            if self.tiktok_job.is_none() {
-                self.start_tiktok(ctx, tiktok::RoomRequest::from_config(&self.config.stream));
-            }
-            if self.settings.is_none() {
-                self.open_settings_page(SettingsPage::Stream);
-            }
-            return;
-        }
         let server = self.config.stream.effective_server();
         let target = match parse_rtmp_url(&server, &self.config.stream.key) {
             Ok(target) => target,
@@ -1270,10 +1207,9 @@ impl App {
         self.finish_stop_streaming(ctx);
     }
 
-    /// Stops every stream target now (the TikTok room is closed too), and the recording that
+    /// Stops every stream target now, and the recording that
     /// auto-record started with the stream unless it is to go on.
     fn finish_stop_streaming(&mut self, ctx: &egui::Context) {
-        let tiktok = self.config.stream.service == StreamService::TikTokLive;
         let stop_recording = stream_ui::auto_record_stops_with_stream(self.stream_ui.auto_recording, self.config.keep_recording_when_stream_stops, self.is_recording());
         (self.stream_ui.flushing, self.stream_ui.auto_recording, self.stream_ui.primary_error) = (false, false, None);
         let RecState::Active { session, recording, replay, stream, extras, .. } = &mut self.rec else { return };
@@ -1285,31 +1221,11 @@ impl App {
             others.into_iter().for_each(StreamClient::stop);
         });
         let last_output = recording.is_none() && !*replay;
-        // TikTok keeps the room listed after its ingest disappears: viewers get a frozen
-        // frame and can still chat. Ending the stream ends the room as well.
-        if tiktok {
-            self.end_tiktok_live(ctx);
-        }
         if last_output {
             self.stop_session(ctx, StopReason::User);
         } else if stop_recording {
             self.stop_recording(ctx);
         }
-    }
-
-    /// Closes the TikTok room the stream was publishing to, in the background: it reuses the
-    /// Edge profile's session, the same one that created the room.
-    fn end_tiktok_live(&mut self, ctx: &egui::Context) {
-        if self.tiktok_end.is_some() {
-            return;
-        }
-        self.tiktok_end = Some(tiktok::EndJob::start(ctx.clone()));
-        self.set_status(
-            tr!("Cerrando el LIVE de TikTok…", "Ending the TikTok LIVE…"),
-            None,
-            false,
-        );
-        ctx.request_repaint();
     }
 
     /// Why files cannot go to the recordings folder, if they cannot.
@@ -1726,7 +1642,6 @@ impl App {
                 }
             }
         }
-        self.poll_tiktok(ctx);
         self.split_upkeep(ctx);
         self.upscale_upkeep(ctx);
         if let Some(e) = self.hotkeys.as_ref().and_then(GlobalHotkeys::take_error) {
@@ -2025,240 +1940,6 @@ impl App {
             source: self.shown_session().and_then(Session::capture_size),
         });
         self.sync_hotkeys();
-    }
-
-    /// Opens the TikTok login window; the worker fills the server and key when it is done.
-    fn start_tiktok(&mut self, ctx: &egui::Context, request: tiktok::RoomRequest) {
-        if self.tiktok_job.is_some() {
-            return;
-        }
-        // The previous room is still being closed in Edge; one browser at a time.
-        if self.tiktok_end.is_some() {
-            self.set_status(
-                tr!(
-                    "Terminando el LIVE de TikTok: espera un momento.",
-                    "Ending the TikTok LIVE: wait a moment."
-                ),
-                None,
-                false,
-            );
-            return;
-        }
-        self.tiktok_state = TikTokState::Working { stage: TikTokStage::Opening };
-        self.tiktok_job = Some(tiktok::Job::start(request, ctx.clone()));
-        self.set_status(
-            tr!("Abriendo TikTok en Microsoft Edge…", "Opening TikTok in Microsoft Edge…"),
-            None,
-            false,
-        );
-        ctx.request_repaint();
-    }
-
-    fn cancel_tiktok(&mut self) {
-        if let Some(job) = self.tiktok_job.take() {
-            job.cancel();
-        }
-        self.tiktok_state = TikTokState::Idle;
-        self.tiktok_then_stream = false;
-    }
-
-    /// Reports the room closing once TikTok answers.
-    fn poll_tiktok_end(&mut self, ctx: &egui::Context) {
-        let Some(job) = &self.tiktok_end else { return };
-        let event = match job.rx.try_recv() {
-            Ok(event) => event,
-            Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => tiktok::EndEvent::Failed(
-                tr!(
-                    "Se detuvo el cierre del LIVE de TikTok.",
-                    "Ending the TikTok LIVE stopped."
-                )
-                .to_owned(),
-            ),
-        };
-        self.tiktok_end = None;
-        match event {
-            tiktok::EndEvent::Ended => {
-                // A TikTok key belongs to one live: keeping it would only fail the next start.
-                if self.config.stream.service == StreamService::TikTokLive {
-                    self.config.stream.key.clear();
-                    if let Some(dialog) = &mut self.settings {
-                        dialog.draft.stream.key.clear();
-                    }
-                }
-                self.tiktok_state = TikTokState::Idle;
-                self.set_status(
-                    tr!(
-                        "LIVE de TikTok cerrado: los espectadores ya no ven la sala.",
-                        "TikTok LIVE ended: viewers no longer see the room."
-                    ),
-                    None,
-                    false,
-                );
-            }
-            tiktok::EndEvent::Failed(error) => {
-                self.set_status(tr!("TikTok: {}", "TikTok: {}", error), None, true);
-            }
-        }
-        ctx.request_repaint();
-    }
-
-    /// Receives the login worker's stages; on a room, copies TikTok's server and key into the
-    /// stream settings (and the open dialog's draft), then starts the stream if that is what
-    /// the Start Streaming button asked for.
-    fn poll_tiktok(&mut self, ctx: &egui::Context) {
-        self.poll_tiktok_end(ctx);
-        self.tiktok_ui.poll();
-        let mut events = Vec::new();
-        let mut finished = false;
-        if let Some(job) = &self.tiktok_job {
-            loop {
-                match job.rx.try_recv() {
-                    Ok(event) => events.push(event),
-                    Err(mpsc::TryRecvError::Empty) => break,
-                    Err(mpsc::TryRecvError::Disconnected) => {
-                        finished = true;
-                        break;
-                    }
-                }
-            }
-            if events
-                .iter()
-                .any(|event| matches!(event, TikTokEvent::Ready(_) | TikTokEvent::Failed(_)))
-            {
-                finished = true;
-            }
-        }
-        if events.is_empty() && !finished {
-            return;
-        }
-        let mut start_stream = false;
-        for event in events {
-            match event {
-                TikTokEvent::Stage(stage) => self.tiktok_state = TikTokState::Working { stage },
-                TikTokEvent::Ready(room) => {
-                    let server = room.server.clone();
-                    let key = room.key.clone();
-                    // Through switch_service: the target it replaces is kept in its own profile.
-                    self.config.stream.switch_service(StreamService::TikTokLive);
-                    self.config.stream.server = server.clone();
-                    self.config.stream.key = key.clone();
-                    if let Some(dialog) = &mut self.settings {
-                        dialog.draft.stream.switch_service(StreamService::TikTokLive);
-                        dialog.draft.stream.server = server;
-                        dialog.draft.stream.key = key;
-                    }
-                    self.tiktok_state = TikTokState::Ready { room, at: Instant::now() };
-                    self.set_status(
-                        tr!(
-                            "Clave de TikTok lista. Inicia la transmisión en los próximos 5 minutos.",
-                            "TikTok stream key ready. Start streaming within 5 minutes."
-                        ),
-                        None,
-                        false,
-                    );
-                    start_stream = self.tiktok_then_stream;
-                }
-                TikTokEvent::Failed(error) => {
-                    self.tiktok_state = TikTokState::Failed(error.clone());
-                    self.set_status(
-                        tr!("TikTok: {}", "TikTok: {}", error),
-                        None,
-                        true,
-                    );
-                }
-            }
-        }
-        if finished {
-            self.tiktok_job = None;
-            if matches!(&self.tiktok_state, TikTokState::Working { .. }) {
-                self.tiktok_state = TikTokState::Idle;
-            }
-        }
-        ctx.request_repaint();
-        if start_stream {
-            self.tiktok_then_stream = false;
-            // Start Streaming opened this dialog only to show the sign-in.
-            if self.settings.as_ref().is_some_and(|dialog| dialog.page == SettingsPage::Stream) {
-                self.settings = None;
-                self.sync_hotkeys();
-            }
-            self.start_streaming(ctx);
-        }
-    }
-
-    /// The TikTok block's texts and state, for the settings page.
-    fn tiktok_view(&self) -> TikTokView {
-        let busy = self.tiktok_job.is_some();
-        match &self.tiktok_state {
-            TikTokState::Idle => TikTokView {
-                busy,
-                ready: false,
-                error: false,
-                status: tr!(
-                    "Inicia sesión para obtener la clave automáticamente.",
-                    "Log in to get the stream key automatically."
-                )
-                .to_owned(),
-                detail: tr!(
-                    "Se abre una ventana de Microsoft Edge. La cuenta necesita acceso a LIVE y la clave se rellena aquí al terminar.",
-                    "A Microsoft Edge window opens. The account needs LIVE access and the key is filled in here when done."
-                )
-                .to_owned(),
-            },
-            TikTokState::Working { stage } => TikTokView {
-                busy,
-                ready: false,
-                error: false,
-                status: match stage {
-                    TikTokStage::Opening => {
-                        tr!("Abriendo Microsoft Edge…", "Opening Microsoft Edge…").to_owned()
-                    }
-                    TikTokStage::WaitingForLogin => {
-                        tr!("Esperando el inicio de sesión en TikTok…", "Waiting for the TikTok sign-in…").to_owned()
-                    }
-                    TikTokStage::CreatingRoom => {
-                        tr!("Creando la sala en vivo…", "Creating the live room…").to_owned()
-                    }
-                },
-                detail: tr!(
-                    "Termina de iniciar sesión en la ventana de Edge. Esta ventana sigue esperando.",
-                    "Finish signing in in the Edge window. This window keeps waiting."
-                )
-                .to_owned(),
-            },
-            TikTokState::Ready { room, at } => {
-                let expired = at.elapsed() > Duration::from_secs(4 * 60 + 30);
-                TikTokView {
-                    busy,
-                    ready: !expired,
-                    error: false,
-                    status: if expired {
-                        tr!("La clave puede haber caducado. Obtén una nueva.", "The key may have expired. Get a new one.").to_owned()
-                    } else {
-                        tr!("Clave de transmisión lista.", "Stream key ready.").to_owned()
-                    },
-                    detail: room.share_url.clone().unwrap_or_else(|| {
-                        tr!(
-                            "El servidor y la clave ya están rellenos; pulsa Aceptar y luego Iniciar transmisión.",
-                            "The server and key are filled in; press OK and then Start Streaming."
-                        )
-                        .to_owned()
-                    }),
-                }
-            }
-            TikTokState::Failed(error) => TikTokView {
-                busy,
-                ready: false,
-                error: true,
-                status: error.clone(),
-                detail: tr!(
-                    "Vuelve a intentarlo, o usa Personalizado (RTMP / RTMPS) con la clave del TikTok LIVE Center.",
-                    "Try again, or use Custom (RTMP / RTMPS) with the key from TikTok LIVE Center."
-                )
-                .to_owned(),
-            },
-        }
     }
 
     fn apply_settings(&mut self, new: Config) {
@@ -3027,16 +2708,6 @@ impl App {
         }
         // A recording may have started or stopped since the dialog opened.
         self.sync_hotkeys();
-        // Read before the dialog borrows the app: the TikTok block shows the login's progress.
-        let tiktok = self
-            .settings
-            .as_ref()
-            .filter(|dialog| {
-                dialog.page == SettingsPage::Stream && dialog.draft.stream.service == StreamService::TikTokLive
-            })
-            .map(|_| self.tiktok_view());
-        let mut tiktok_action = None;
-        let mut refresh_catalog = false;
         let Some(dialog) = &mut self.settings else { return };
         let recording = matches!(self.rec, RecState::Active { .. });
         // Read before the dialog runs: Escape there ends the wait for a hotkey, and must not then
@@ -3050,7 +2721,6 @@ impl App {
                 ui.heading(tr!("Ajustes", "Settings"));
                 ui.add_space(8.0);
                 // Fixed body size: a modal has unbounded height, so nothing may grow to fill it.
-                // The stream page carries the TikTok block on top of its two grids.
                 let body = if dialog.page == SettingsPage::Stream { 452.0 } else { 356.0 };
                 ui.horizontal_top(|ui| {
                     ui.allocate_ui_with_layout(vec2(130.0, body), Layout::top_down(Align::Min), |ui| {
@@ -3085,7 +2755,6 @@ impl App {
                                     &self.system_devices,
                                     &self.mic_devices,
                                     frame,
-                                    TikTokPage { view: tiktok.as_ref(), action: &mut tiktok_action, state: &mut self.tiktok_ui, refresh_catalog: &mut refresh_catalog },
                                 );
                             });
                         });
@@ -3107,23 +2776,6 @@ impl App {
         if response.should_close() && decision.is_none() && !capturing {
             decision = Some(false);
         }
-        if refresh_catalog {
-            self.tiktok_ui.refresh(ctx);
-        }
-        if let Some(action) = tiktok_action {
-            match action {
-                TikTokAction::Login => {
-                    // The room as set in the dialog: its title, topic and game.
-                    let request = self
-                        .settings
-                        .as_ref()
-                        .map(|dialog| tiktok::RoomRequest::from_config(&dialog.draft.stream))
-                        .unwrap_or_default();
-                    self.start_tiktok(ctx, request);
-                }
-                TikTokAction::Cancel => self.cancel_tiktok(),
-            }
-        }
         match decision {
             Some(true) => {
                 let draft = self.settings.take().expect("dialog is open").draft;
@@ -3131,8 +2783,6 @@ impl App {
                 self.sync_hotkeys();
             }
             Some(false) => {
-                // The dialog is the only place that shows the login: closing it abandons the wait.
-                self.cancel_tiktok();
                 self.settings = None;
                 self.sync_hotkeys();
             }
@@ -3143,15 +2793,11 @@ impl App {
     /// The question about Start / Stop Streaming, if one is open: Confirm or Cancel (Escape).
     fn confirm_dialog(&mut self, ctx: &egui::Context) {
         let Some(confirm) = self.confirm else { return };
-        let tiktok = self.config.stream.service == StreamService::TikTokLive;
         let stream = &self.config.stream;
         let (title, body, ok): (String, Vec<String>, &str) = match confirm {
             Confirm::StartStream => (tr!("¿Iniciar la transmisión?", "Start streaming?").to_owned(), Vec::new(), tr!("Confirmar", "Confirm")),
             Confirm::StopStream => {
-                let mut body = vec![tr!("Los espectadores dejarán de ver la transmisión.", "Viewers will stop seeing the stream.").to_owned()];
-                if tiktok {
-                    body.push(tr!("También se cerrará la sala del LIVE de TikTok.", "The TikTok LIVE room will also be closed.").to_owned());
-                }
+                let body = vec![tr!("Los espectadores dejarán de ver la transmisión.", "Viewers will stop seeing the stream.").to_owned()];
                 (tr!("¿Detener la transmisión?", "Stop streaming?").to_owned(), body, tr!("Confirmar", "Confirm"))
             }
             Confirm::StreamConflict(c) if !c.codec.streamable() => (
@@ -3338,24 +2984,13 @@ fn file_dialog(frame: &eframe::Frame) -> rfd::FileDialog {
     if cfg!(windows) { dialog.set_parent(frame) } else { dialog }
 }
 
-/// What the Stream page needs for TikTok LIVE: the session as shown, the action the user asked
-/// for, the page's own state, and whether the category list should be fetched again.
-struct TikTokPage<'a> {
-    view: Option<&'a TikTokView>,
-    action: &'a mut Option<TikTokAction>,
-    state: &'a mut tiktok_ui::TikTokUi,
-    refresh_catalog: &'a mut bool,
-}
-
 fn settings_page(
     ui: &mut egui::Ui,
     dialog: &mut SettingsDialog,
     system: &[Device],
     mic: &[Device],
     frame: &eframe::Frame,
-    tiktok_page: TikTokPage<'_>,
 ) {
-    let TikTokPage { view: tiktok, action: tiktok_action, state: tiktok_ui, refresh_catalog } = tiktok_page;
     let SettingsDialog { draft: c, page, capturing, show_stream_key, source } = dialog;
     let source = *source;
     let grid = |id: &str| egui::Grid::new(id).num_columns(2).spacing([16.0, 10.0]);
@@ -3451,47 +3086,7 @@ fn settings_page(
                     }
                 });
                 ui.end_row();
-                if c.stream.service == StreamService::TikTokLive {
-                    ui.label(tr!("Título del directo", "Live Title"));
-                    ui.add(
-                        egui::TextEdit::singleline(&mut c.stream.tiktok_title)
-                            .hint_text("Live")
-                            .desired_width(280.0),
-                    )
-                    .on_hover_text(tr!(
-                        "El título con el que se crea la sala en TikTok.",
-                        "The title the TikTok room is created with."
-                    ));
-                    ui.end_row();
-                    tiktok_ui::topic_rows(ui, &mut c.stream, tiktok_ui, refresh_catalog);
-                }
             });
-            if c.stream.service == StreamService::TikTokLive {
-                ui.add_space(4.0);
-                group_title(ui, "TikTok LIVE");
-                if let Some(view) = tiktok {
-                    ui.horizontal(|ui| {
-                        if view.busy {
-                            ui.spinner();
-                            if ui.button(tr!("Cancelar", "Cancel")).clicked() {
-                                *tiktok_action = Some(TikTokAction::Cancel);
-                            }
-                        } else {
-                            let text = if view.error {
-                                tr!("Reintentar", "Retry")
-                            } else {
-                                tr!("Iniciar sesión y obtener la clave", "Sign In and Get the Key")
-                            };
-                            if toned_button(ui, Tone::Primary, text, Vec2::ZERO).clicked() {
-                                *tiktok_action = Some(TikTokAction::Login);
-                            }
-                        }
-                        let color = if view.error { RED } else if view.ready { GREEN } else { TEXT };
-                        ui.add(egui::Label::new(RichText::new(&view.status).small().color(color)).wrap());
-                    });
-                    ui.add(egui::Label::new(RichText::new(&view.detail).small().color(TEXT_SECONDARY)).wrap());
-                }
-            }
             ui.add_space(8.0);
             group_title(ui, tr!("Codificación en vivo", "Live Encoding"));
             grid("stream_encoding").show(ui, |ui| {
@@ -4746,13 +4341,8 @@ mod tests {
             saved_settings: String::new(),
             settings_checked: Instant::now(),
             settings_error: None,
-            tiktok_job: None,
-            tiktok_end: None,
-            tiktok_state: TikTokState::Idle,
-            tiktok_ui: Default::default(),
             profile_ui: Default::default(),
             font_ui: Default::default(),
-            tiktok_then_stream: false,
             camera_ended_shown: false,
             meters: Vec::new(),
             meter_last: Instant::now(),
@@ -5406,8 +4996,7 @@ mod tests {
         let pages = [SettingsPage::General, SettingsPage::Stream, SettingsPage::Output, SettingsPage::Audio, SettingsPage::Video, SettingsPage::Hotkeys];
         // The Hotkeys page also while its first and push-to-talk rows wait for a key, and while a second
         // combination is being added (row 14: push-to-talk's).
-        // The Stream page also with TikTok LIVE chosen (its category and game rows), and the Output
-        // and Video pages with HEVC, a split, a custom size and 120 fps (their notes).
+        // The Output and Video pages with HEVC, a split, a custom size and 120 fps (their notes).
         let cases = pages.map(|page| (page, None, false)).into_iter().chain([
             (SettingsPage::Hotkeys, Some(0), false),
             (SettingsPage::Hotkeys, Some(6), false),
@@ -5418,9 +5007,6 @@ mod tests {
         ]);
         let cases: Vec<_> = cases.collect();
         let mut other = Config::default();
-        other.stream.switch_service(StreamService::TikTokLive);
-        other.stream.tiktok_game_tag_id = Some(1);
-        other.stream.tiktok_game_tag_name = "Mobile Legends: Bang Bang".into();
         (other.video_codec, other.split_mode, other.resolution, other.fps) = (VideoCodec::Hevc, crate::config::SplitMode::BY_SIZE, Resolution::CUSTOM_DEFAULT, 120);
         other.recording_bitrate_kbps = Some(30_000);
         other.post_upscale.enabled = true;

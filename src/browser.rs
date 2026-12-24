@@ -433,9 +433,18 @@ mod win {
         }
     }
 
-    /// Microsoft Edge, as the TikTok login finds it, or Chrome when Edge is missing.
+    /// Microsoft Edge's executable, where its installer puts it.
+    fn edge_path() -> Option<PathBuf> {
+        ["ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"]
+            .iter()
+            .filter_map(std::env::var_os)
+            .map(|base| PathBuf::from(base).join("Microsoft").join("Edge").join("Application").join("msedge.exe"))
+            .find(|p| p.is_file())
+    }
+
+    /// Microsoft Edge, or Chrome when Edge is missing.
     fn browser_path() -> Option<PathBuf> {
-        crate::tiktok::edge_path().or_else(|| {
+        edge_path().or_else(|| {
             ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
                 .iter()
                 .filter_map(std::env::var_os)
