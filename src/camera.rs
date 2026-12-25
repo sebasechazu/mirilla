@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use crate::i18n::tr;
@@ -157,6 +157,7 @@ pub struct CameraFrame {
 }
 
 type Sink = Box<dyn Fn(&CameraFrame) + Send>;
+type Close = Box<dyn FnOnce() + Send>;
 
 pub struct CameraShared {
     pub latest: Mutex<Option<Arc<CameraFrame>>>,
@@ -166,6 +167,10 @@ pub struct CameraShared {
     pub sink: Mutex<Option<Sink>>,
     /// Set while the window is not shown: pictures are kept but do not wake it.
     pub hidden: AtomicBool,
+    /// When the last picture came.
+    pub(crate) last: Mutex<Option<Instant>>,
+    /// Closes the camera from another thread, which wakes a capture waiting for a picture.
+    close: Mutex<Option<Close>>,
     /// The camera is open: stopping its thread takes a moment. Before (on Linux, while the user
     /// is asked for access) it could take any time.
     opened: AtomicBool,
@@ -175,6 +180,9 @@ pub struct CameraShared {
 pub struct Camera {
     pub shared: Arc<CameraShared>,
     thread: Option<JoinHandle<()>>,
+    pub(crate) started: Instant,
+    /// Times it was opened again since its last picture.
+    pub(crate) tries: u32,
     /// Disconnected when the thread has ended.
     ended: Receiver<()>,
 }
@@ -182,6 +190,18 @@ pub struct Camera {
 /// How long removing a camera waits for it to close. It closes within a picture or two, but a
 /// driver that stops sending pictures without an error leaves it waiting for the next one.
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
+
+/// A camera that was sending pictures and sends none for this long is stuck.
+const SILENCE: Duration = Duration::from_secs(3);
+/// Opening one can take several seconds before its first picture.
+const OPENING: Duration = Duration::from_secs(10);
+/// How many times in a row a stuck camera is opened again.
+pub(crate) const TRIES: u32 = 3;
+
+/// Why a camera that is given up on is said to have stopped.
+fn stopped_sending() -> String {
+    tr!("la cámara dejó de enviar imágenes", "the camera stopped sending pictures").to_owned()
+}
 
 impl Camera {
     pub fn start(device: String, repaint: Option<eframe::egui::Context>) -> Self {
@@ -201,6 +221,8 @@ impl Camera {
             error: Mutex::new(None),
             sink: Mutex::new(None),
             hidden: AtomicBool::new(false),
+            last: Mutex::new(None),
+            close: Mutex::new(None),
             opened: AtomicBool::new(opened),
             stop: AtomicBool::new(false),
         });
@@ -214,13 +236,57 @@ impl Camera {
                     let result = capture(&shared, repaint.as_ref());
                     if !shared.stopped() {
                         // Unplugged, access taken away, or the stream ended: no picture to keep.
-                        let why = result.err().unwrap_or_else(|| tr!("la cámara dejó de enviar imágenes", "the camera stopped sending pictures").to_owned());
+                        let why = result.err().unwrap_or_else(stopped_sending);
                         shared.end(why, repaint.as_ref());
                     }
                 }
             })
             .expect("spawn camera thread");
-        Self { shared, thread: Some(thread), ended }
+        Self { shared, thread: Some(thread), ended, started: Instant::now(), tries: 0 }
+    }
+
+    /// Whether it should be opened again: it is stuck, or opening it again failed a while ago.
+    pub fn stuck(&self, now: Instant) -> bool {
+        let last = *self.shared.last.lock().unwrap();
+        let since = |at: Instant| now.saturating_duration_since(at);
+        match (self.shared.ended(), last) {
+            (false, Some(at)) => since(at) > SILENCE,
+            (false, None) => since(self.started) > OPENING,
+            (true, None) => self.tries > 0 && since(self.started) > SILENCE,
+            (true, Some(_)) => false,
+        }
+    }
+
+    /// Whether it is being opened again, with tries left: failing now is not the end yet.
+    pub fn retrying(&self) -> bool {
+        (1..TRIES).contains(&self.tries)
+    }
+
+    /// Opens `device` in place of `old`, the same camera, stuck. The old one is closed first, on
+    /// the new one's thread: a driver that does not answer must not freeze the window.
+    pub fn reopen(old: Self, device: String, repaint: Option<eframe::egui::Context>) -> Self {
+        let tries = old.tries + 1;
+        let opened = !crate::platform::camera::OPENING_ASKS_USER;
+        let capture = move |shared: &CameraShared, repaint: Option<&eframe::egui::Context>| {
+            let close = old.shared.close.lock().unwrap().take();
+            if let Some(close) = close {
+                close();
+            }
+            drop(old);
+            if shared.stopped() {
+                return Ok(());
+            }
+            crate::platform::camera::capture(&device, shared, repaint)
+        };
+        let mut camera = Self::start_with(capture, opened, repaint);
+        camera.tries = tries;
+        camera
+    }
+
+    /// Leaves a stuck camera for good: its last picture goes, and the user is told why.
+    pub fn give_up(&self) {
+        self.shared.stop.store(true, Ordering::Relaxed);
+        self.shared.end(stopped_sending(), None);
     }
 }
 
@@ -228,6 +294,12 @@ impl CameraShared {
     /// Whether the capture thread should stop.
     pub(crate) fn stopped(&self) -> bool {
         self.stop.load(Ordering::Relaxed)
+    }
+
+    /// Called by the capture with how to close the camera once it is open, and with nothing once
+    /// it is done with it.
+    pub(crate) fn set_close(&self, close: Option<Close>) {
+        *self.close.lock().unwrap() = close;
     }
 
     /// Called by the capture once the camera is open (the user has answered).
@@ -252,6 +324,7 @@ impl CameraShared {
 
     /// A captured picture: to the recording (if any), then to the preview.
     pub(crate) fn deliver(&self, frame: CameraFrame, repaint: Option<&eframe::egui::Context>) {
+        *self.last.lock().unwrap() = Some(Instant::now());
         if let Some(sink) = self.sink.lock().unwrap().as_ref() {
             sink(&frame);
         }
@@ -461,5 +534,59 @@ mod tests {
         assert_eq!(resize(&flat, (4, 3), (7, 5)), [10, 20, 30, 255].repeat(7 * 5));
         let img: Vec<u8> = (0..16).collect();
         assert_eq!(resize(&img, (2, 2), (2, 2)), img);
+    }
+
+    #[test]
+    fn a_camera_that_goes_silent_is_stuck() {
+        // A camera that runs until it is removed, without ever sending a picture.
+        let camera = Camera::start_with(
+            |shared, _| {
+                while !shared.stopped() {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                Ok(())
+            },
+            true,
+            None,
+        );
+        let started = camera.started;
+        assert!(!camera.stuck(started + Duration::from_secs(5)), "opening takes a while");
+        assert!(camera.stuck(started + Duration::from_secs(11)), "no picture at all");
+        camera.shared.deliver(picture(), None);
+        assert!(!camera.stuck(Instant::now() + Duration::from_secs(1)), "it just sent one");
+        assert!(camera.stuck(Instant::now() + Duration::from_secs(4)), "silent for too long");
+        camera.give_up();
+        assert!(camera.shared.ended(), "the user is not told");
+        assert!(camera.shared.latest.lock().unwrap().is_none(), "its last picture would stay frozen");
+        assert!(!camera.stuck(Instant::now() + Duration::from_secs(60)), "given up on");
+    }
+
+    #[test]
+    fn opening_a_stuck_camera_again_closes_it_first_without_waiting() {
+        // Waiting for a picture that never comes, without looking at whether it should stop.
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let closed = Arc::new(AtomicBool::new(false));
+        let camera = Camera::start_with(
+            {
+                let closed = closed.clone();
+                move |_, _| {
+                    let _ = released.recv_timeout(Duration::from_secs(10));
+                    closed.store(true, Ordering::Relaxed);
+                    Ok(())
+                }
+            },
+            true,
+            None,
+        );
+        camera.shared.set_close(Some(Box::new(move || {
+            let _ = release.send(());
+        })));
+        let reopened = Instant::now();
+        let camera = Camera::reopen(camera, "none".into(), None);
+        assert!(reopened.elapsed() < Duration::from_millis(500), "the window froze for {:?}", reopened.elapsed());
+        assert_eq!(camera.tries, 1);
+        assert!(camera.retrying(), "failing now is not the end yet");
+        wait_for(|| closed.load(Ordering::Relaxed));
+        assert!(closed.load(Ordering::Relaxed), "the old camera is still open");
     }
 }

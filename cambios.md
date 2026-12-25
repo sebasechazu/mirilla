@@ -95,7 +95,12 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 25/12/2026 | El chat de Twitch se conecta con un botón y un código. El ID de Mirilla en Twitch va adentro del programa ([cómo](PRODUCT.md#la-cuenta-de-twitch)) | Hecho |
 | 25/12/2026 | El chat vacío de la ventanita lleva a conectar la cuenta, también en vivo | Hecho |
 | 25/12/2026 | Conectar el chat, paso por paso, en la maqueta | Hecho |
-| 25/12/2026 | Probar el chat y las cuatro alertas con una cuenta real | Por definir |
+| 25/12/2026 | Probar el chat de Twitch con una cuenta real: conecta y muestra los mensajes | Hecho |
+| 25/12/2026 | Probar las cuatro alertas de Twitch con una cuenta real | Por definir |
+| 25/12/2026 | Los controles de la ventanita se cierran solos a los 5 segundos sin el puntero encima. El chat no | Hecho |
+| 25/12/2026 | Toda la ventanita, translúcida, para ver un poco lo de atrás | Hecho |
+| 25/12/2026 | El chat, más espaciado y sin la etiqueta de la plataforma en cada mensaje | Hecho |
+| 25/12/2026 | Transmitir Valorant, que usa Vanguard: anduvo sin problemas | Hecho |
 
 ## Mejoras
 

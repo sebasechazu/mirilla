@@ -226,6 +226,9 @@ La ventanita es una tirita de una sola línea que abre lo que se le pide, y nada
 
 - Tocar una zona abre su parte, y tocarla de nuevo la cierra. Pueden estar las dos abiertas, pero un toque nunca
   abre las dos.
+- Los controles se cierran solos a los 5 segundos de sacar el puntero de la ventanita. El chat no: abierto sirve para ver
+  quién escribe.
+- Toda la ventanita es translúcida (80 % opaca), para dejar ver un poco del juego.
 - La tirita está siempre a la vista y no cambia de lugar. Las partes se abren hacia abajo o, si está en la mitad de
   abajo de la pantalla, hacia arriba.
 - La zona abierta queda marcada. Con el chat abierto la campanita no cuenta.
@@ -243,8 +246,8 @@ Lo que tapa en la maqueta, sobre una pantalla de 1920×1080:
 | --- | --- | --- |
 | La tirita sola | 0,5 % | 0,3 % |
 | Con los controles | 3,4 % | 3,2 % |
-| Con el chat | 5,5 % | – |
-| Con las dos partes | 8,4 % | – |
+| Con el chat | 6,1 % | – |
+| Con las dos partes | 9,0 % | – |
 
 ## La ventanita sobre el juego
 

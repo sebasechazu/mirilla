@@ -822,11 +822,37 @@ impl App {
         self.camera.as_ref().filter(|c| !c.shared.ended()).and(self.config.camera.as_ref()).map(|c| c.place)
     }
 
+    /// A camera that stops sending pictures without an error leaves its last one frozen: it is
+    /// opened again, and after a few times in vain it counts as stopped.
+    fn watch_camera(&mut self, ctx: &egui::Context) {
+        let Some(camera) = &mut self.camera else { return };
+        if camera.tries > 0 && camera.shared.last.lock().unwrap().is_some() {
+            camera.tries = 0;
+            self.diag.log("La cámara volvió a mandar imágenes");
+        }
+        if !camera.stuck(Instant::now()) {
+            return;
+        }
+        if camera.tries >= camera::TRIES {
+            if !camera.shared.ended() {
+                camera.give_up();
+            }
+            return;
+        }
+        let Some(device) = self.config.camera.as_ref().map(|c| c.device.clone()) else { return };
+        let Some(old) = self.camera.take() else { return };
+        self.diag.log(format!("La cámara dejó de mandar imágenes: se abre de nuevo ({} de {})", old.tries + 1, camera::TRIES));
+        self.camera = Some(Camera::reopen(old, device, Some(ctx.clone())));
+        // Its last picture stays meanwhile.
+        self.camera_seq = Some(0);
+        self.connect_camera();
+    }
+
     /// A camera that stopped by itself (unplugged, say): its picture leaves a recording going on,
     /// and the user is told once.
     fn camera_ended(&mut self) {
         let Some(camera) = &self.camera else { return };
-        if !camera.shared.ended() || self.camera_ended_shown {
+        if !camera.shared.ended() || camera.retrying() || self.camera_ended_shown {
             return;
         }
         self.camera_ended_shown = true;
@@ -1816,6 +1842,7 @@ impl App {
         if cfg!(windows) {
             self.push_composition(ctx);
         }
+        self.watch_camera(ctx);
         self.camera_ended();
         self.cpu.update();
         self.update_telemetry();
@@ -2490,6 +2517,9 @@ impl App {
         };
         let ppp = ctx.pixels_per_point();
         let shape = self.overlay.shape(&view);
+        if let Some(window) = self.native_window {
+            crate::platform::sys::set_floating(window, true);
+        }
         place_bar(self.native_window, &mut self.overlay, &shape);
         let action = overlay_ui::draw_overlay(ui, &mut self.overlay, &view, &shape, ppp);
         // Se la lleva el puntero: la ventana se mueve ya, sin esperar al próximo cuadro.
@@ -2536,7 +2566,7 @@ impl App {
             let ok = crate::platform::sys::exclude_from_capture(window, true);
             self.capture_excluded = true;
             self.overlay.capture_hidden_ok = ok;
-            crate::platform::sys::set_no_activate(window, true);
+            crate::platform::sys::set_floating(window, true);
             self.overlay.monitor = crate::platform::sys::monitor_area(window, None);
             self.overlay.animated = crate::platform::sys::animations_enabled();
         }
@@ -2556,7 +2586,7 @@ impl App {
     fn become_big(&mut self, ctx: &egui::Context, geometry: Option<PrepareGeometry>) {
         if let Some(window) = self.native_window {
             crate::platform::sys::whole_window(window);
-            crate::platform::sys::set_no_activate(window, false);
+            crate::platform::sys::set_floating(window, false);
         }
         self.overlay.applied = None;
         ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::Normal));
@@ -5038,5 +5068,56 @@ mod tests {
         app.poll_twitch();
         assert!(app.twitch_worker.is_none() && !app.config.twitch.has_credentials());
         assert!(matches!(code(&app), SignIn::Failed(_)));
+    }
+
+    #[test]
+    fn a_silent_camera_is_opened_again_before_giving_up() {
+        let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut app = test_app();
+        app.config.camera = Some(CameraConfig { device: "none".into(), name: "none".into(), place: Place::default() });
+        // A camera that runs until it is removed, without sending a picture.
+        app.camera = Some(Camera::start_with(
+            |shared: &crate::camera::CameraShared, _| {
+                while !shared.stopped() {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                Ok(())
+            },
+            true,
+            None,
+        ));
+        let ago = || Instant::now().checked_sub(Duration::from_secs(4)).unwrap();
+        *app.camera.as_ref().unwrap().shared.last.lock().unwrap() = Some(ago());
+        let ctx = egui::Context::default();
+        app.watch_camera(&ctx);
+        app.camera_ended();
+        assert_eq!(app.camera.as_ref().unwrap().tries, 1);
+        assert!(app.status.is_none(), "failing once is not the end yet");
+
+        // It could not be opened again: once it has ended, a while later it is tried once more.
+        for expected in [2, 3] {
+            let at = Instant::now();
+            while !app.camera.as_ref().unwrap().shared.ended() && at.elapsed() < Duration::from_secs(5) {
+                thread::sleep(Duration::from_millis(5));
+            }
+            app.camera.as_mut().unwrap().started = ago();
+            app.watch_camera(&ctx);
+            app.camera_ended();
+            assert_eq!(app.camera.as_ref().unwrap().tries, expected);
+            assert!(app.status.is_none(), "still trying ({expected})");
+        }
+
+        let at = Instant::now();
+        while !app.camera.as_ref().unwrap().shared.ended() && at.elapsed() < Duration::from_secs(5) {
+            thread::sleep(Duration::from_millis(5));
+        }
+        app.watch_camera(&ctx);
+        app.camera_ended();
+        assert!(app.camera_ended_shown, "the user is not told");
+        assert!(app.status.as_ref().is_some_and(|s| s.error), "no error is shown");
+        // Nothing more is tried.
+        app.watch_camera(&ctx);
+        app.camera_ended();
+        assert_eq!(app.camera.as_ref().unwrap().tries, 3);
     }
 }

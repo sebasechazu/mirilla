@@ -93,7 +93,13 @@ pub const OPENING_ASKS_USER: bool = false;
 
 /// Captures from `device` until asked to stop, handing every picture to `shared`.
 pub fn capture(device: &str, shared: &CameraShared, repaint: Option<&eframe::egui::Context>) -> Result<(), String> {
-    with_media_foundation(|| capture_loop(device, shared, repaint)).map_err(|e| e.to_string())
+    with_media_foundation(|| {
+        let result = capture_loop(device, shared, repaint);
+        // Let go before Media Foundation shuts down.
+        shared.set_close(None);
+        result
+    })
+    .map_err(|e| e.to_string())
 }
 
 fn capture_loop(device: &str, shared: &CameraShared, repaint: Option<&eframe::egui::Context>) -> windows::core::Result<()> {
@@ -101,6 +107,11 @@ fn capture_loop(device: &str, shared: &CameraShared, repaint: Option<&eframe::eg
     let activate = devices()?.into_iter().find(|a| link(a).as_deref() == Some(device)).ok_or_else(not_found)?;
     unsafe {
         let source: IMFMediaSource = activate.ActivateObject()?;
+        let closing = super::encoder::Com(source.clone());
+        shared.set_close(Some(Box::new(move || {
+            let closing = closing;
+            let _ = closing.0.Shutdown();
+        })));
         let mut attributes = None;
         MFCreateAttributes(&mut attributes, 1)?;
         let attributes = attributes.expect("MFCreateAttributes returned nothing");

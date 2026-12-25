@@ -26,8 +26,10 @@ const SIGN: f32 = 30.0;
 const CHAT_ZONE: f32 = 90.0;
 const CONTROLS: f32 = 142.0;
 const NOTICE: f32 = 40.0;
-const MESSAGE: f32 = 59.0;
+const MESSAGE: f32 = 66.0;
 const MESSAGES: usize = 4;
+/// Segundos sin el puntero encima hasta que los controles se cierran solos.
+const IDLE: f64 = 5.0;
 /// Las escenas que se ven juntas en la lista, y lo que ocupa cada renglón de dos.
 const CELLS: usize = 6;
 const CELL: f32 = 52.0;
@@ -138,6 +140,8 @@ pub(super) struct OverlayState {
     pub saved_prepare: Option<PrepareGeometry>,
     /// Last mode applied to the OS viewport so commands are only sent on transitions.
     pub applied_mode: OverlayMode,
+    /// Desde cuándo los controles están abiertos sin el puntero encima, en la hora de egui.
+    pub idle_since: Option<f64>,
     /// La pantalla en la que está la ventanita, en píxeles, y cuántos mide uno de la maqueta.
     pub monitor: Option<[i32; 4]>,
     pub unit: f32,
@@ -193,6 +197,17 @@ impl OverlayState {
     pub(super) fn toggle_controls(&mut self) {
         self.controls_open = !self.controls_open;
         (self.scenes_open, self.asking_to_end) = (false, false);
+    }
+
+    /// Cierra los controles que quedaron abiertos sin el puntero encima. El chat no: abierto sirve
+    /// para ver quién escribe.
+    pub(super) fn close_idle_controls(&mut self, pointed: bool, now: f64) {
+        if !self.controls_open || pointed {
+            self.idle_since = None;
+        } else if now - *self.idle_since.get_or_insert(now) >= IDLE {
+            self.idle_since = None;
+            self.toggle_controls();
+        }
     }
 
     pub(super) fn toggle_chat(&mut self, streaming: bool) {
@@ -415,6 +430,8 @@ pub(super) fn draw_overlay(ui: &mut egui::Ui, state: &mut OverlayState, view: &B
             draw_chat(ui, view, points(rect), k, &mut action);
         }
     });
+    let (pointed, now) = ui.input(|i| (i.pointer.latest_pos().is_some(), i.time));
+    state.close_idle_controls(pointed, now);
     action
 }
 
@@ -653,14 +670,17 @@ fn draw_chat(ui: &mut egui::Ui, view: &BarView<'_>, rect: Rect, k: f32, action: 
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             // Los mensajes cortos quedan contra el borde de abajo, como en un chat.
             for message in view.chat_messages {
-                let (row, _) = ui.allocate_exact_size(vec2(room.width(), 24.0 * k), Sense::hover());
+                let (row, _) = ui.allocate_exact_size(vec2(room.width(), 22.0 * k), Sense::hover());
                 let d = Draw { ui, at: row.min, k };
-                let chip = d.rect(0.75, 0.75, 58.5, 20.5);
-                ui.painter().rect_stroke(chip, 6.0 * k, Stroke::new(1.5 * k, TWITCH), StrokeKind::Middle);
-                d.text((30.0, 11.0), Align2::CENTER_CENTER, "Twitch", FontId::proportional(14.0), TWITCH, 58.0);
-                d.text((70.0, 11.0), Align2::LEFT_CENTER, &message.user, bold_font(17.0), TEXT, 300.0);
-                ui.add(egui::Label::new(RichText::new(&message.text).size(18.0 * k).color(TEXT)).wrap().selectable(false));
-                ui.add_space(9.0 * k);
+                d.text((0.0, 11.0), Align2::LEFT_CENTER, &message.user, bold_font(16.0), TWITCH, 372.0);
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(&message.text).size(18.0 * k).color(TEXT).line_height(Some(26.0 * k)).extra_letter_spacing(0.4 * k),
+                    )
+                    .wrap()
+                    .selectable(false),
+                );
+                ui.add_space(16.0 * k);
             }
         });
 }
@@ -711,6 +731,22 @@ mod tests {
         assert!(!s.controls_open && s.chat_open);
         s.toggle_chat(true);
         assert!(!s.controls_open && !s.chat_open);
+    }
+
+    #[test]
+    fn idle_controls_close_by_themselves_and_the_chat_stays() {
+        let mut s = state();
+        s.toggle_controls();
+        s.toggle_chat(true);
+        s.close_idle_controls(false, 10.0);
+        s.close_idle_controls(false, 14.9);
+        assert!(s.controls_open && s.chat_open);
+        s.close_idle_controls(true, 15.0);
+        s.close_idle_controls(false, 16.0);
+        s.close_idle_controls(false, 20.9);
+        assert!(s.controls_open && s.chat_open, "the count starts again with the pointer on top");
+        s.close_idle_controls(false, 21.0);
+        assert!(!s.controls_open && s.chat_open);
     }
 
     #[test]
