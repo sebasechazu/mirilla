@@ -917,11 +917,10 @@ mod tests {
 
     #[test]
     fn floating_keeps_the_window_out_of_captures() {
-        use windows::Win32::Foundation::COLORREF;
         use windows::Win32::System::LibraryLoader::GetModuleHandleW;
         use windows::Win32::UI::WindowsAndMessaging::{
             CreateWindowExW, DestroyWindow, GWL_EXSTYLE, GetLayeredWindowAttributes, GetWindowDisplayAffinity, GetWindowLongPtrW,
-            LAYERED_WINDOW_ATTRIBUTES_FLAGS, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_POPUP,
+            WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_POPUP,
         };
         use windows::core::{PCWSTR, w};
         let instance = unsafe { GetModuleHandleW(None) }.expect("the module of this process");
@@ -939,8 +938,8 @@ mod tests {
         set_floating(window.0 as isize, true);
         assert_eq!(affinity(), hidden, "floating must not bring the window back into captures");
         assert_eq!(style() & (WS_EX_NOACTIVATE.0 | WS_EX_LAYERED.0) as isize, (WS_EX_NOACTIVATE.0 | WS_EX_LAYERED.0) as isize);
-        let (mut key, mut alpha, mut flags) = (COLORREF(0), 0u8, LAYERED_WINDOW_ATTRIBUTES_FLAGS(0));
-        unsafe { GetLayeredWindowAttributes(window, &mut key, &mut alpha, &mut flags) }.expect("the opacity is read");
+        let mut alpha = 0u8;
+        unsafe { GetLayeredWindowAttributes(window, None, Some(&mut alpha), None) }.expect("the opacity is read");
         assert_eq!(alpha, 204, "80 %");
         set_floating(window.0 as isize, false);
         assert_eq!(style() & (WS_EX_NOACTIVATE.0 | WS_EX_LAYERED.0) as isize, 0);
