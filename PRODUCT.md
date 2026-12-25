@@ -407,7 +407,7 @@ Leído en el código heredado el 24/12/2026. Cuánto se gana no está medido: ha
 
 ## Plan por etapas
 
-Las etapas 0 a 6 están hechas y la 0.1.0 salió como versión de prueba. De la 7 falta [esto](docs/etapa-7-checklist.md). Lo que
+Las etapas 0 a 6 están hechas y la 0.1.0 sale como versión de prueba. De la 7 falta [esto](docs/etapa-7-checklist.md). Lo que
 sigue es el plan como se escribió antes de programar. Es solo para **Windows**. Los detalles de cada cosa están en las secciones de
 arriba y en [cambios.md](cambios.md).
 

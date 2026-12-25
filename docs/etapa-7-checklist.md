@@ -1,7 +1,7 @@
 # Qué falta probar en Windows
 
 Todo el código de las Etapas 0 a 6 compila y pasa `cargo test`, `cargo clippy` y `cargo build --release` en Windows vía CI.
-La 0.1.0 se publicó el 25/12/2026 como versión de prueba, sin firmar. Esta lista reúne lo que **hay que verificar a mano en
+La 0.1.0 sale como versión de prueba, sin firmar. Esta lista reúne lo que **hay que verificar a mano en
 Windows** antes de sacar una versión que no sea de prueba.
 
 ## 1. Sistemas operativos

@@ -87,9 +87,9 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 25/12/2026 | La pantalla grande, la ventanita y los Ajustes, rehechos como en la maqueta ([cómo](DESIGN.md)) | Hecho |
 | 25/12/2026 | Lo que la maqueta no muestra (foto, repetición, estadísticas, diagnóstico, exportar) queda en un botón «⋯» de la pantalla grande | Hecho |
 | 25/12/2026 | Los Ajustes se guardan al cerrarlos, como en la maqueta, sin Aceptar ni Cancelar | Hecho |
-| 25/12/2026 | Publicar la primera versión, la 0.1.0, como versión de prueba | Hecho |
+| 25/12/2026 | Publicar la primera versión, la 0.1.0, como versión de prueba | Decidido |
 | 25/12/2026 | README como el de un programa de código abierto: qué hace, cómo funciona y dónde bajarla, sin las etapas internas | Hecho |
-| 25/12/2026 | El sitio, con la descarga y la imagen del programa | Hecho |
+| 25/12/2026 | El sitio, con la imagen del programa | Hecho |
 | 25/12/2026 | El historial de RustKam, aparte, en [docs/historial-rustkam.md](docs/historial-rustkam.md) | Hecho |
 | 25/12/2026 | Probar en Windows lo que no se ve en las imágenes: la forma de la ventanita, arrastrarla y que el público no la vea | Por definir |
 
