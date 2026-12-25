@@ -35,7 +35,7 @@ perfiles complejos.
   antes y después.
 - Los textos de la interfaz pasan por `tr!("español", "english")` (definido en `src/i18n.rs`).
 - Lo que se note al usar el programa lleva una línea en [CHANGELOG.md](CHANGELOG.md), en
-  *Sin publicar*.
+  una sección *Sin publicar* arriba de todo.
 - La maqueta interactiva (`docs/maqueta.html`) muestra cómo se ve y cómo se usa Mirilla, y `docs/index.html` es la landing del proyecto. Lo que explica o documenta va en
   [PRODUCT.md](PRODUCT.md) y [cambios.md](cambios.md).
 - El código no usa rustfmt: no reformatees lo que no cambiás.

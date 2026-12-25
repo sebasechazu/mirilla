@@ -193,7 +193,7 @@ Qué hay que cambiar cuando se toque el programa:
 - **`.github/workflows/release.yml`:** el nombre del ejecutable, del instalador y del zip, los títulos y la dirección de las
   licencias. Los nombres tienen que ser los mismos que espera `src/update.rs`.
 - **`installer/`:** nombre, carpeta y un código de actualización propio (`UpgradeCode`), para no reemplazar a RustKam.
-- Hasta entonces, no crear etiquetas `v*`: publicarían una versión con el nombre de RustKam.
+- **Hecho.** `release.yml` publica cada etiqueta `v*` con las notas de su sección en `CHANGELOG.md`.
 
 ### Ocultarse de la captura
 
@@ -407,7 +407,8 @@ Leído en el código heredado el 24/12/2026. Cuánto se gana no está medido: ha
 
 ## Plan por etapas
 
-El programa todavía no empezó a cambiar. Es solo para **Windows**. Los detalles de cada cosa están en las secciones de
+Las etapas 0 a 6 están hechas y la 0.1.0 salió como versión de prueba. De la 7 falta [esto](docs/etapa-7-checklist.md). Lo que
+sigue es el plan como se escribió antes de programar. Es solo para **Windows**. Los detalles de cada cosa están en las secciones de
 arriba y en [cambios.md](cambios.md).
 
 **Cada etapa va en una rama aparte de `main`** (`etapa-1-borrar`, `etapa-2-identidad`, y así). `main` no recibe commits
@@ -444,7 +445,7 @@ datos pasa a ser la de Mirilla).
 
 Nombre, ejecutable, `Cargo.toml` (`name` y `description`), instalador (con `UpgradeCode` propio), carpeta de datos
 (`%APPDATA%\mirilla` en `src/config.rs`), ícono y colores; quitar «RustKam» de todo; versiones nuevas desde el GitHub de
-Mirilla (`src/update.rs`, `release.yml`); chequeo de versión en Windows. No crear etiquetas `v*` hasta terminar.
+Mirilla (`src/update.rs`, `release.yml`); chequeo de versión en Windows.
 
 ### Etapa 2.5: limpieza y reestructuración
 

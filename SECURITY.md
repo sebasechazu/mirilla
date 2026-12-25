@@ -14,7 +14,8 @@ conviene avisar también a sus autores.
 
 ## Qué versión recibe arreglos
 
-Mirilla todavía no publicó versiones. Los arreglos van a la rama `main`.
+La última que esté en [Releases](https://github.com/sebasechazu/mirilla/releases). Los arreglos entran primero en la rama
+`main` y salen con la versión siguiente.
 
 ## Qué hace el programa hoy
 

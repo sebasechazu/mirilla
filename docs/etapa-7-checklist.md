@@ -1,7 +1,8 @@
-# Etapa 7: checklist antes de publicar
+# Qué falta probar en Windows
 
 Todo el código de las Etapas 0 a 6 compila y pasa `cargo test`, `cargo clippy` y `cargo build --release` en Windows vía CI.
-Esta lista reúne lo que **hay que verificar manualmente en Windows** antes de crear la primera etiqueta `v*`.
+La 0.1.0 se publicó el 25/12/2026 como versión de prueba, sin firmar. Esta lista reúne lo que **hay que verificar a mano en
+Windows** antes de sacar una versión que no sea de prueba.
 
 ## 1. Sistemas operativos
 
@@ -42,4 +43,5 @@ Esta lista reúne lo que **hay que verificar manualmente en Windows** antes de c
 - [ ] Firmar `mirilla.exe` y el instalador `mirilla-<version>-windows-x64.msi`.
 - [ ] Verificar `installer/check-runtime.ps1` (sin dependencia de `VCRUNTIME140.dll`).
 - [ ] Confirmar que la maqueta en GitHub Pages sigue al día con la versión final.
-- [ ] Recién entonces crear la primera etiqueta `v*` para que `release.yml` publique el release.
+- [ ] Subir la versión en `Cargo.toml`, escribir su sección en `CHANGELOG.md` y crear la etiqueta `v*`: `release.yml` publica
+  las 0.x como versiones de prueba.
