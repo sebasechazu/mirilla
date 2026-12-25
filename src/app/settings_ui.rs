@@ -300,7 +300,7 @@ pub(super) fn settings_page(
             ui.add_space(10.0);
             group_title(ui, tr!("Calidad recomendada (Probar mi PC)", "Recommended Quality (Test My PC)"));
             let catalog = output_ui::encoder_catalog(ui.ctx());
-            let upload_id = egui::Id::new("mirilla_test_upload_kbps");
+            let upload_id = egui::Id::unique("mirilla_test_upload_kbps");
             let mut upload_kbps = ui.data(|d| d.get_temp::<u32>(upload_id).unwrap_or(0));
             let targets = 1 + c.stream.extra_targets.iter().filter(|t| t.enabled).count();
             inset_frame().show(ui, |ui| {
