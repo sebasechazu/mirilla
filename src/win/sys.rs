@@ -85,7 +85,10 @@ pub fn exclude_from_capture(window: isize, exclude: bool) -> bool {
 /// Makes the window float over the game, or stop doing so: clicking it does not take the focus
 /// (`WS_EX_NOACTIVATE`), and what is behind shows through a little. winit rewrites these styles
 /// when it changes others, so it is asked again on every frame; nothing is done if they are there.
+///
+/// `WS_EX_LAYERED` is never taken away once given: Windows would show the window in captures again.
 pub fn set_floating(window: isize, floating: bool) {
+    use windows::Win32::UI::Shell::SetWindowSubclass;
     use windows::Win32::UI::WindowsAndMessaging::{
         GWL_EXSTYLE, GetWindowLongPtrW, LWA_ALPHA, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
         SWP_NOZORDER, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, WS_EX_LAYERED, WS_EX_NOACTIVATE,
@@ -93,18 +96,43 @@ pub fn set_floating(window: isize, floating: bool) {
     /// 80 %: the text still reads well.
     const OPACITY: u8 = 204;
     let hwnd = HWND(window as *mut _);
+    let (layered, no_activate) = (WS_EX_LAYERED.0 as isize, WS_EX_NOACTIVATE.0 as isize);
     let style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) };
-    let flags = (WS_EX_NOACTIVATE.0 | WS_EX_LAYERED.0) as isize;
-    let next = if floating { style | flags } else { style & !flags };
-    if next != style {
-        unsafe {
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+    let next = if floating { style | no_activate | layered } else { style & !no_activate };
+    if next == style {
+        return;
+    }
+    unsafe {
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+        if next & layered != 0 {
             // A layered window is not shown until it is given its opacity.
-            if floating && SetLayeredWindowAttributes(hwnd, Default::default(), OPACITY, LWA_ALPHA).is_err() {
-                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next & !(WS_EX_LAYERED.0 as isize));
+            if SetLayeredWindowAttributes(hwnd, Default::default(), if floating { OPACITY } else { 255 }, LWA_ALPHA).is_ok() {
+                let _ = SetWindowSubclass(hwnd, Some(keep_layered), 1, 0);
+            } else if style & layered == 0 {
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next & !layered);
+                exclude_from_capture(window, true);
             }
-            let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
         }
+        let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+}
+
+/// Keeps `WS_EX_LAYERED` when winit rewrites the styles of the window.
+unsafe extern "system" fn keep_layered(
+    window: HWND, message: u32, wparam: windows::Win32::Foundation::WPARAM, lparam: windows::Win32::Foundation::LPARAM, id: usize, _: usize,
+) -> windows::Win32::Foundation::LRESULT {
+    use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass};
+    use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, STYLESTRUCT, WM_NCDESTROY, WM_STYLECHANGING, WS_EX_LAYERED};
+    unsafe {
+        if message == WM_NCDESTROY {
+            let _ = RemoveWindowSubclass(window, Some(keep_layered), id);
+        }
+        let result = DefSubclassProc(window, message, wparam, lparam);
+        if message == WM_STYLECHANGING && wparam.0 as i32 == GWL_EXSTYLE.0 {
+            // Windows passes the styles about to be set, for the window to change them.
+            (*(lparam.0 as *mut STYLESTRUCT)).styleNew |= WS_EX_LAYERED.0;
+        }
+        result
     }
 }
 
@@ -920,7 +948,7 @@ mod tests {
         use windows::Win32::System::LibraryLoader::GetModuleHandleW;
         use windows::Win32::UI::WindowsAndMessaging::{
             CreateWindowExW, DestroyWindow, GWL_EXSTYLE, GetLayeredWindowAttributes, GetWindowDisplayAffinity, GetWindowLongPtrW,
-            WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_POPUP,
+            SetWindowLongPtrW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_POPUP,
         };
         use windows::core::{PCWSTR, w};
         let instance = unsafe { GetModuleHandleW(None) }.expect("the module of this process");
@@ -942,8 +970,21 @@ mod tests {
         unsafe { GetLayeredWindowAttributes(window, None, Some(&mut alpha), None) }.expect("the opacity is read");
         assert_eq!(alpha, 204, "80 %");
         set_floating(window.0 as isize, false);
-        assert_eq!(style() & (WS_EX_NOACTIVATE.0 | WS_EX_LAYERED.0) as isize, 0);
-        assert_eq!(affinity(), hidden);
+        let opacity = || {
+            let mut alpha = 0u8;
+            unsafe { GetLayeredWindowAttributes(window, None, Some(&mut alpha), None) }.expect("the opacity is read");
+            alpha
+        };
+        assert_eq!(style() & WS_EX_NOACTIVATE.0 as isize, 0, "clicking the window takes the focus again");
+        assert_eq!(opacity(), 255, "the big screen is opaque");
+        assert_eq!(affinity(), hidden, "the window stays out of captures");
+        // winit rewrites the styles of the window when it changes others.
+        unsafe { SetWindowLongPtrW(window, GWL_EXSTYLE, 0) };
+        assert_ne!(style() & WS_EX_LAYERED.0 as isize, 0, "the window stays layered");
+        assert_eq!(affinity(), hidden, "taking the style away would bring the window back into captures");
+        set_floating(window.0 as isize, true);
+        assert_eq!(opacity(), 204, "80 %");
+        assert_eq!(affinity(), hidden, "floating must not bring the window back into captures");
         let _ = unsafe { DestroyWindow(window) };
     }
 
