@@ -100,38 +100,20 @@ pub fn set_no_activate(window: isize, no_activate: bool) {
     }
 }
 
-/// Whether another window is running in exclusive fullscreen (Direct3D via
-/// `SHQueryUserNotificationState`, with a foreground-window-vs-monitor fallback for OpenGL/Vulkan).
-pub fn exclusive_fullscreen_running(own_window: Option<isize>) -> bool {
-    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+/// Whether another application is running in exclusive Direct3D fullscreen (`SHQueryUserNotificationState`).
+/// Borderless fullscreen windows (the mode Mirilla recommends) report `QUNS_ACCEPTS_NOTIFICATIONS`
+/// or `QUNS_BUSY`, not `QUNS_RUNNING_D3D_FULL_SCREEN`, so they do not trigger a false warning.
+pub fn exclusive_fullscreen_running(_own_window: Option<isize>) -> bool {
     use windows::Win32::UI::Shell::{QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState};
-    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowRect};
-    if let Ok(state) = unsafe { SHQueryUserNotificationState() }
-        && state == QUNS_RUNNING_D3D_FULL_SCREEN
-    {
-        return true;
-    }
-    let hwnd = unsafe { GetForegroundWindow() };
-    if hwnd.0.is_null() || own_window.is_some_and(|w| hwnd.0 as isize == w) {
-        return false;
-    }
-    let mut class_buf = [0u16; 64];
-    let len = unsafe { GetClassNameW(hwnd, &mut class_buf) } as usize;
-    let class = String::from_utf16_lossy(&class_buf[..len]);
-    if matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd") {
-        return false;
-    }
-    let mut win_rect = windows::Win32::Foundation::RECT::default();
-    if unsafe { GetWindowRect(hwnd, &mut win_rect) }.is_err() {
-        return false;
-    }
-    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
-    let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
-    if !unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
-        return false;
-    }
-    let m = info.rcMonitor;
-    win_rect.left <= m.left && win_rect.top <= m.top && win_rect.right >= m.right && win_rect.bottom >= m.bottom
+    matches!(unsafe { SHQueryUserNotificationState() }, Ok(QUNS_RUNNING_D3D_FULL_SCREEN))
+}
+
+/// Window's top edge in physical desktop pixels, for comparing with [`monitor_vertical_bounds`].
+pub fn window_top_px(window: isize) -> Option<i32> {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+    let mut rect = RECT::default();
+    unsafe { GetWindowRect(HWND(window as *mut _), &mut rect) }.ok().map(|()| rect.top)
 }
 
 /// Top and bottom coordinates (in physical pixels) of the monitor holding `window`.

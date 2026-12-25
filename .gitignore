@@ -1,10 +1,6 @@
 /target
 /THIRD-PARTY-LICENSES.html
 /vendor
-/.flatpak-builder
-/build-flatpak
-/flatpak-repo
-*.flatpak
 
 # Local tooling and scratch files
 /.impeccable/
@@ -17,6 +13,3 @@
 /settings.json.bad
 /settings.*.new
 /instance.lock
-/profiles/
-/fonts/
-/tiktok-categories.json

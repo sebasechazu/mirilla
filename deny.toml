@@ -10,15 +10,7 @@ targets = ["x86_64-pc-windows-msvc"]
 unmaintained = "all"
 unsound = "all"
 yanked = "deny"
-# Except:
-ignore = [
-    # zbus folded these into itself and no longer maintains them as separate crates; zbus 5,
-    # which ksni (the Linux tray icon, through tray-icon) uses, still depends on them. No known
-    # vulnerability. Drop these once ksni moves to a zbus without them.
-    { id = "RUSTSEC-2026-0370", reason = "zvariant: unmaintained as a standalone crate (merged into zbus)" },
-    { id = "RUSTSEC-2026-0371", reason = "zbus_names: unmaintained as a standalone crate (merged into zbus)" },
-    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: unmaintained as a standalone crate (merged into zbus)" },
-]
+ignore = []
 
 [licenses]
 # Every license here is compatible with distributing mirilla under MIT.
@@ -33,14 +25,10 @@ allow = [
     "OFL-1.1",          # egui's bundled fonts
     "Ubuntu-font-1.0",  # egui's bundled fonts
     "Unicode-3.0",      # unicode-ident
-    "Unlicense",        # ksni (Linux tray icon)
     "Zlib",
 ]
 confidence-threshold = 0.9
-exceptions = [
-    # Build time only (system-deps finds GStreamer on Linux); not part of the executable.
-    { allow = ["Apache-2.0 WITH LLVM-exception"], crate = "target-lexicon" },
-]
+exceptions = []
 
 [bans]
 multiple-versions = "allow"

@@ -25,11 +25,10 @@
     <Property Id="ARPNOMODIFY" Value="1" />
     <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" />
 
-    <!-- Require Windows 10 version 2004 (build 19041) or newer, or Windows 11. -->
-    <Property Id="OSBUILD">
-      <RegistrySearch Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" />
-    </Property>
-    <Launch Condition="Installed OR (OSBUILD &gt;= &quot;19041&quot;)"
+    <!-- Require Windows 10 version 2004 (build 19041) or newer, or Windows 11.
+         Uses Windows Installer's built-in numeric WindowsBuild property (avoids string comparison
+         pitfalls where "7601" >= "19041" evaluates true on Windows 7/8/8.1). -->
+    <Launch Condition="Installed OR (WindowsBuild &gt;= 19041)"
             Message="Mirilla requires Windows 10 version 2004 (build 19041) or newer, or Windows 11." />
 
     <!-- Off by default; an upgrade keeps the previous choice. -->

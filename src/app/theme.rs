@@ -43,7 +43,7 @@ pub(super) const ON_FILL: Color32 = Color32::WHITE;
 
 // ------------------------------------------------------------------ selection, focus, what is on
 
-/// Soft slate blue: the selected row's bar, the sliders, the selected layer, focus.
+/// Warm yellow (#ffd35c): the selected row's bar, the sliders, the selected layer, focus.
 pub(super) const ACCENT: Color32 = Color32::from_rgb(0xFF, 0xD3, 0x5C);
 /// Small accent text and badges (FX, MON, the encoder), links.
 pub(super) const ACCENT_BRIGHT: Color32 = Color32::from_rgb(0xFF, 0xDE, 0x7D);
@@ -122,7 +122,7 @@ pub(super) fn apply_theme(ctx: &egui::Context) {
     ctx.set_theme(egui::ThemePreference::Dark);
 }
 
-/// The frame of every modal (Settings, profiles, questions, the update).
+/// The frame of every modal (Settings, questions, the update).
 pub(super) fn dialog_frame(margin: i8) -> egui::Frame {
     egui::Frame::new()
         .fill(SURFACE)
@@ -132,7 +132,7 @@ pub(super) fn dialog_frame(margin: i8) -> egui::Frame {
         .shadow(WINDOW_SHADOW)
 }
 
-/// A box inside a window or dialog (a stream target, a font preview): no fill of its own over
+/// A box inside a window or dialog (a stream target): no fill of its own over
 /// the surface, only its hairline, so that no card sits in a card.
 pub(super) fn inset_frame() -> egui::Frame {
     egui::Frame::new().fill(BASE).stroke(Stroke::new(1.0, HAIRLINE)).corner_radius(4).inner_margin(6)
@@ -141,7 +141,7 @@ pub(super) fn inset_frame() -> egui::Frame {
 /// What a button says about itself.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tone {
-    /// The main action: the primary blue fill.
+    /// The main action: the Mirilla teal fill.
     Primary,
     /// Stopping what goes out: Tally Red.
     Live,

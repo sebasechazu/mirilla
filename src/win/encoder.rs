@@ -10,7 +10,7 @@
 
 use std::collections::VecDeque;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
@@ -136,6 +136,8 @@ struct Inner {
     encoded: AtomicU64,
     /// Frame slots skipped because the machine or the encoder fell behind real time.
     lagged: AtomicU64,
+    /// Pending runtime bitrate update (bits per second), 0 when none.
+    pending_bitrate: AtomicU32,
     stop: AtomicBool,
     fps: u64,
     queue: Mutex<FrameQueue>,
@@ -195,6 +197,7 @@ impl Encoder {
             started,
             encoded: AtomicU64::new(0),
             lagged: AtomicU64::new(0),
+            pending_bitrate: AtomicU32::new(0),
             stop: AtomicBool::new(false),
             fps: fps as u64,
             queue: Mutex::new(FrameQueue::default()),
@@ -251,6 +254,11 @@ impl Encoder {
 
     pub fn name(&self) -> &str {
         &self.encoder_name
+    }
+
+    /// Requests a runtime bitrate change (bits per second) for adaptive streaming.
+    pub fn set_bitrate(&self, bitrate_bps: u32) {
+        self.inner.pending_bitrate.store(bitrate_bps, Ordering::Relaxed);
     }
 
     /// The mixer's PCM, a block per track (Track 1 first).
@@ -421,6 +429,10 @@ fn encode_video(inner: &Inner, h264: Com<VideoEncoder>) {
                 Some((n, slot)) => {
                     if inner.output.lock().unwrap().take_keyframe_request() {
                         h264.force_keyframe();
+                    }
+                    let new_bps = inner.pending_bitrate.swap(0, Ordering::Relaxed);
+                    if new_bps > 0 {
+                        h264.set_bitrate(new_bps);
                     }
                     let texture = inner.canvas.converter.0.texture(slot);
                     // The encoder would not ask again: stop, keeping what was encoded.

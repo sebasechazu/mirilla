@@ -399,6 +399,7 @@ pub struct App {
     twitch_state: crate::twitch::TwitchState,
     twitch_worker: Option<crate::twitch::TwitchWorker>,
     adaptive: Option<crate::perf::AdaptiveBitrate>,
+    last_stream_drops: u64,
     /// Where the window is, kept as it moves and saved when Mirilla closes.
     window_place: Option<WindowPlace>,
     tray: Option<Tray>,
@@ -504,6 +505,7 @@ impl App {
             twitch_state: Default::default(),
             twitch_worker: None,
             adaptive: None,
+            last_stream_drops: 0,
             window_place: None,
             tray: None,
             tray_commands: Arc::new(Mutex::new(Vec::new())),
@@ -1885,6 +1887,7 @@ impl App {
         c.quality = new.quality;
         c.replay_seconds = new.replay_seconds;
         c.stream = new.stream;
+        c.twitch = new.twitch;
         c.system_audio = new.system_audio;
         c.system_device = new.system_device;
         c.mic = new.mic;
@@ -1915,6 +1918,10 @@ impl App {
             }
         }
         let c = &self.config;
+        if !c.twitch.has_credentials() {
+            self.twitch_worker = None;
+            self.twitch_state.connected = false;
+        }
         // Also when a chosen device was plugged in or out since its input started.
         let on_other = |input: &Option<Input>, wanted: Option<&str>| input.as_ref().is_some_and(|i| i.device.as_deref() != wanted);
         let system_changed = (old.system_audio, &old.system_device) != (c.system_audio, &c.system_device) || on_other(&self.system, self.system_device());
@@ -2043,9 +2050,38 @@ impl App {
                         true,
                     );
                 }
-            } else {
-                self.overlay.capture_hidden_ok = true;
             }
+        }
+    }
+
+    /// Whether the active stream includes a Twitch destination (primary or multistream target).
+    fn streaming_to_twitch(&self) -> bool {
+        if !self.is_streaming() {
+            return false;
+        }
+        self.config.stream.service == crate::config::StreamService::Twitch
+            || self.config.stream.extra_targets.iter().any(|t| t.enabled && t.service == crate::config::StreamService::Twitch)
+    }
+
+    /// Steps adaptive bitrate down on new stream drops and recovers once delivery is stable.
+    fn tick_adaptive_bitrate(&mut self) {
+        if !self.config.adaptive_bitrate || !self.is_streaming() {
+            return;
+        }
+        let Some(ab) = &mut self.adaptive else { return };
+        let current_drops = match &self.rec {
+            RecState::Active { stream: Some(client), .. } => client.status().dropped_frames,
+            _ => return,
+        };
+        let new_drops = current_drops > self.last_stream_drops;
+        self.last_stream_drops = current_drops;
+        let now = Instant::now();
+        let next_kbps = if new_drops { ab.on_congestion(now) } else { ab.on_stable(now) };
+        if let Some(kbps) = next_kbps
+            && let Some(session) = self.active_session()
+            && let Some(enc) = session.shared.encoder.lock().unwrap().as_ref()
+        {
+            enc.set_bitrate(kbps.saturating_mul(1000));
         }
     }
 
@@ -2056,15 +2092,15 @@ impl App {
                 match event {
                     crate::twitch::TwitchEvent::Connected { user } => {
                         self.twitch_state.connected = true;
-                        self.twitch_state.status = Some(format!("Twitch conectado: {user}"));
+                        self.twitch_state.status = Some(tr!("Twitch conectado: {}", "Twitch connected: {}", user));
                     }
                     crate::twitch::TwitchEvent::Reconnecting => {
                         self.twitch_state.connected = false;
-                        self.twitch_state.status = Some("Reconectando al chat de Twitch…".to_owned());
+                        self.twitch_state.status = Some(tr!("Reconectando al chat de Twitch…", "Reconnecting to Twitch chat…").to_owned());
                     }
                     crate::twitch::TwitchEvent::Disconnected(err) => {
                         self.twitch_state.connected = false;
-                        self.twitch_state.status = Some(format!("Chat de Twitch desconectado: {err}"));
+                        self.twitch_state.status = Some(tr!("Chat de Twitch desconectado: {}", "Twitch chat disconnected: {}", err));
                     }
                     crate::twitch::TwitchEvent::Chat(msg) => {
                         if !self.overlay.chat_open {
@@ -2080,12 +2116,22 @@ impl App {
                     }
                     crate::twitch::TwitchEvent::AuthReady { login, user_id, access_token, refresh_token } => {
                         self.twitch_state.auth_code = None;
-                        self.config.twitch.login = login;
-                        self.config.twitch.user_id = user_id;
-                        self.config.twitch.access_token = access_token;
-                        self.config.twitch.refresh_token = refresh_token;
+                        self.config.twitch.login = login.clone();
+                        self.config.twitch.user_id = user_id.clone();
+                        self.config.twitch.access_token = access_token.clone();
+                        self.config.twitch.refresh_token = refresh_token.clone();
+                        if let Some(dialog) = &mut self.settings {
+                            dialog.draft.twitch.login = login;
+                            dialog.draft.twitch.user_id = user_id;
+                            dialog.draft.twitch.access_token = access_token;
+                            dialog.draft.twitch.refresh_token = refresh_token;
+                        }
                         let _ = self.config.save();
-                        clear_worker = true;
+                        // Only drop the worker when AuthReady came from Device Code login,
+                        // not from a mid-stream OAuth token refresh.
+                        if !self.streaming_to_twitch() {
+                            clear_worker = true;
+                        }
                     }
                     crate::twitch::TwitchEvent::AuthError(err) => {
                         self.twitch_state.auth_code = None;
@@ -2143,6 +2189,7 @@ impl App {
                     }
                     if self.config.adaptive_bitrate && self.is_streaming() {
                         self.adaptive = Some(crate::perf::AdaptiveBitrate::new(self.config.stream.video_bitrate_kbps));
+                        self.last_stream_drops = 0;
                     }
                     let info = ctx.input(|i| i.viewport().clone());
                     let size = info.inner_rect.map_or(vec2(1180.0, 800.0), |r| r.size());
@@ -2155,8 +2202,11 @@ impl App {
                         self.capture_excluded = true;
                         self.overlay.capture_hidden_ok = ok;
                         crate::platform::sys::set_no_activate(window, true);
-                        if let (Some((top, bottom)), Some(rect)) = (crate::platform::sys::monitor_vertical_bounds(window), info.outer_rect) {
-                            self.overlay.open_upwards = overlay_ui::should_open_upwards(rect.top() as i32, top, bottom);
+                        if let (Some((top, bottom)), Some(win_top)) = (
+                            crate::platform::sys::monitor_vertical_bounds(window),
+                            crate::platform::sys::window_top_px(window),
+                        ) {
+                            self.overlay.open_upwards = overlay_ui::should_open_upwards(win_top, top, bottom);
                         }
                     }
                     ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
@@ -2204,6 +2254,7 @@ impl App {
                     self.overlay.on_session_end();
                     crate::platform::sys::set_recording_priority(false);
                     self.adaptive = None;
+                    self.last_stream_drops = 0;
                     if let Some(window) = self.native_window {
                         crate::platform::sys::set_no_activate(window, false);
                     }
@@ -2225,13 +2276,25 @@ impl App {
             }
             self.overlay.applied_mode = target;
         } else if target == OverlayMode::Bar {
-            if let (Some(window), Some(rect)) = (self.native_window, ctx.input(|i| i.viewport().outer_rect))
-                && let Some((top, bottom)) = crate::platform::sys::monitor_vertical_bounds(window)
+            if let Some(window) = self.native_window
+                && let (Some((top, bottom)), Some(win_top)) = (
+                    crate::platform::sys::monitor_vertical_bounds(window),
+                    crate::platform::sys::window_top_px(window),
+                )
             {
-                self.overlay.open_upwards = overlay_ui::should_open_upwards(rect.top() as i32, top, bottom);
+                self.overlay.open_upwards = overlay_ui::should_open_upwards(win_top, top, bottom);
             }
             let wanted = self.overlay.window_size(streaming);
             if self.overlay.applied_bar_size != Some(wanted) {
+                if self.overlay.open_upwards
+                    && let Some(prev_size) = self.overlay.applied_bar_size
+                    && let Some(outer) = ctx.input(|i| i.viewport().outer_rect)
+                {
+                    let dy = prev_size.y - wanted.y;
+                    if dy.abs() > 0.5 {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(outer.min.x, outer.min.y + dy)));
+                    }
+                }
                 ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(wanted));
                 self.overlay.applied_bar_size = Some(wanted);
             }
@@ -3111,23 +3174,18 @@ impl eframe::App for App {
         self.last_drawn = Instant::now();
         let ctx = ui.ctx().clone();
         self.apply_overlay_mode(&ctx);
-        if self.is_streaming() && self.twitch_worker.is_none() && self.config.twitch.has_credentials() {
-            self.twitch_worker = Some(crate::twitch::TwitchWorker::start_eventsub(self.config.twitch.clone(), ctx.clone()));
+        if self.streaming_to_twitch() {
+            if self.twitch_worker.is_none() && self.config.twitch.has_credentials() {
+                self.twitch_worker = Some(crate::twitch::TwitchWorker::start_eventsub(self.config.twitch.clone(), ctx.clone()));
+            }
+        } else if self.twitch_state.auth_code.is_none() && self.twitch_worker.is_some() {
+            self.twitch_worker = None;
+            self.twitch_state.connected = false;
         }
+        self.tick_adaptive_bitrate();
         if self.overlay.mode(self.is_session_active()) == OverlayMode::Bar {
             let scene_names: Vec<String> = self.config.scenes.iter().map(|s| s.name.clone()).collect();
             let (elapsed_secs, dropped_frames) = self.session_elapsed_and_drops();
-            if self.config.adaptive_bitrate
-                && self.is_streaming()
-                && let Some(ab) = &mut self.adaptive
-            {
-                let now = Instant::now();
-                if dropped_frames {
-                    let _ = ab.on_congestion(now);
-                } else {
-                    let _ = ab.on_stable(now);
-                }
-            }
             let low_disk = self.telemetry.disk_free.lock().unwrap().is_some_and(|b| disk_level(b) == DiskLevel::Critical);
             let current_alert = self.twitch_state.current_alert(Instant::now()).cloned();
             let view = BarView {
@@ -3151,7 +3209,12 @@ impl eframe::App for App {
                 match action {
                     OverlayAction::Stop => {
                         if self.is_streaming() {
-                            self.finish_stop_streaming(&ctx);
+                            if self.config.confirm_stream_stop && self.overlay.try_expand() {
+                                self.apply_overlay_mode(&ctx);
+                                self.handle(&ctx, Action::ToggleStream);
+                            } else {
+                                self.stop_streaming(&ctx);
+                            }
                         } else if self.is_recording() {
                             self.stop_recording(&ctx);
                         }
@@ -3243,7 +3306,6 @@ impl eframe::App for App {
         for job in self.jobs.drain(..) {
             let _ = job.join();
         }
-        // FFmpeg stopped, and its unfinished file deleted.
     }
 }
 
@@ -3683,6 +3745,7 @@ mod tests {
             twitch_state: Default::default(),
             twitch_worker: None,
             adaptive: None,
+            last_stream_drops: 0,
             window_place: None,
             tray: None,
             tray_commands: Arc::new(Mutex::new(Vec::new())),

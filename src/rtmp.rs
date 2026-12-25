@@ -842,11 +842,6 @@ impl RtmpTransport {
             };
             Ok(Self::Tls(Box::new(tls_stream)))
         }
-        #[cfg(not(windows))]
-        {
-            let _ = tcp;
-            Err("RTMPS is only supported on Windows in this build.".into())
-        }
     }
 }
 

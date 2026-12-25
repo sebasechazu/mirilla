@@ -623,6 +623,13 @@ impl VideoEncoder {
         }
     }
 
+    /// Updates the encoder's mean bitrate at runtime (bits per second), if the driver supports it.
+    pub fn set_bitrate(&self, bitrate_bps: u32) -> bool {
+        self.codec
+            .as_ref()
+            .is_some_and(|codec| unsafe { codec.SetValue(&CODECAPI_AVEncCommonMeanBitRate, &VARIANT::from(bitrate_bps)) }.is_ok())
+    }
+
     /// Asks for the remaining frames; a `Drained` event follows them.
     pub fn drain(&self) -> Result<()> {
         unsafe {

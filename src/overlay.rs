@@ -463,12 +463,6 @@ pub fn draw_text(text: &str, look: &TextLook) -> Result<Bitmap, String> {
     }
 }
 
-/// Texts are drawn with GDI, on Windows only: the Linux recording has no compositor to show them.
-#[cfg(not(windows))]
-pub fn draw_text(_text: &str, _look: &TextLook) -> Result<Bitmap, String> {
-    Err(tr!("las capas de texto solo están disponibles en Windows", "text layers are only available on Windows").into())
-}
-
 /// The pictures of the image and text layers, kept while what they show stays the same.
 #[derive(Default)]
 pub struct OverlayCache {

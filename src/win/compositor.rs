@@ -48,12 +48,8 @@ cbuffer Params : register(b0) {
     float4 key;          // key colour, 1 when keying
     float4 key_params;   // similarity, smoothness, spill; 1 when the alpha is ignored
     float4 tint;         // multiplies the colour
-    float4 motion;       // motion blur: uv a low-resolution pixel of motion moves, times the strength; taps; 1 when on
-    float4 motion_size;  // the picture's width, height (pixels)
-    float4 motion_weights[4];
 };
 Texture2D picture : register(t0);
-Texture2D velocity : register(t1);
 SamplerState linear_sampler : register(s0);
 
 struct Vertex {
@@ -85,23 +81,6 @@ float4 ps_main(Vertex v) : SV_Target {
             + picture.Sample(linear_sampler, v.uv + float2(0, s.y)) + picture.Sample(linear_sampler, v.uv - float2(0, s.y))) * 0.125;
         c += (picture.Sample(linear_sampler, v.uv + s) + picture.Sample(linear_sampler, v.uv - s)
             + picture.Sample(linear_sampler, v.uv + float2(s.x, -s.y)) + picture.Sample(linear_sampler, v.uv + float2(-s.x, s.y))) * 0.0625;
-    } else if (motion.w > 0) {
-        // Directional motion blur: smeared along the motion measured here (see the motion shader).
-        float2 mv = velocity.SampleLevel(linear_sampler, v.uv, 0).rg * motion.xy;
-        float2 pixels = mv * motion_size.xy;
-        if (dot(pixels, pixels) < 0.25) {
-            c = picture.Sample(linear_sampler, v.uv);
-        } else {
-            int taps = (int)motion.z;
-            c = float4(0, 0, 0, 0);
-            [loop] for (int i = 0; i < taps; i++) {
-                float t = i / (float)(taps - 1) - 0.5;
-                float4 w4 = motion_weights[i / 4];
-                int k = i % 4;
-                float w = k == 0 ? w4.x : (k == 1 ? w4.y : (k == 2 ? w4.z : w4.w));
-                c += picture.SampleLevel(linear_sampler, v.uv + mv * t, 0) * w;
-            }
-        }
     } else {
         c = picture.Sample(linear_sampler, v.uv);
     }
@@ -144,9 +123,6 @@ struct Params {
     key: [f32; 4],
     key_params: [f32; 4],
     tint: [f32; 4],
-    motion: [f32; 4],
-    motion_size: [f32; 4],
-    motion_weights: [[f32; 4]; 4],
 }
 
 /// Compiles one entry point of the shader (`vs_4_0` or `ps_4_0`).
