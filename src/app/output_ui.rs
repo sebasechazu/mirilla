@@ -56,7 +56,6 @@ pub(super) fn encoder_catalog(ctx: &egui::Context) -> Option<&'static EncoderCat
     None
 }
 
-#[cfg(windows)]
 fn list_encoders() -> EncoderCatalog {
     use crate::platform::mf;
     let adapters = mf::list_gpu_adapters();
@@ -68,13 +67,6 @@ fn list_encoders() -> EncoderCatalog {
         }
     }
     EncoderCatalog { adapters, encoders }
-}
-
-/// Elsewhere the encoder is the system's H.264 one, not chosen here.
-#[cfg(not(windows))]
-fn list_encoders() -> EncoderCatalog {
-    let h264 = vec![Encoder { name: "H.264".into(), hardware: false }];
-    EncoderCatalog { adapters: Vec::new(), encoders: vec![((VideoCodec::H264, None), h264)] }
 }
 
 /// Shared encoder picker row used in both Stream and Recording (same underlying preference).

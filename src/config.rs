@@ -999,45 +999,6 @@ fn usual_path() -> Option<PathBuf> {
     Some(dirs::config_dir()?.join("mirilla").join("settings.json"))
 }
 
-/// The config folder of Obs Lite, the project Mirilla grew from (`%APPDATA%\obs-lite`).
-const LEGACY_FOLDER: &str = "obs-lite";
-
-/// What lives next to `settings.json` and belongs to the user's set-up: carried over from the
-/// legacy folder along with the settings. Browser profiles (TikTok login, browser sources) are
-/// left behind: they are large caches that are made again when needed.
-const LEGACY_ITEMS: &[&str] = &["profiles", "fonts", "screencast-token"];
-
-/// One-time move from Obs Lite's folder: when `new_dir` has no `settings.json` yet and
-/// `legacy_dir` has one, copies it and [`LEGACY_ITEMS`] into `new_dir`, so scenes, audio, stream
-/// keys and profiles are kept. Nothing in `legacy_dir` is changed or removed, nothing already in
-/// `new_dir` is overwritten, and `settings.json` is copied last, so an interrupted copy is
-/// finished at the next start. Returns whether the settings were carried over.
-fn migrate_legacy(legacy_dir: &Path, new_dir: &Path) -> bool {
-    let (old, new) = (legacy_dir.join("settings.json"), new_dir.join("settings.json"));
-    if new.exists() || !old.is_file() || fs::create_dir_all(new_dir).is_err() {
-        return false;
-    }
-    for item in LEGACY_ITEMS {
-        let _ = copy_missing(&legacy_dir.join(item), &new_dir.join(item));
-    }
-    fs::copy(&old, &new).is_ok()
-}
-
-/// Copies the file or folder `from` to `to`, keeping whatever is already at `to`.
-fn copy_missing(from: &Path, to: &Path) -> std::io::Result<()> {
-    let meta = fs::symlink_metadata(from)?;
-    if meta.is_dir() {
-        fs::create_dir_all(to)?;
-        for entry in fs::read_dir(from)? {
-            let entry = entry?;
-            let _ = copy_missing(&entry.path(), &to.join(entry.file_name()));
-        }
-    } else if meta.is_file() && !to.exists() {
-        fs::copy(from, to)?;
-    }
-    Ok(())
-}
-
 /// The `settings.json` next to the executable `exe`, if there is one.
 fn portable(exe: &Path) -> Option<PathBuf> {
     let path = exe.with_file_name("settings.json");
@@ -1045,10 +1006,9 @@ fn portable(exe: &Path) -> Option<PathBuf> {
 }
 
 /// Where *Export Settings* first opens: the folder of a portable copy, where a `settings.json`
-/// makes it keep its settings there. `None` for an installed copy and on Linux (the Flatpak's
-/// folder is read-only), which leave it to the system.
+/// makes it keep its settings there. `None` for an installed copy, which leaves it to the system.
 pub fn export_folder() -> Option<PathBuf> {
-    if cfg!(windows) && !crate::update::installed() {
+    if !crate::update::installed() {
         std::env::current_exe().ok()?.parent().map(Path::to_path_buf)
     } else {
         None
@@ -1058,13 +1018,6 @@ pub fn export_folder() -> Option<PathBuf> {
 impl Config {
     pub fn load() -> Self {
         let Some(path) = path() else { return Self::default() };
-        // Only for the settings in the user's config folder: a portable copy keeps its own.
-        if !cfg!(test)
-            && usual_path().as_deref() == Some(path)
-            && let (Some(new_dir), Some(config_dir)) = (path.parent(), dirs::config_dir())
-        {
-            migrate_legacy(&config_dir.join(LEGACY_FOLDER), new_dir);
-        }
         Self::load_from(path)
     }
 
@@ -1083,10 +1036,12 @@ impl Config {
         {
             return self.save_to(settings);
         }
-        // A copy for elsewhere carries no stream keys: they are secrets, and encrypted ones could
-        // not be read on another computer anyway. Servers and the rest are kept.
+        // A copy for elsewhere carries no stream keys or OAuth tokens: they are secrets, and
+        // encrypted ones could not be read on another computer anyway. Servers and the rest are kept.
         let mut copy = Self { last_recording: None, ..self.clone() };
         copy.stream.keys_mut().for_each(String::clear);
+        copy.twitch.access_token.clear();
+        copy.twitch.refresh_token.clear();
         let json = serde_json::to_string_pretty(&copy).map_err(std::io::Error::other)?;
         write_replacing(target, json.as_bytes())
     }
@@ -2327,35 +2282,19 @@ mod tests {
     }
 
     #[test]
-    fn obs_lite_settings_are_carried_over_once_without_touching_them() {
-        let root = std::env::temp_dir().join(format!("mirilla-legacy-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let (old, new) = (root.join("obs-lite"), root.join("mirilla"));
-        std::fs::create_dir_all(old.join("profiles")).unwrap();
-        std::fs::create_dir_all(old.join("fonts")).unwrap();
-        std::fs::create_dir_all(old.join("tiktok-edge")).unwrap();
-        std::fs::write(old.join("settings.json"), r#"{"fps": 48}"#).unwrap();
-        std::fs::write(old.join("profiles").join("Live.json"), "{}").unwrap();
-        std::fs::write(old.join("fonts").join("installed.json"), "[]").unwrap();
-
-        assert!(migrate_legacy(&old, &new));
-        assert_eq!(Config::load_from(&new.join("settings.json")).fps, 48, "the old settings are read from the new folder");
-        assert!(new.join("profiles").join("Live.json").is_file());
-        assert!(new.join("fonts").join("installed.json").is_file());
-        assert!(!new.join("tiktok-edge").exists(), "browser profiles stay behind");
-        assert_eq!(std::fs::read_to_string(old.join("settings.json")).unwrap(), r#"{"fps": 48}"#, "the old file is untouched");
-
-        // Once there are settings of its own, the old ones are never read again.
-        std::fs::write(new.join("settings.json"), r#"{"fps": 30}"#).unwrap();
-        std::fs::write(old.join("settings.json"), r#"{"fps": 60}"#).unwrap();
-        assert!(!migrate_legacy(&old, &new));
-        assert_eq!(Config::load_from(&new.join("settings.json")).fps, 30);
-
-        // Nothing to carry over: nothing made.
-        let fresh = root.join("fresh");
-        assert!(!migrate_legacy(&root.join("missing"), &fresh));
-        assert!(!fresh.exists());
-        let _ = std::fs::remove_dir_all(&root);
+    fn exported_settings_strip_twitch_tokens() {
+        let target = std::env::temp_dir().join(format!("mirilla-export-twitch-{}.json", std::process::id()));
+        let mut cfg = Config::default();
+        cfg.twitch.client_id = "pub_client_id".into();
+        cfg.twitch.login = "streamer".into();
+        cfg.twitch.access_token = "secret_access".into();
+        cfg.twitch.refresh_token = "secret_refresh".into();
+        cfg.export_with_settings(&target, None).unwrap();
+        let text = std::fs::read_to_string(&target).unwrap();
+        let _ = std::fs::remove_file(&target);
+        assert!(!text.contains("secret_access"), "Twitch access token must not be exported");
+        assert!(!text.contains("secret_refresh"), "Twitch refresh token must not be exported");
+        assert!(text.contains("pub_client_id"), "public client_id is kept");
     }
 
     /// The settings in use on this computer read as before (nothing lost, keys decrypted): run

@@ -288,6 +288,11 @@ pub(super) fn draw_overlay(
 }
 
 fn draw_strip(ui: &mut egui::Ui, state: &mut OverlayState, view: &BarView<'_>) {
+    // Windows' modal StartDrag loop can consume WM_LBUTTONUP before egui sees drag_stopped();
+    // clear the flag whenever no pointer button is held so the next click is never swallowed.
+    if state.dragged_this_press && !ui.input(|i| i.pointer.any_down()) {
+        state.dragged_this_press = false;
+    }
     let bar_w = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(bar_w, BAR_HEIGHT), Sense::hover());
     let p = ui.painter();

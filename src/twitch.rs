@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::tr;
+
 pub const EVENTSUB_WS_URL: &str = "wss://eventsub.wss.twitch.tv/ws";
 pub const DEVICE_CODE_URL: &str = "https://id.twitch.tv/oauth2/device";
 pub const TOKEN_URL: &str = "https://id.twitch.tv/oauth2/token";
@@ -50,18 +52,30 @@ pub enum AlertKind {
 impl AlertKind {
     pub fn title_and_body(&self) -> (&'static str, String) {
         match self {
-            Self::Follow { user } => ("Nuevo seguidor", format!("{user} te empezó a seguir")),
-            Self::Subscription { user, tier, gifted: true, count } if *count > 1 => {
-                ("Suscripciones regaladas", format!("{user} regaló {count} subs ({tier})"))
-            }
-            Self::Subscription { user, tier, gifted: true, .. } => {
-                ("Suscripción regalada", format!("{user} regaló una sub ({tier})"))
-            }
-            Self::Subscription { user, tier, gifted: false, .. } => {
-                ("Nueva suscripción", format!("{user} se suscribió ({tier})"))
-            }
-            Self::Raid { user, viewers } => ("¡Raid!", format!("{user} llegó con {viewers} espectadores")),
-            Self::Bits { user, amount } => ("¡Bits!", format!("{user} envió {amount} bits")),
+            Self::Follow { user } => (
+                tr!("Nuevo seguidor", "New follower"),
+                tr!("{} te empezó a seguir", "{} just followed you", user),
+            ),
+            Self::Subscription { user, tier, gifted: true, count } if *count > 1 => (
+                tr!("Suscripciones regaladas", "Gifted subscriptions"),
+                tr!("{} regaló {} subs ({})", "{} gifted {} subs ({})", user, count, tier),
+            ),
+            Self::Subscription { user, tier, gifted: true, .. } => (
+                tr!("Suscripción regalada", "Gifted subscription"),
+                tr!("{} regaló una sub ({})", "{} gifted a sub ({})", user, tier),
+            ),
+            Self::Subscription { user, tier, gifted: false, .. } => (
+                tr!("Nueva suscripción", "New subscription"),
+                tr!("{} se suscribió ({})", "{} subscribed ({})", user, tier),
+            ),
+            Self::Raid { user, viewers } => (
+                tr!("¡Raid!", "Raid!"),
+                tr!("{} llegó con {} espectadores", "{} raided with {} viewers", user, viewers),
+            ),
+            Self::Bits { user, amount } => (
+                tr!("¡Bits!", "Bits!"),
+                tr!("{} envió {} bits", "{} cheered {} bits", user, amount),
+            ),
         }
     }
 }
@@ -206,13 +220,17 @@ pub fn parse_eventsub_message(raw: &str, broadcaster_id: Option<&str>) -> Result
                             Ok(EventSubEvent::Alert(AlertKind::Subscription { user, tier, gifted: false, count: 1 }))
                         }
                         "sub_gift" => {
+                            // Individual gifts that belong to a community gift bomb are already
+                            // announced once by `community_sub_gift`; skip them to avoid N duplicates.
+                            if event.pointer("/sub_gift/community_gift_id").is_some_and(|v| !v.is_null()) {
+                                return Ok(EventSubEvent::Ignored);
+                            }
                             let tier_raw = event.pointer("/sub_gift/sub_tier").and_then(|v| v.as_str()).unwrap_or("1000");
-                            let count = event.pointer("/sub_gift/community_gift_id").is_some() as u32;
                             Ok(EventSubEvent::Alert(AlertKind::Subscription {
                                 user,
                                 tier: format_tier(tier_raw),
                                 gifted: true,
-                                count: count.max(1),
+                                count: 1,
                             }))
                         }
                         "community_sub_gift" => {
@@ -241,10 +259,22 @@ pub fn parse_eventsub_message(raw: &str, broadcaster_id: Option<&str>) -> Result
 
 fn format_tier(raw: &str) -> String {
     match raw {
-        "2000" => "Nivel 2".to_owned(),
-        "3000" => "Nivel 3".to_owned(),
-        _ => "Nivel 1".to_owned(),
+        "2000" => tr!("Nivel 2", "Tier 2").to_owned(),
+        "3000" => tr!("Nivel 3", "Tier 3").to_owned(),
+        _ => tr!("Nivel 1", "Tier 1").to_owned(),
     }
+}
+
+fn percent_encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }
 
 /// Handle to the running Twitch EventSub worker thread.
@@ -304,7 +334,8 @@ impl TwitchWorker {
 
 fn run_device_auth(client_id: String, stop: Arc<AtomicBool>, tx: Sender<TwitchEvent>, ctx: eframe::egui::Context) {
     let client_id = client_id.trim().to_owned();
-    let form = format!("client_id={client_id}&scopes={}", SCOPES.replace(' ', "%20"));
+    let encoded_id = percent_encode(&client_id);
+    let form = format!("client_id={encoded_id}&scopes={}", SCOPES.replace(' ', "%20"));
     let body = match crate::platform::sys::http_post_form(DEVICE_CODE_URL, &form) {
         Ok(b) => b,
         Err(e) => {
@@ -316,7 +347,7 @@ fn run_device_auth(client_id: String, stop: Arc<AtomicBool>, tx: Sender<TwitchEv
     let val: serde_json::Value = match serde_json::from_str(&body) {
         Ok(v) => v,
         Err(e) => {
-            let _ = tx.send(TwitchEvent::AuthError(format!("Respuesta inválida de Twitch: {e}")));
+            let _ = tx.send(TwitchEvent::AuthError(tr!("Respuesta inválida de Twitch: {}", "Invalid Twitch response: {}", e)));
             ctx.request_repaint();
             return;
         }
@@ -341,7 +372,8 @@ fn run_device_auth(client_id: String, stop: Arc<AtomicBool>, tx: Sender<TwitchEv
     ctx.request_repaint();
 
     let poll_form = format!(
-        "client_id={client_id}&device_code={device_code}&grant_type=urn:ietf:params:oauth:grant-type:device_code"
+        "client_id={encoded_id}&device_code={}&grant_type=urn:ietf:params:oauth:grant-type:device_code",
+        percent_encode(&device_code)
     );
     while !stop.load(Ordering::Relaxed) && Instant::now() < expires {
         thread::sleep(interval);
@@ -369,6 +401,13 @@ fn run_device_auth(client_id: String, stop: Arc<AtomicBool>, tx: Sender<TwitchEv
                 }
                 _ => (String::new(), String::new()),
             };
+            if user_id.is_empty() {
+                let _ = tx.send(TwitchEvent::AuthError(
+                    tr!("No se pudo obtener el usuario de Twitch.", "Could not fetch the Twitch user profile.").to_owned(),
+                ));
+                ctx.request_repaint();
+                return;
+            }
             let _ = tx.send(TwitchEvent::AuthReady { login, user_id, access_token, refresh_token });
             ctx.request_repaint();
             return;
@@ -382,12 +421,41 @@ fn run_device_auth(client_id: String, stop: Arc<AtomicBool>, tx: Sender<TwitchEv
         return;
     }
     if !stop.load(Ordering::Relaxed) {
-        let _ = tx.send(TwitchEvent::AuthError("Se venció el código de inicio de sesión.".to_owned()));
+        let _ = tx.send(TwitchEvent::AuthError(
+            tr!("Se venció el código de inicio de sesión.", "The sign-in code expired.").to_owned(),
+        ));
         ctx.request_repaint();
     }
 }
 
-fn subscribe_eventsub(cfg: &TwitchConfig, session_id: &str) -> Result<(), String> {
+fn refresh_access_token(cfg: &mut TwitchConfig) -> Result<(), String> {
+    if cfg.refresh_token.trim().is_empty() {
+        return Err(tr!("Sesión de Twitch vencida; volvé a conectar en Ajustes.", "Twitch session expired; reconnect in Settings.").to_owned());
+    }
+    let form = format!(
+        "client_id={}&grant_type=refresh_token&refresh_token={}",
+        percent_encode(cfg.client_id.trim()),
+        percent_encode(cfg.refresh_token.trim()),
+    );
+    let body = crate::platform::sys::http_post_form(TOKEN_URL, &form)?;
+    let val: serde_json::Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+    let Some(access) = val.get("access_token").and_then(|v| v.as_str()) else {
+        let msg = val.get("message").and_then(|v| v.as_str()).unwrap_or("token refresh failed");
+        return Err(msg.to_owned());
+    };
+    cfg.access_token = access.to_owned();
+    if let Some(refresh) = val.get("refresh_token").and_then(|v| v.as_str()) {
+        cfg.refresh_token = refresh.to_owned();
+    }
+    Ok(())
+}
+
+enum SubscribeErr {
+    Unauthorized,
+    Other(String),
+}
+
+fn subscribe_eventsub(cfg: &TwitchConfig, session_id: &str) -> Result<(), SubscribeErr> {
     let bearer = format!("Bearer {}", cfg.access_token);
     let headers = [("Client-Id", cfg.client_id.as_str()), ("Authorization", bearer.as_str())];
     let subs = [
@@ -411,9 +479,13 @@ fn subscribe_eventsub(cfg: &TwitchConfig, session_id: &str) -> Result<(), String
         }),
     ];
     for body in subs {
-        let (code, text) = crate::platform::sys::http_request_json(SUBSCRIPTIONS_URL, true, &headers, Some(&body.to_string()))?;
+        let (code, text) = crate::platform::sys::http_request_json(SUBSCRIPTIONS_URL, true, &headers, Some(&body.to_string()))
+            .map_err(SubscribeErr::Other)?;
+        if code == 401 {
+            return Err(SubscribeErr::Unauthorized);
+        }
         if !(200..300).contains(&code) {
-            return Err(format!("EventSub subscribe failed ({code}): {text}"));
+            return Err(SubscribeErr::Other(format!("EventSub subscribe failed ({code}): {text}")));
         }
     }
     Ok(())
@@ -436,20 +508,24 @@ fn connect_wss(url: &str) -> Result<tungstenite::WebSocket<schannel::tls_stream:
     Ok(ws)
 }
 
-fn run_eventsub_loop(cfg: TwitchConfig, stop: Arc<AtomicBool>, tx: Sender<TwitchEvent>, ctx: eframe::egui::Context) {
+fn run_eventsub_loop(mut cfg: TwitchConfig, stop: Arc<AtomicBool>, tx: Sender<TwitchEvent>, ctx: eframe::egui::Context) {
     let mut url = EVENTSUB_WS_URL.to_owned();
     let mut subscribed = false;
+    let mut pending_ws: Option<tungstenite::WebSocket<schannel::tls_stream::TlsStream<std::net::TcpStream>>> = None;
     while !stop.load(Ordering::Relaxed) {
-        let mut ws = match connect_wss(&url) {
-            Ok(w) => w,
-            Err(e) => {
-                let _ = tx.send(TwitchEvent::Disconnected(e));
-                ctx.request_repaint();
-                thread::sleep(Duration::from_secs(5));
-                url = EVENTSUB_WS_URL.to_owned();
-                subscribed = false;
-                continue;
-            }
+        let mut ws = match pending_ws.take() {
+            Some(w) => w,
+            None => match connect_wss(&url) {
+                Ok(w) => w,
+                Err(e) => {
+                    let _ = tx.send(TwitchEvent::Disconnected(e));
+                    ctx.request_repaint();
+                    thread::sleep(Duration::from_secs(5));
+                    url = EVENTSUB_WS_URL.to_owned();
+                    subscribed = false;
+                    continue;
+                }
+            },
         };
         let mut last_seen = Instant::now();
         let mut keepalive = Duration::from_secs(45);
@@ -461,7 +537,26 @@ fn run_eventsub_loop(cfg: TwitchConfig, stop: Arc<AtomicBool>, tx: Sender<Twitch
                         Ok(EventSubEvent::Welcome { session_id, keepalive_secs }) => {
                             keepalive = Duration::from_secs(keepalive_secs + 15);
                             if !subscribed {
-                                match subscribe_eventsub(&cfg, &session_id) {
+                                let res = match subscribe_eventsub(&cfg, &session_id) {
+                                    Ok(()) => Ok(()),
+                                    Err(SubscribeErr::Unauthorized) => match refresh_access_token(&mut cfg) {
+                                        Ok(()) => {
+                                            let _ = tx.send(TwitchEvent::AuthReady {
+                                                login: cfg.login.clone(),
+                                                user_id: cfg.user_id.clone(),
+                                                access_token: cfg.access_token.clone(),
+                                                refresh_token: cfg.refresh_token.clone(),
+                                            });
+                                            subscribe_eventsub(&cfg, &session_id).map_err(|e| match e {
+                                                SubscribeErr::Unauthorized => "401 Unauthorized".to_owned(),
+                                                SubscribeErr::Other(s) => s,
+                                            })
+                                        }
+                                        Err(e) => Err(e),
+                                    },
+                                    Err(SubscribeErr::Other(e)) => Err(e),
+                                };
+                                match res {
                                     Ok(()) => {
                                         subscribed = true;
                                         let _ = tx.send(TwitchEvent::Connected { user: cfg.login.clone() });
@@ -471,13 +566,22 @@ fn run_eventsub_loop(cfg: TwitchConfig, stop: Arc<AtomicBool>, tx: Sender<Twitch
                                     }
                                 }
                                 ctx.request_repaint();
+                            } else {
+                                let _ = tx.send(TwitchEvent::Connected { user: cfg.login.clone() });
+                                ctx.request_repaint();
                             }
                         }
                         Ok(EventSubEvent::Keepalive) => {}
                         Ok(EventSubEvent::Reconnect { url: next_url }) => {
-                            url = next_url;
                             let _ = tx.send(TwitchEvent::Reconnecting);
                             ctx.request_repaint();
+                            // Connect to the new socket before closing the old one so events are not missed.
+                            if let Ok(next_ws) = connect_wss(&next_url) {
+                                pending_ws = Some(next_ws);
+                            } else {
+                                url = EVENTSUB_WS_URL.to_owned();
+                                subscribed = false;
+                            }
                             break;
                         }
                         Ok(EventSubEvent::ChatMessage(msg)) => {

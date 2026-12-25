@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <sub>Es una maqueta: la ventanita todavía no existe en el programa. La imagen del juego es de <a href="docs/CREDITOS.md">Veloren</a>.</sub>
+  <sub>Maqueta interactiva de referencia. La imagen del juego es de <a href="docs/CREDITOS.md">Veloren</a>.</sub>
 </p>
 
 <p align="center">
@@ -82,13 +82,12 @@ cd mirilla
 cargo build --release
 ```
 
-El ejecutable queda en `target\release\rustkam.exe`.
+El ejecutable queda en `target\release\mirilla.exe`.
 
-Hasta que el programa tenga su propia identidad, tené en cuenta dos cosas:
-
-- Guarda la configuración en `%APPDATA%\rustkam`, la misma carpeta que RustKam. Si tenés RustKam
-  instalado, los dos comparten los ajustes.
-- **Archivo › Buscar actualizaciones** busca versiones de RustKam, no de Mirilla.
+- La configuración se guarda en `%APPDATA%\mirilla\settings.json` (o en un `settings.json` al lado
+  del ejecutable si usás la versión portable).
+- **Archivo › Buscar actualizaciones** consulta las versiones publicadas de Mirilla en este
+  repositorio (y viene apagado al iniciar).
 
 Para correr las pruebas:
 
