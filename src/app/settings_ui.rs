@@ -15,6 +15,7 @@ use crate::audio::Device;
 use crate::config::{Config, DELAY_RANGE, Destination, HOTKEY_ACTIONS, MAX_EXTRA_TARGETS, Quality, RateControl, SECONDS_MOVE_UP};
 use crate::hotkeys;
 use crate::i18n::{Language, tr};
+use crate::twitch::SignIn;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum SettingsPage {
@@ -258,9 +259,10 @@ impl App {
                 if locked {
                     aside(ui, tr!("Se puede cambiar al terminar.", "You can change this when you finish."), false);
                 }
-                ui.add_enabled_ui(!locked, |ui| match dialog.page {
+                // Transmisión lleva algo que sí se puede: conectar el chat.
+                ui.add_enabled_ui(!locked || dialog.page == SettingsPage::Stream, |ui| match dialog.page {
                     SettingsPage::General => self.general_page(ui, dialog),
-                    SettingsPage::Stream => self.stream_page(ui, dialog),
+                    SettingsPage::Stream => self.stream_page(ui, dialog, locked),
                     SettingsPage::Output => self.recording_page(ui, dialog, frame),
                     SettingsPage::Audio => self.audio_page(ui, dialog),
                     SettingsPage::Video => self.video_page(ui, dialog),
@@ -289,122 +291,97 @@ impl App {
         mark(ui, &mut c.check_updates, tr!("Buscar versiones nuevas al abrir", "Check for new versions at startup"));
     }
 
-    fn stream_page(&mut self, ui: &mut egui::Ui, dialog: &mut SettingsDialog) {
-        let k = scale(ui);
+    fn stream_page(&mut self, ui: &mut egui::Ui, dialog: &mut SettingsDialog, locked: bool) {
         let SettingsDialog { draft: c, shown_keys, .. } = dialog;
         for (n, to) in Destination::ALL.into_iter().enumerate() {
-            if n > 0 {
-                heading(ui, to.name());
-            } else {
-                ui.add_space(4.0 * k);
-                ui.label(bold(to.name()).size(17.0 * k));
-                ui.add_space(2.0 * k);
-            }
-            let mut on = c.stream.streams_to(to);
-            ui.horizontal(|ui| {
-                if mark(ui, &mut on, &tr!("Transmitir a {}", "Stream to {}", to.name())).changed() {
-                    c.stream.stream_to(to, on);
-                }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if let Some(page) = to.service().dashboard_url()
-                        && ui.link(RichText::new(tr!("Buscar la clave", "Find the key")).size(15.0 * k)).on_hover_text(page).clicked()
-                    {
-                        open_url(page);
-                    }
-                });
-            });
-            setting(ui, tr!("Clave", "Key"), |ui, width| {
-                let show = if shown_keys[n] { tr!("Ocultar", "Hide") } else { tr!("Mostrar", "Show") };
-                let button = small_button_width(ui, tr!("Mostrar", "Show")).max(small_button_width(ui, tr!("Ocultar", "Hide")));
-                text_field(ui, c.stream.target_mut(to).1, width - button - 8.0 * k, "", |edit| edit.password(!shown_keys[n]));
-                if ui.add_sized(vec2(button, 44.0 * k), Button::new(show)).clicked() {
-                    shown_keys[n] = !shown_keys[n];
-                }
-            });
+            ui.add_enabled_ui(!locked, |ui| destination_rows(ui, c, n, to, shown_keys));
             if to == Destination::Twitch {
                 self.twitch_rows(ui, c);
             }
         }
-        heading(ui, tr!("Video y conexión", "Video and connection"));
-        output_ui::encoder_row(ui, c, "stream_video_encoder");
-        mark(ui, &mut c.stream.auto_reconnect, tr!("Reconectar si se corta", "Reconnect if it drops"));
-        advanced(ui, SettingsPage::Stream, |ui| {
-            setting(ui, tr!("Bitrate de video", "Video bitrate"), |ui, _| {
-                number(ui, &mut c.stream.video_bitrate_kbps, 500..=25_000, 50.0);
-                unit(ui, "kbps");
-            });
-            setting(ui, tr!("Bitrate de audio", "Audio bitrate"), |ui, width| {
-                combo(ui, "stream_abr", &mut c.stream.audio_bitrate_kbps, &[96, 128, 160, 192], |b| format!("{b} kbps"), width);
-            });
-            setting(ui, tr!("Control de tasa", "Rate control"), |ui, width| {
-                combo(ui, "stream_rc", &mut c.stream.rate_control, &RateControl::ALL, |r| r.label().into(), width);
-            });
-            setting(ui, tr!("Keyframes cada", "Keyframes every"), |ui, _| {
-                number(ui, &mut c.stream.keyframe_interval_secs, 1..=4, 0.05);
-                unit(ui, "s");
-            });
-            setting(ui, tr!("Retraso", "Delay"), |ui, _| {
-                check(ui, &mut c.stream.delay_enabled, tr!("Activar", "Enable")).on_hover_text(tr!(
-                    "Los espectadores ven la transmisión con este retraso. Al terminar se envía lo que queda.",
-                    "Viewers see the stream this much later. When you end it, what is left is still sent."
-                ));
-                ui.add_enabled_ui(c.stream.delay_enabled, |ui| number(ui, &mut c.stream.delay_secs, DELAY_RANGE, 0.2));
-                unit(ui, "s");
-            });
-            mark(ui, &mut c.adaptive_bitrate, tr!("Bajar la calidad si la conexión no alcanza", "Lower the quality when the connection falls short"))
-                .on_hover_text(tr!("Baja también la de la grabación: es el mismo video.", "The recording's goes down too: it is the same video."));
-            for to in Destination::ALL {
-                setting(ui, &tr!("Servidor de {}", "{} server", to.name()), |ui, width| {
-                    text_field(ui, c.stream.target_mut(to).0, width, "rtmps://…", |edit| edit);
-                });
-            }
-            setting(ui, tr!("Tu subida", "Your upload"), |ui, _| {
-                let mut kbps = upload_kbps(ui.ctx()).unwrap_or(0);
-                if number(ui, &mut kbps, 0..=100_000, 50.0).changed() {
-                    ui.data_mut(|d| d.insert_temp(upload_id(), kbps));
-                }
-                unit(ui, "kbps");
-            });
-            aside(ui, tr!("Escribila para que «Probar mi PC» diga si alcanza.", "Write it so that 'Test my PC' can tell whether it is enough."), false);
-            second_accounts(ui, c, shown_keys.iter().any(|&shown| shown));
-        });
+        ui.add_enabled_ui(!locked, |ui| connection_rows(ui, c, shown_keys));
     }
 
-    /// El chat y las alertas de Twitch, que se leen con la cuenta de cada uno.
+    /// El chat y las alertas de Twitch, que se leen con la cuenta de cada uno. Se conectan también
+    /// en vivo, y vale enseguida: no espera a que se cierren los Ajustes.
     fn twitch_rows(&mut self, ui: &mut egui::Ui, c: &mut Config) {
+        let k = scale(ui);
+        let title = tr!("Chat y alertas", "Chat and alerts");
         if c.twitch.has_credentials() {
-            setting(ui, tr!("Chat y alertas", "Chat and alerts"), |ui, _| {
+            let leave = setting(ui, title, |ui, width| {
+                let leave = tr!("Desconectar", "Disconnect");
+                let room = width - small_button_width(ui, leave) - 8.0 * k;
                 let who = if c.twitch.login.is_empty() { &c.twitch.user_id } else { &c.twitch.login };
-                ui.label(RichText::new(who).color(GREEN));
-                if small_button(ui, tr!("Desconectar", "Disconnect")).clicked() {
-                    c.twitch.login.clear();
-                    c.twitch.user_id.clear();
-                    c.twitch.access_token.clear();
-                    c.twitch.refresh_token.clear();
-                }
+                let text = tr!("Conectado como {}", "Connected as {}", who);
+                ui.scope(|ui| {
+                    ui.set_max_width(room);
+                    ui.add(egui::Label::new(RichText::new(text).color(GREEN)).truncate());
+                });
+                small_button(ui, leave).clicked()
             });
+            if leave {
+                self.disconnect_twitch();
+                c.twitch.sign_out();
+            }
             return;
         }
-        setting(ui, tr!("Chat y alertas", "Chat and alerts"), |ui, width| {
-            let k = scale(ui);
-            let connect = tr!("Conectar", "Connect");
-            let button = small_button_width(ui, connect);
-            text_field(ui, &mut c.twitch.client_id, width - button - 8.0 * k, tr!("ID de cliente de Twitch", "Twitch client ID"), |edit| edit);
-            let ready = !c.twitch.client_id.trim().is_empty();
-            if ui.add_enabled_ui(ready, |ui| ui.add_sized(vec2(button, 44.0 * k), Button::new(connect))).inner.clicked() {
-                self.config.twitch.client_id = c.twitch.client_id.clone();
-                self.twitch_worker = Some(crate::twitch::TwitchWorker::start_device_auth(c.twitch.client_id.clone(), ui.ctx().clone()));
-            }
-        });
-        if let Some((code, uri)) = &self.twitch_state.auth_code {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(tr!("Escribí {} en", "Enter {} at", code)).color(ACCENT));
-                if ui.link(uri).clicked() {
-                    open_url(uri);
+        let state = self.twitch_state.sign_in.clone();
+        if let SignIn::Waiting { code, page } = &state {
+            let cancel = setting(ui, title, |ui, _| {
+                ui.add(egui::Label::new(bold(code).size(26.0 * k).color(ACCENT)).extend());
+                ui.add_space(4.0 * k);
+                // Queda dicho que se copió, hasta que venga otro código.
+                let id = egui::Id::unique(("mirilla twitch code", code.as_str()));
+                let copied = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+                if small_button(ui, if copied { tr!("Copiado", "Copied") } else { tr!("Copiar", "Copy") }).clicked() {
+                    ui.ctx().copy_text(code.clone());
+                    ui.data_mut(|d| d.insert_temp(id, true));
                 }
+                small_button(ui, tr!("Cancelar", "Cancel")).clicked()
             });
-        } else if let Some(status) = self.twitch_state.status.as_ref().filter(|_| self.twitch_worker.is_none()) {
-            aside(ui, status, true);
+            aside(
+                ui,
+                tr!(
+                    "Se abrió Twitch en tu navegador. Entrá con tu cuenta, fijate que el código sea este y aceptá.",
+                    "Twitch opened in your browser. Sign in, check that the code is this one, and accept."
+                ),
+                false,
+            );
+            if ui.link(RichText::new(tr!("Abrir la página de Twitch otra vez", "Open the Twitch page again")).size(15.0 * k)).clicked() {
+                open_url(page);
+            }
+            if cancel {
+                self.cancel_twitch();
+            }
+            return;
+        }
+        let asking = state == SignIn::Asking;
+        let connect = setting(ui, title, |ui, _| {
+            let text = match &state {
+                SignIn::Asking => tr!("Conectando…", "Connecting…"),
+                SignIn::Failed(_) => tr!("Reintentar", "Try again"),
+                _ => tr!("Conectar", "Connect"),
+            };
+            ui.add_enabled_ui(!asking, |ui| small_button(ui, text)).inner.clicked()
+        });
+        if let SignIn::Failed(text) = &state {
+            aside(ui, text, true);
+        } else {
+            aside(
+                ui,
+                tr!(
+                    "Se abre Twitch en tu navegador para que aceptes con tu cuenta. Mirilla solo lee: no escribe en el chat.",
+                    "Twitch opens in your browser for you to accept with your account. Mirilla only reads: it does not write in the chat."
+                ),
+                false,
+            );
+        }
+        if self.is_streaming() {
+            aside(ui, tr!("Si transmitís la pantalla entera, el público ve esa página.", "If you stream the whole screen, viewers see that page."), true);
+        }
+        if connect {
+            self.config.twitch.client_id.clone_from(&c.twitch.client_id);
+            self.connect_twitch(ui.ctx());
         }
     }
 
@@ -495,6 +472,94 @@ impl App {
             });
         });
     }
+}
+
+/// Un destino: si se transmite ahí y con qué clave.
+fn destination_rows(ui: &mut egui::Ui, c: &mut Config, n: usize, to: Destination, shown_keys: &mut [bool; 2]) {
+    let k = scale(ui);
+    if n > 0 {
+        heading(ui, to.name());
+    } else {
+        ui.add_space(4.0 * k);
+        ui.label(bold(to.name()).size(17.0 * k));
+        ui.add_space(2.0 * k);
+    }
+    let mut on = c.stream.streams_to(to);
+    ui.horizontal(|ui| {
+        if mark(ui, &mut on, &tr!("Transmitir a {}", "Stream to {}", to.name())).changed() {
+            c.stream.stream_to(to, on);
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if let Some(page) = to.service().dashboard_url()
+                && ui.link(RichText::new(tr!("Buscar la clave", "Find the key")).size(15.0 * k)).on_hover_text(page).clicked()
+            {
+                open_url(page);
+            }
+        });
+    });
+    setting(ui, tr!("Clave", "Key"), |ui, width| {
+        let show = if shown_keys[n] { tr!("Ocultar", "Hide") } else { tr!("Mostrar", "Show") };
+        let button = small_button_width(ui, tr!("Mostrar", "Show")).max(small_button_width(ui, tr!("Ocultar", "Hide")));
+        text_field(ui, c.stream.target_mut(to).1, width - button - 8.0 * k, "", |edit| edit.password(!shown_keys[n]));
+        if ui.add_sized(vec2(button, 44.0 * k), Button::new(show)).clicked() {
+            shown_keys[n] = !shown_keys[n];
+        }
+    });
+}
+
+/// Con qué se transmite, igual para todos los destinos.
+fn connection_rows(ui: &mut egui::Ui, c: &mut Config, shown_keys: &[bool; 2]) {
+    heading(ui, tr!("Video y conexión", "Video and connection"));
+    output_ui::encoder_row(ui, c, "stream_video_encoder");
+    mark(ui, &mut c.stream.auto_reconnect, tr!("Reconectar si se corta", "Reconnect if it drops"));
+    advanced(ui, SettingsPage::Stream, |ui| {
+        setting(ui, tr!("Bitrate de video", "Video bitrate"), |ui, _| {
+            number(ui, &mut c.stream.video_bitrate_kbps, 500..=25_000, 50.0);
+            unit(ui, "kbps");
+        });
+        setting(ui, tr!("Bitrate de audio", "Audio bitrate"), |ui, width| {
+            combo(ui, "stream_abr", &mut c.stream.audio_bitrate_kbps, &[96, 128, 160, 192], |b| format!("{b} kbps"), width);
+        });
+        setting(ui, tr!("Control de tasa", "Rate control"), |ui, width| {
+            combo(ui, "stream_rc", &mut c.stream.rate_control, &RateControl::ALL, |r| r.label().into(), width);
+        });
+        setting(ui, tr!("Keyframes cada", "Keyframes every"), |ui, _| {
+            number(ui, &mut c.stream.keyframe_interval_secs, 1..=4, 0.05);
+            unit(ui, "s");
+        });
+        setting(ui, tr!("Retraso", "Delay"), |ui, _| {
+            check(ui, &mut c.stream.delay_enabled, tr!("Activar", "Enable")).on_hover_text(tr!(
+                "Los espectadores ven la transmisión con este retraso. Al terminar se envía lo que queda.",
+                "Viewers see the stream this much later. When you end it, what is left is still sent."
+            ));
+            ui.add_enabled_ui(c.stream.delay_enabled, |ui| number(ui, &mut c.stream.delay_secs, DELAY_RANGE, 0.2));
+            unit(ui, "s");
+        });
+        mark(ui, &mut c.adaptive_bitrate, tr!("Bajar la calidad si la conexión no alcanza", "Lower the quality when the connection falls short"))
+            .on_hover_text(tr!("Baja también la de la grabación: es el mismo video.", "The recording's goes down too: it is the same video."));
+        for to in Destination::ALL {
+            setting(ui, &tr!("Servidor de {}", "{} server", to.name()), |ui, width| {
+                text_field(ui, c.stream.target_mut(to).0, width, "rtmps://…", |edit| edit);
+            });
+        }
+        setting(ui, tr!("Tu subida", "Your upload"), |ui, _| {
+            let mut kbps = upload_kbps(ui.ctx()).unwrap_or(0);
+            if number(ui, &mut kbps, 0..=100_000, 50.0).changed() {
+                ui.data_mut(|d| d.insert_temp(upload_id(), kbps));
+            }
+            unit(ui, "kbps");
+        });
+        aside(ui, tr!("Escribila para que «Probar mi PC» diga si alcanza.", "Write it so that 'Test my PC' can tell whether it is enough."), false);
+        setting(ui, tr!("ID propio de Twitch", "Your own Twitch ID"), |ui, width| {
+            // La cuenta conectada solo anda con el ID con el que se conectó.
+            let free = !c.twitch.has_credentials();
+            text_field(ui, &mut c.twitch.client_id, width, tr!("El de Mirilla", "Mirilla's"), |edit| edit.interactive(free)).on_hover_text(tr!(
+                "Solo si registraste tu propia aplicación en Twitch. Para cambiarlo, desconectá antes la cuenta.",
+                "Only if you registered an application of your own at Twitch. To change it, disconnect the account first."
+            ));
+        });
+        second_accounts(ui, c, shown_keys.iter().any(|&shown| shown));
+    });
 }
 
 /// Otras cuentas de Twitch o YouTube a donde va lo mismo, además de las dos de arriba.

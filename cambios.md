@@ -92,6 +92,10 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 25/12/2026 | El sitio, con la imagen del programa | Hecho |
 | 25/12/2026 | El historial de RustKam, aparte, en [docs/historial-rustkam.md](docs/historial-rustkam.md) | Hecho |
 | 25/12/2026 | Probar en Windows lo que no se ve en las imágenes: la forma de la ventanita, arrastrarla y que el público no la vea | Por definir |
+| 25/12/2026 | El chat de Twitch se conecta con un botón y un código. El ID de Mirilla en Twitch va adentro del programa ([cómo](PRODUCT.md#la-cuenta-de-twitch)) | Hecho |
+| 25/12/2026 | El chat vacío de la ventanita lleva a conectar la cuenta, también en vivo | Hecho |
+| 25/12/2026 | Conectar el chat, paso por paso, en la maqueta | Hecho |
+| 25/12/2026 | Probar el chat y las cuatro alertas con una cuenta real | Por definir |
 
 ## Mejoras
 

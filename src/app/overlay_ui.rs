@@ -104,6 +104,8 @@ pub(super) enum OverlayAction {
     Screenshot,
     SwitchScene(usize),
     Expand,
+    /// Conectar la cuenta de Twitch, desde el chat vacío.
+    ConnectChat,
 }
 
 /// State of the floating bar and session view transitions.
@@ -344,6 +346,8 @@ pub(super) struct BarView<'a> {
     pub chat_messages: &'a std::collections::VecDeque<crate::twitch::ChatMessage>,
     /// Por qué todavía no hay mensajes, si se sabe.
     pub chat_hint: &'a str,
+    /// No hay chat porque no se conectó ninguna cuenta.
+    pub chat_missing: bool,
     pub current_alert: Option<&'a crate::twitch::AlertKind>,
 }
 
@@ -408,7 +412,7 @@ pub(super) fn draw_overlay(ui: &mut egui::Ui, state: &mut OverlayState, view: &B
             draw_controls(ui, state, view, points(rect), shape.down, k, &mut action);
         }
         if let Some(rect) = shape.chat {
-            draw_chat(ui, view, points(rect), k);
+            draw_chat(ui, view, points(rect), k, &mut action);
         }
     });
     action
@@ -602,7 +606,7 @@ fn scene_list(d: &Draw<'_>, state: &mut OverlayState, view: &BarView<'_>, action
     }
 }
 
-fn draw_chat(ui: &mut egui::Ui, view: &BarView<'_>, rect: Rect, k: f32) {
+fn draw_chat(ui: &mut egui::Ui, view: &BarView<'_>, rect: Rect, k: f32, action: &mut Option<OverlayAction>) {
     let d = Draw { ui, at: rect.min, k };
     d.card(rect);
     let mut top = 14.0;
@@ -615,6 +619,23 @@ fn draw_chat(ui: &mut egui::Ui, view: &BarView<'_>, rect: Rect, k: f32) {
         top += 60.0;
     }
     let room = Rect::from_min_max(d.p(24.0, top), rect.max - vec2(24.0, 6.0) * k);
+    if view.chat_messages.is_empty() && view.chat_missing {
+        // Si entra una sola cosa, el botón, que ya dice de qué se trata.
+        let roomy = room.height() > 100.0 * k;
+        if roomy {
+            let at = room.center() - vec2(0.0, 32.0 * k);
+            ui.painter().text(at, Align2::CENTER_CENTER, view.chat_hint, FontId::proportional(17.0 * k), TEXT_SECONDARY);
+        }
+        let name = tr!("Conectar el chat de Twitch", "Connect the Twitch chat");
+        let place = Rect::from_center_size(room.center() + vec2(0.0, if roomy { 14.0 * k } else { 0.0 }), vec2(264.0, 44.0) * k);
+        let button = d.touch("connect chat", place, name);
+        d.fill(place, 12.0, if button.hovered() { ACCENT.gamma_multiply(0.88) } else { ACCENT });
+        ui.painter().text(place.center(), Align2::CENTER_CENTER, name, bold_font(16.0 * k), INK);
+        if button.clicked() {
+            *action = Some(OverlayAction::ConnectChat);
+        }
+        return;
+    }
     if view.chat_messages.is_empty() {
         ui.painter().text(room.center(), Align2::CENTER_CENTER, tr!("Todavía no hay mensajes", "No messages yet"), FontId::proportional(17.0 * k), TEXT_SECONDARY);
         if room.height() > 70.0 * k {
@@ -665,6 +686,7 @@ mod tests {
             active_scene: 0,
             chat_messages,
             chat_hint: "",
+            chat_missing: false,
             current_alert: None,
         }
     }
