@@ -108,13 +108,17 @@ struct Stage {
     ctx: egui::Context,
     textures: HashMap<egui::TextureId, Picture>,
     time: f64,
+    /// El idioma es uno para todo el programa: mientras se dibuja, ninguna otra prueba lo cambia.
+    _language: std::sync::MutexGuard<'static, ()>,
 }
 
 impl Stage {
     fn new() -> Self {
+        let language = crate::i18n::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        crate::i18n::set(crate::i18n::Language::Spanish);
         let ctx = egui::Context::default();
         apply_theme(&ctx);
-        Self { ctx, textures: HashMap::new(), time: 0.0 }
+        Self { ctx, textures: HashMap::new(), time: 0.0, _language: language }
     }
 
     /// Un cuadro de `size` puntos: lo que se dibujó, y los textos con su lugar.
