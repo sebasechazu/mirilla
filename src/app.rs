@@ -2517,6 +2517,9 @@ impl App {
         };
         let ppp = ctx.pixels_per_point();
         let shape = self.overlay.shape(&view);
+        if let Some(window) = self.native_window {
+            crate::platform::sys::set_floating(window, true);
+        }
         place_bar(self.native_window, &mut self.overlay, &shape);
         let action = overlay_ui::draw_overlay(ui, &mut self.overlay, &view, &shape, ppp);
         // Se la lleva el puntero: la ventana se mueve ya, sin esperar al próximo cuadro.
@@ -2563,7 +2566,7 @@ impl App {
             let ok = crate::platform::sys::exclude_from_capture(window, true);
             self.capture_excluded = true;
             self.overlay.capture_hidden_ok = ok;
-            crate::platform::sys::set_no_activate(window, true);
+            crate::platform::sys::set_floating(window, true);
             self.overlay.monitor = crate::platform::sys::monitor_area(window, None);
             self.overlay.animated = crate::platform::sys::animations_enabled();
         }
@@ -2583,7 +2586,7 @@ impl App {
     fn become_big(&mut self, ctx: &egui::Context, geometry: Option<PrepareGeometry>) {
         if let Some(window) = self.native_window {
             crate::platform::sys::whole_window(window);
-            crate::platform::sys::set_no_activate(window, false);
+            crate::platform::sys::set_floating(window, false);
         }
         self.overlay.applied = None;
         ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::Normal));

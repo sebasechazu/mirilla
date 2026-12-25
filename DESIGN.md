@@ -92,6 +92,8 @@ Segoe UI, común y negrita, leídas de Windows: no se incluye ninguna tipografí
 - **Ventanas chicas** (propiedades, filtros, estadísticas): el mismo marco que los Ajustes, más apretadas.
 - **Ajustes:** las seis páginas a la izquierda, y lo técnico plegado en «Avanzado». Se guardan al cerrar.
 - **La ventanita:** la tirita de 44 de alto y, abajo o arriba, los controles y el chat. Cada parte se abre por separado.
+  Los controles se cierran solos, y toda la ventanita es translúcida. En el chat, el nombre va en el color de Twitch y el
+  mensaje abajo, con aire entre uno y otro.
   Sin cuenta de Twitch, el chat muestra solo el botón amarillo para conectarla.
 
 ## Reglas para no romperla
