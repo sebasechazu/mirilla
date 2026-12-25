@@ -400,6 +400,9 @@ pub struct App {
     twitch_worker: Option<crate::twitch::TwitchWorker>,
     adaptive: Option<crate::perf::AdaptiveBitrate>,
     last_stream_drops: u64,
+    /// In-memory sanitized diagnostic log and performance report.
+    diag: crate::diag::DiagLog,
+    diag_open: bool,
     /// Where the window is, kept as it moves and saved when Mirilla closes.
     window_place: Option<WindowPlace>,
     tray: Option<Tray>,
@@ -506,6 +509,8 @@ impl App {
             twitch_worker: None,
             adaptive: None,
             last_stream_drops: 0,
+            diag: crate::diag::DiagLog::new(),
+            diag_open: false,
             window_place: None,
             tray: None,
             tray_commands: Arc::new(Mutex::new(Vec::new())),
@@ -707,7 +712,11 @@ impl App {
     }
 
     fn set_status(&mut self, text: impl Into<String>, file: Option<PathBuf>, error: bool) {
-        self.status = Some(Status { text: text.into(), file, error });
+        let text = text.into();
+        if error {
+            self.diag.log(format!("Error: {text}"));
+        }
+        self.status = Some(Status { text, file, error });
     }
 
     fn channel(&self, kind: InputKind) -> (bool, Option<String>, f32) {
@@ -2082,6 +2091,196 @@ impl App {
             && let Some(enc) = session.shared.encoder.lock().unwrap().as_ref()
         {
             enc.set_bitrate(kbps.saturating_mul(1000));
+            self.diag.log(format!("Bitrate adaptable -> {kbps} kbps"));
+            if let Some(s) = &mut self.diag.session {
+                s.record_adaptive_change(kbps);
+            }
+        }
+    }
+
+    /// Samples session performance metrics once per second into the in-memory diagnostic report.
+    fn tick_diag(&mut self) {
+        if !self.is_session_active() || self.diag.last_sample_at.elapsed() < Duration::from_secs(1) {
+            return;
+        }
+        self.diag.last_sample_at = Instant::now();
+        let (elapsed_secs, _) = self.session_elapsed_and_drops();
+        let dropped = match &self.rec {
+            RecState::Active { stream: Some(client), .. } => client.status().dropped_frames,
+            _ => 0,
+        };
+        let (captured, encoded, lagged, enc_name) = match self.active_session() {
+            Some(session) => {
+                let cap = session.shared.frames.load(Ordering::Relaxed);
+                let (enc_f, lag_f, name) = session
+                    .shared
+                    .encoder
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .map_or((0, 0, None), |e| {
+                        let (ef, lf) = e.stats();
+                        (ef, lf, Some(e.name().to_owned()))
+                    });
+                (cap, enc_f, lag_f, name)
+            }
+            None => (0, 0, 0, None),
+        };
+        let cpu = self.cpu.percent;
+        let mem = self.telemetry.memory;
+        let fps = self.telemetry.fps;
+        if let Some(s) = &mut self.diag.session {
+            s.duration_secs = elapsed_secs;
+            s.captured_frames = captured;
+            s.encoded_frames = encoded;
+            s.lagged_frames = lagged;
+            s.dropped_frames = dropped;
+            s.last_output_fps = fps;
+            if let Some(name) = enc_name {
+                s.is_software_encoder = crate::perf::is_software_encoder(&name);
+                s.encoder = Some(name);
+            }
+            s.record_sample(cpu, mem);
+        }
+    }
+
+    /// Builds a sanitized diagnostic report ready to copy or save.
+    fn build_diag_report(&self, ctx: &egui::Context) -> String {
+        let catalog = output_ui::encoder_catalog(ctx);
+        let adapters = catalog.map_or_else(Vec::new, |cat| cat.adapters.iter().map(|(_, n)| n.clone()).collect());
+        let hw_h264_encoders = catalog.map_or_else(Vec::new, |cat| {
+            cat.encoders(VideoCodec::H264, self.config.gpu_adapter)
+                .iter()
+                .filter(|e| e.hardware)
+                .map(|e| e.name.clone())
+                .collect()
+        });
+        let env = crate::diag::EnvSnapshot {
+            version: env!("CARGO_PKG_VERSION"),
+            windows_version: crate::platform::sys::windows_version(),
+            installed: crate::update::installed(),
+            language: self.config.language.unwrap_or_else(Language::system).name(),
+            adapters,
+            hw_h264_encoders,
+            capture_hidden_ok: self.overlay.capture_hidden_ok,
+            fullscreen_warning: self.overlay.fullscreen_warning,
+            hotkey_warning: self.hotkey_warning.clone(),
+        };
+        let c = &self.config;
+        let targets = 1 + c.stream.extra_targets.iter().filter(|t| t.enabled).count();
+        let active_scene_sources = c
+            .scene()
+            .items
+            .iter()
+            .filter(|i| i.visible)
+            .map(|i| i.kind.label().to_owned())
+            .collect();
+        let encoder_pref = match &c.video_encoder {
+            crate::config::EncoderPreference::Auto => "Auto".to_owned(),
+            crate::config::EncoderPreference::Software => "Software (CPU)".to_owned(),
+            crate::config::EncoderPreference::Named(n) => n.clone(),
+        };
+        let cfg = crate::diag::ConfigSnapshot {
+            resolution: c.resolution.label().to_owned(),
+            fps: c.fps,
+            codec: c.video_codec.label().to_owned(),
+            encoder_pref,
+            quality: c.quality.label().to_owned(),
+            stream_service: c.stream.service.label().to_owned(),
+            stream_targets: targets,
+            stream_bitrate_kbps: c.stream.video_bitrate_kbps,
+            adaptive_bitrate: c.adaptive_bitrate,
+            high_priority_recording: c.high_priority_recording,
+            multi_track_audio: c.multi_track_audio,
+            mic_denoise: c.mic_denoise,
+            canvas: c.canvas.label().to_owned(),
+            preview_fps: c.preview_fps,
+            scene_count: c.scenes.len(),
+            active_scene_sources,
+        };
+        self.diag.render_report(&env, &cfg)
+    }
+
+    /// Floating Diagnostics window (View › Diagnostics): sanitized metrics, event log, Copy & Save.
+    fn diag_window(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        if !self.diag_open {
+            return;
+        }
+        let report = self.build_diag_report(ctx);
+        let mut open = self.diag_open;
+        let mut copy_clicked = false;
+        let mut save_clicked = false;
+        let mut clear_clicked = false;
+        egui::Window::new(tr!("Diagnóstico", "Diagnostics"))
+            .open(&mut open)
+            .resizable(true)
+            .default_width(560.0)
+            .default_height(420.0)
+            .frame(dialog_frame(10))
+            .show(ctx, |ui| {
+                ui.label(
+                    RichText::new(tr!(
+                        "Informe en memoria sin claves, tokens ni rutas privadas. Copialo o guardalo para depurar rendimiento y errores.",
+                        "In-memory report with no stream keys, tokens or private paths. Copy or save it to debug performance and issues."
+                    ))
+                    .small()
+                    .color(TEXT_SECONDARY),
+                );
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if toned_button(ui, Tone::Primary, tr!("Copiar informe", "Copy report"), Vec2::ZERO).clicked() {
+                        copy_clicked = true;
+                    }
+                    if ui.button(tr!("Guardar informe (.txt)…", "Save report (.txt)…")).clicked() {
+                        save_clicked = true;
+                    }
+                    if ui.button(tr!("Limpiar bitácora", "Clear log")).clicked() {
+                        clear_clicked = true;
+                    }
+                });
+                ui.add_space(6.0);
+                inset_frame().show(ui, |ui| {
+                    egui::ScrollArea::vertical().max_height(310.0).show(ui, |ui| {
+                        let mut preview = report.clone();
+                        ui.add(
+                            egui::TextEdit::multiline(&mut preview)
+                                .font(egui::TextStyle::Monospace)
+                                .desired_width(f32::INFINITY)
+                                .interactive(false),
+                        );
+                    });
+                });
+            });
+        self.diag_open = open;
+        if copy_clicked {
+            ctx.copy_text(report.clone());
+            self.set_status(
+                tr!("Informe de diagnóstico copiado al portapapeles.", "Diagnostic report copied to clipboard."),
+                None,
+                false,
+            );
+        }
+        if save_clicked
+            && let Some(path) = file_dialog(frame)
+                .set_file_name("mirilla-diagnostico.txt")
+                .add_filter("Text", &["txt", "md"])
+                .save_file()
+        {
+            match std::fs::write(&path, report.as_bytes()) {
+                Ok(()) => self.set_status(
+                    tr!("Informe guardado en '{}'", "Report saved to '{}'", path.display()),
+                    Some(path),
+                    false,
+                ),
+                Err(e) => self.set_status(
+                    tr!("No se pudo guardar el informe: {}", "Could not save report: {}", e),
+                    None,
+                    true,
+                ),
+            }
+        }
+        if clear_clicked {
+            self.diag.clear();
         }
     }
 
@@ -2093,14 +2292,17 @@ impl App {
                     crate::twitch::TwitchEvent::Connected { user } => {
                         self.twitch_state.connected = true;
                         self.twitch_state.status = Some(tr!("Twitch conectado: {}", "Twitch connected: {}", user));
+                        self.diag.log("Twitch EventSub conectado");
                     }
                     crate::twitch::TwitchEvent::Reconnecting => {
                         self.twitch_state.connected = false;
                         self.twitch_state.status = Some(tr!("Reconectando al chat de Twitch…", "Reconnecting to Twitch chat…").to_owned());
+                        self.diag.log("Twitch EventSub reconectando");
                     }
                     crate::twitch::TwitchEvent::Disconnected(err) => {
                         self.twitch_state.connected = false;
                         self.twitch_state.status = Some(tr!("Chat de Twitch desconectado: {}", "Twitch chat disconnected: {}", err));
+                        self.diag.log(format!("Twitch EventSub desconectado: {err}"));
                     }
                     crate::twitch::TwitchEvent::Chat(msg) => {
                         if !self.overlay.chat_open {
@@ -2184,6 +2386,13 @@ impl App {
             match (prev, target) {
                 (OverlayMode::Prepare, OverlayMode::Bar) => {
                     self.overlay.on_session_start();
+                    let kind = match (self.is_streaming(), self.is_recording()) {
+                        (true, true) => "Transmisión + Grabación",
+                        (true, false) => "Transmisión",
+                        _ => "Grabación",
+                    };
+                    let adaptive_target = (self.config.adaptive_bitrate && self.is_streaming()).then_some(self.config.stream.video_bitrate_kbps);
+                    self.diag.start_session(kind, adaptive_target);
                     if self.config.high_priority_recording {
                         crate::platform::sys::set_recording_priority(true);
                     }
@@ -2218,6 +2427,7 @@ impl App {
                     self.overlay.applied_bar_size = Some(bar_size);
                 }
                 (OverlayMode::Bar, OverlayMode::ExpandedInSession) => {
+                    self.diag.log("Modo: Tirita -> Pantalla grande (en sesión)");
                     if let Some(window) = self.native_window {
                         crate::platform::sys::set_no_activate(window, false);
                     }
@@ -2236,6 +2446,7 @@ impl App {
                     self.overlay.applied_bar_size = None;
                 }
                 (OverlayMode::ExpandedInSession, OverlayMode::Bar) => {
+                    self.diag.log("Modo: Pantalla grande -> Tirita");
                     if let Some(window) = self.native_window {
                         let ok = crate::platform::sys::exclude_from_capture(window, true);
                         self.capture_excluded = true;
@@ -2251,6 +2462,7 @@ impl App {
                     self.overlay.applied_bar_size = Some(bar_size);
                 }
                 (OverlayMode::Bar | OverlayMode::ExpandedInSession, OverlayMode::Prepare) => {
+                    self.diag.log("Sesión finalizada -> Preparar");
                     self.overlay.on_session_end();
                     crate::platform::sys::set_recording_priority(false);
                     self.adaptive = None;
@@ -2340,6 +2552,9 @@ impl App {
             });
             ui.menu_button(tr!("Ver", "View"), |ui| {
                 if ui.checkbox(&mut self.stream_ui.stats_open, tr!("Estadísticas", "Stats")).clicked() {
+                    ui.close();
+                }
+                if ui.checkbox(&mut self.diag_open, tr!("Diagnóstico", "Diagnostics")).clicked() {
                     ui.close();
                 }
             });
@@ -3183,6 +3398,7 @@ impl eframe::App for App {
             self.twitch_state.connected = false;
         }
         self.tick_adaptive_bitrate();
+        self.tick_diag();
         if self.overlay.mode(self.is_session_active()) == OverlayMode::Bar {
             let scene_names: Vec<String> = self.config.scenes.iter().map(|s| s.name.clone()).collect();
             let (elapsed_secs, dropped_frames) = self.session_elapsed_and_drops();
@@ -3286,6 +3502,7 @@ impl eframe::App for App {
         self.properties_window(&ctx);
         self.audio_filters_window(&ctx);
         self.stats_window(&ctx);
+        self.diag_window(&ctx, frame);
         self.settings_dialog(&ctx, frame);
         self.confirm_dialog(&ctx);
         self.update_dialog(&ctx);
@@ -3746,6 +3963,8 @@ mod tests {
             twitch_worker: None,
             adaptive: None,
             last_stream_drops: 0,
+            diag: crate::diag::DiagLog::new(),
+            diag_open: false,
             window_place: None,
             tray: None,
             tray_commands: Arc::new(Mutex::new(Vec::new())),
