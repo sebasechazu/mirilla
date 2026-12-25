@@ -85,7 +85,7 @@ dialog{color:var(--tinta);background:#0b2226;border:2px solid var(--sol);border-
 .ajuste>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ajuste>div>input[type=text]{flex:1 1 130px}.ajuste button{border-radius:12px;padding:8px 12px}
 .hojas input[type=text],.hojas input[type=number]{font:inherit;font-size:16px;min-height:44px;min-width:0;padding:8px 12px;border-radius:10px;border:1px solid #4f7d7f;background:var(--fondo);color:var(--tinta)}.hojas input[type=number]{width:110px}
 #subida{font-size:15px;line-height:1.3;margin:8px 0 0;color:var(--suave)}#subida.falta{color:var(--sol)}
-.ajuste[hidden]{display:none}.aviso{color:var(--sol);font-size:15px;line-height:1.3;margin:0 0 8px}.filtro{border-top:1px solid #1d454b}.pistas{gap:4px 16px!important}
+.ajuste[hidden],.nota[hidden]{display:none}.nota{color:var(--suave);font-size:15px;line-height:1.3;margin:0 0 8px}.codigo{font-size:24px;letter-spacing:.04em;color:var(--sol);margin-right:4px}.conectada{color:#5fcf9b;overflow-wrap:anywhere}.aviso{color:var(--sol);font-size:15px;line-height:1.3;margin:0 0 8px}.filtro{border-top:1px solid #1d454b}.pistas{gap:4px 16px!important}
 #atajos .ajuste{grid-template-columns:minmax(0,1fr) auto;line-height:1.3;min-height:56px}#atajos .ajuste>div{flex-wrap:nowrap;justify-content:flex-end}.marca{min-height:48px}.marca input{flex:none}.hojas :disabled,.apagada{opacity:.55}.hojas fieldset:disabled :disabled{opacity:1}
 .hojas h3{font-size:17px;margin:14px 0 2px}.hojas details{border-top:1px solid #2f5a60;margin-top:14px}.hojas summary{padding:12px 0;font-weight:600;cursor:pointer}summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #pregunta{padding:20px;width:min(360px,calc(100vw - 32px))}#pregunta p{margin:0 0 16px;font-size:19px;font-weight:600}#pregunta .accion{margin:0;justify-content:flex-end}#pregunta .accion button{flex:1 1 0;font-size:16px;min-height:44px;border-radius:12px}
@@ -323,6 +323,9 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   const enLista = () => escenas.length <= CELDAS ? escenas : escenas.slice(primera(), primera() + CELDAS - 1);
   const altoLista = () => lista() ? Math.ceil((enLista().length + (escenas.length > CELDAS)) / 2) * CELDA + 2 : 0;
   const altoAviso = () => aire.placa ? 40 : 0, alturaControles = () => 142 + altoAviso() + altoLista();
+  // La cuenta de Twitch de ejemplo: "", "pidiendo", "codigo" o "conectada".
+  let cuenta = "conectada";
+  const mensajesDe = () => EJEMPLOS.filter(([p]) => destinos().includes(p) && (p !== "Twitch" || cuenta === "conectada"));
   const enVivo = () => document.body.dataset.momento !== "preparar";
   const destinos = () => ["Twitch", "YouTube"].filter(d => $("d-" + d).checked);
   const reloj = t => [t / 3600, t / 60 % 60, t % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":");
@@ -354,7 +357,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     $("t-campana").setAttribute("transform", `translate(${nuevos > 0 ? 24 : 45} 21)`);
     $("cuenta").textContent = nuevos > 99 ? "99+" : nuevos;
 
-    const filas = [], mensajes = EJEMPLOS.filter(([p]) => destinos().includes(p));
+    const filas = [], mensajes = mensajesDe();
     for (let i = 0; mensajes.length && i < forma.entran; i++) {
       const [plataforma, nombre, texto] = mensajes[(ultimo - forma.entran + i) % mensajes.length];
       const arriba = 14 + i * MENSAJE, etiqueta = plataforma === "Twitch" ? 60 : 74;
@@ -363,6 +366,12 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
         crear("text", { x: 24 + etiqueta / 2, y: arriba + 16, "font-size": 14, fill: COLOR[plataforma], "text-anchor": "middle" }, plataforma),
         crear("text", { x: 34 + etiqueta, y: arriba + 17, "font-size": 17, "font-weight": 700, fill: "#f4f8f5" }, nombre),
         crear("text", { x: 24, y: arriba + 43, "font-size": 18, fill: "#f4f8f5" }, texto));
+    }
+    if (!mensajes.length) {
+      const medio = alturaChat() / 2, holgado = alturaChat() > 120, y = medio - (holgado ? 6 : 22);
+      if (holgado) filas.push(crear("text", { x: 210, y: medio - 26, "font-size": 17, fill: "#b9d0cc", "text-anchor": "middle" }, "El chat de Twitch no está conectado"));
+      const t = boton({ x: 78, y, width: 264, height: 44, rx: 12, "aria-label": "Conectar el chat de Twitch" }, () => { ir("agrandada"); abrirAjustes("Transmisión"); });
+      filas.push(crear("rect", { x: 78, y, width: 264, height: 44, rx: 12, fill: "#ffd35c" }), crear("text", { x: 210, y: y + 28, "font-size": 16, "font-weight": 700, fill: "#1b2a22", "text-anchor": "middle" }, "Conectar el chat de Twitch"), t);
     }
     $("mensajes").replaceChildren(...filas);
     $("marco-chat").setAttribute("height", alturaChat() - 2);
@@ -872,6 +881,32 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     });
     return [nuevo("h3", { textContent: donde }), marca("a-" + donde, "Transmitir a " + donde, true), renglon(c.id, "Clave", c, b)];
   };
+  // Conectar el chat: se pide un código, se acepta en Twitch y queda la cuenta. Acá se acepta solo.
+  let espera;
+  const chatDeTwitch = () => {
+    const caja = nuevo("div", { id: "a-chat" });
+    caja.dataset.libre = "";
+    const pasar = (a, foco) => {
+      clearTimeout(espera); cuenta = a;
+      if (a === "pidiendo") espera = setTimeout(() => pasar("codigo", true), 900);
+      if (a === "codigo") espera = setTimeout(() => pasar("conectada", true), 9000);
+      const b = (texto, hacer) => { const b = nuevo("button", { type: "button", textContent: texto }); b.addEventListener("click", () => hacer(b)); return b; };
+      const partes = {
+        "": () => [[b("Conectar", () => pasar("pidiendo", true))], "Se abre Twitch en tu navegador para que aceptes con tu cuenta. Mirilla solo lee: no escribe en el chat."],
+        pidiendo: () => [[Object.assign(b("Conectando…"), { disabled: true })], ""],
+        codigo: () => [[nuevo("strong", { className: "codigo", textContent: "KTRMWQPD" }), b("Copiar", b => { b.textContent = "Copiado"; }), b("Cancelar", () => pasar("", true))], "Se abrió Twitch en tu navegador. Entrá con tu cuenta, fijate que el código sea este y aceptá."],
+        conectada: () => [[nuevo("span", { className: "conectada", textContent: "Conectado como tu_canal" }), b("Desconectar", () => pasar("", true))], ""],
+      }[a]();
+      const tenia = foco && caja.contains(document.activeElement), fila = nuevo("div", { className: "ajuste" }), c = nuevo("div");
+      c.append(...partes[0]); fila.append(nuevo("span", { textContent: "Chat y alertas" }), c);
+      caja.replaceChildren(fila, nuevo("p", { className: "nota", textContent: partes[1], hidden: !partes[1] }));
+      if (tenia) caja.querySelector("button:enabled")?.focus();
+      dibujar();
+    };
+    caja.pasar = pasar;
+    caja.setAttribute("aria-live", "polite");
+    return caja;
+  };
   const CARPETAS = ["Videos\\Mirilla", "Documentos\\Mirilla", "D:\\Grabaciones"];
   const carpeta = () => {
     const c = nuevo("input", { type: "text", id: "a-carpeta", value: CARPETAS[0], readOnly: true }), b = nuevo("button", { type: "button", textContent: "Cambiar" });
@@ -971,12 +1006,13 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       marca("a-seguir", "Seguir grabando al cortar la transmisión"),
       marca("a-versiones", "Buscar versiones nuevas al abrir"),
     ]],
-    ["Transmisión", () => [...clave("Twitch"), ...clave("YouTube"), nuevo("h3", { textContent: "Video y conexión" }), ...codificador("t-codificador"), marca("a-reconectar", "Reconectar si se corta", true)], () => [
+    ["Transmisión", () => [...clave("Twitch"), chatDeTwitch(), ...clave("YouTube"), nuevo("h3", { textContent: "Video y conexión" }), ...codificador("t-codificador"), marca("a-reconectar", "Reconectar si se corta", true)], () => [
       numero2("a-bitrate", "Bitrate de video", "kbps", 4500, 500, 25000, 100),
       elegir("a-bitrate-audio", "Bitrate de audio", ["96 kbps", "128 kbps", "160 kbps", "192 kbps"], 2),
       elegir("a-tasa", "Control de tasa", ["Constante (CBR)", "Variable (VBR)"]),
       numero2("a-keyframes", "Keyframes cada", "s", 2, 1, 4),
       marcaCon("a-retraso", "Retraso", "Activar", "s", 15, 1, 300),
+      renglon("a-id-twitch", "ID propio de Twitch", nuevo("input", { type: "text", id: "a-id-twitch", placeholder: "El de Mirilla", autocomplete: "off" })),
     ]],
     ["Grabación", () => [
       ...codificador("a-codificador"),
@@ -1019,11 +1055,15 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     if (foco) $("paginas").children[hoja].focus();
   };
   PAGINAS.forEach(([nombre, comun, avanzado], i) => {
-    const b = nuevo("button", { type: "button", textContent: nombre, id: "pagina-" + i }), h = nuevo("div", { id: "hoja-" + i }), f = nuevo("fieldset");
+    const b = nuevo("button", { type: "button", textContent: nombre, id: "pagina-" + i }), h = nuevo("div", { id: "hoja-" + i });
+    let f = nuevo("fieldset");
     b.setAttribute("role", "tab"); b.setAttribute("aria-controls", h.id); h.setAttribute("role", "tabpanel"); h.setAttribute("aria-labelledby", b.id);
     b.addEventListener("click", () => elegirPagina(i));
     if (FIJAS.includes(nombre)) h.append(nuevo("p", { className: "ayuda fija", textContent: "Se puede cambiar al terminar.", hidden: true }));
-    f.append(...comun());
+    // Lo que se puede tocar también en vivo queda afuera de lo que se bloquea.
+    for (const e of comun()) {
+      if ("libre" in e.dataset) { h.append(f, e); f = nuevo("fieldset"); } else f.append(e);
+    }
     if (avanzado) { const d = nuevo("details"); d.append(nuevo("summary", { textContent: "Avanzado" }), ...avanzado()); f.append(d); }
     h.append(f); $("paginas").append(b); $("hojas").append(h);
   });
@@ -1067,11 +1107,13 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     igualar();
   });
   for (const id of parejas.map(p => p[1])) $(id).addEventListener("change", igualar);
-  $("abrir-ajustes").addEventListener("click", () => {
-    igualar(); elegirPagina(hoja);
-    for (const p of document.querySelectorAll(".fija")) { p.hidden = !enVivo(); p.nextElementSibling.disabled = enVivo(); }
+  const abrirAjustes = nombre => {
+    igualar(); elegirPagina(nombre ? PAGINAS.findIndex(p => p[0] === nombre) : hoja);
+    for (const p of document.querySelectorAll(".fija")) { p.hidden = !enVivo(); for (const f of p.parentElement.querySelectorAll("fieldset")) f.disabled = enVivo(); }
     $("ajustes").showModal(); $("paginas").children[hoja].focus();
-  });
+  };
+  $("a-chat").pasar(cuenta);
+  $("abrir-ajustes").addEventListener("click", () => abrirAjustes());
   $("cerrar-ajustes").addEventListener("click", () => $("ajustes").close());
   $("ajustes").addEventListener("click", e => { if (e.target === $("ajustes")) $("ajustes").close(); });
   $("ajustes").addEventListener("cancel", e => { if (esperando) e.preventDefault(); });
@@ -1171,7 +1213,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   };
   // Cada tanto llega un mensaje. Con el chat colapsado, suma uno a la campanita.
   setInterval(() => {
-    if (document.hidden || !enVivo()) return;
+    if (document.hidden || !enVivo() || !mensajesDe().length) return;
     ultimo++;
     if (!chat() && !solo()) { nuevos++; mover(); }
     dibujar();

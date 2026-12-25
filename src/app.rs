@@ -403,6 +403,8 @@ pub struct App {
     /// Twitch EventSub chat and native alerts.
     twitch_state: crate::twitch::TwitchState,
     twitch_worker: Option<crate::twitch::TwitchWorker>,
+    /// While the account is being connected, besides the one that reads the chat.
+    twitch_sign_in: Option<crate::twitch::TwitchWorker>,
     adaptive: Option<crate::perf::AdaptiveBitrate>,
     last_stream_drops: u64,
     /// In-memory sanitized diagnostic log and performance report.
@@ -521,6 +523,7 @@ impl App {
             hotkey_warning: None,
             twitch_state: Default::default(),
             twitch_worker: None,
+            twitch_sign_in: None,
             adaptive: None,
             last_stream_drops: 0,
             diag: crate::diag::DiagLog::new(),
@@ -2304,65 +2307,80 @@ impl App {
     }
 
     fn poll_twitch(&mut self) {
-        let mut clear_worker = false;
-        if let Some(worker) = &self.twitch_worker {
-            while let Ok(event) = worker.rx.try_recv() {
-                match event {
-                    crate::twitch::TwitchEvent::Connected { user } => {
-                        self.twitch_state.connected = true;
-                        self.twitch_state.status = Some(tr!("Twitch conectado: {}", "Twitch connected: {}", user));
-                        self.diag.log("Twitch EventSub conectado");
-                    }
-                    crate::twitch::TwitchEvent::Reconnecting => {
-                        self.twitch_state.connected = false;
-                        self.twitch_state.status = Some(tr!("Reconectando al chat de Twitch…", "Reconnecting to Twitch chat…").to_owned());
-                        self.diag.log("Twitch EventSub reconectando");
-                    }
-                    crate::twitch::TwitchEvent::Disconnected(err) => {
-                        self.twitch_state.connected = false;
-                        self.twitch_state.status = Some(tr!("Chat de Twitch desconectado: {}", "Twitch chat disconnected: {}", err));
-                        self.diag.log(format!("Twitch EventSub desconectado: {err}"));
-                    }
-                    crate::twitch::TwitchEvent::Chat(msg) => {
-                        self.overlay.message_arrived();
-                        self.twitch_state.push_message(msg);
-                    }
-                    crate::twitch::TwitchEvent::Alert(alert) => {
-                        self.twitch_state.push_alert(alert);
-                    }
-                    crate::twitch::TwitchEvent::AuthCode { user_code, verification_uri } => {
-                        self.twitch_state.auth_code = Some((user_code, verification_uri));
-                    }
-                    crate::twitch::TwitchEvent::AuthReady { login, user_id, access_token, refresh_token } => {
-                        self.twitch_state.auth_code = None;
-                        self.config.twitch.login = login.clone();
-                        self.config.twitch.user_id = user_id.clone();
-                        self.config.twitch.access_token = access_token.clone();
-                        self.config.twitch.refresh_token = refresh_token.clone();
-                        if let Some(dialog) = &mut self.settings {
-                            dialog.draft.twitch.login = login;
-                            dialog.draft.twitch.user_id = user_id;
-                            dialog.draft.twitch.access_token = access_token;
-                            dialog.draft.twitch.refresh_token = refresh_token;
-                        }
-                        let _ = self.config.save();
-                        // Only drop the worker when AuthReady came from Device Code login,
-                        // not from a mid-stream OAuth token refresh.
-                        if !self.streaming_to_twitch() {
-                            clear_worker = true;
-                        }
-                    }
-                    crate::twitch::TwitchEvent::AuthError(err) => {
-                        self.twitch_state.auth_code = None;
-                        self.twitch_state.status = Some(err);
-                        clear_worker = true;
-                    }
+        use crate::twitch::{SignIn, TwitchEvent};
+        let events: Vec<TwitchEvent> = [&self.twitch_worker, &self.twitch_sign_in].into_iter().flatten().flat_map(|w| w.rx.try_iter()).collect();
+        for event in events {
+            match event {
+                TwitchEvent::Connected => {
+                    self.twitch_state.connected = true;
+                    self.diag.log("Twitch EventSub conectado");
+                }
+                TwitchEvent::Reconnecting(why) => {
+                    self.twitch_state.connected = false;
+                    self.diag.log(format!("Twitch EventSub reconectando: {why}"));
+                }
+                TwitchEvent::Note(text) => self.diag.log(text),
+                TwitchEvent::Chat(msg) => {
+                    self.overlay.message_arrived();
+                    self.twitch_state.push_message(msg);
+                }
+                TwitchEvent::Alert(alert) => self.twitch_state.push_alert(alert),
+                TwitchEvent::Renewed { access_token, refresh_token } => self.change_twitch(|t| {
+                    t.access_token.clone_from(&access_token);
+                    t.refresh_token.clone_from(&refresh_token);
+                }),
+                TwitchEvent::SignedOut => {
+                    self.disconnect_twitch();
+                    let text = tr!("Twitch cerró la sesión del chat. Conectá tu cuenta de nuevo.", "Twitch ended the chat session. Connect your account again.");
+                    self.twitch_state.sign_in = SignIn::Failed(text.to_owned());
+                    self.diag.log("Twitch cerró la sesión");
+                    self.set_status(text, None, true);
+                }
+                TwitchEvent::AuthCode { user_code, page } => self.twitch_state.sign_in = SignIn::Waiting { code: user_code, page },
+                TwitchEvent::AuthReady { login, user_id, access_token, refresh_token } => {
+                    self.change_twitch(|t| {
+                        t.login.clone_from(&login);
+                        t.user_id.clone_from(&user_id);
+                        t.access_token.clone_from(&access_token);
+                        t.refresh_token.clone_from(&refresh_token);
+                    });
+                    self.twitch_state.sign_in = SignIn::Idle;
+                    // In a stream already, the chat starts again with this account.
+                    (self.twitch_sign_in, self.twitch_worker) = (None, None);
+                }
+                TwitchEvent::AuthError(text) => {
+                    self.twitch_state.sign_in = SignIn::Failed(text);
+                    self.twitch_sign_in = None;
                 }
             }
         }
-        if clear_worker {
-            self.twitch_worker = None;
+    }
+
+    /// Changes the saved Twitch account, also in the copy that Settings may have open.
+    fn change_twitch(&mut self, change: impl Fn(&mut crate::twitch::TwitchConfig)) {
+        change(&mut self.config.twitch);
+        if let Some(dialog) = &mut self.settings {
+            change(&mut dialog.draft.twitch);
         }
+        let _ = self.config.save();
+    }
+
+    /// Asks Twitch for a code to connect the account with.
+    fn connect_twitch(&mut self, ctx: &egui::Context) {
+        self.twitch_state.sign_in = crate::twitch::SignIn::Asking;
+        self.twitch_sign_in = Some(crate::twitch::TwitchWorker::start_device_auth(&self.config.twitch, ctx.clone()));
+    }
+
+    fn cancel_twitch(&mut self) {
+        self.twitch_state.sign_in = crate::twitch::SignIn::Idle;
+        self.twitch_sign_in = None;
+    }
+
+    fn disconnect_twitch(&mut self) {
+        self.cancel_twitch();
+        self.twitch_worker = None;
+        self.twitch_state.connected = false;
+        self.change_twitch(crate::twitch::TwitchConfig::sign_out);
     }
 
     fn toggle_overlay_mode(&mut self, ctx: &egui::Context) {
@@ -2450,7 +2468,7 @@ impl App {
         } else if self.config.twitch.has_credentials() {
             tr!("Conectando con el chat de Twitch…", "Connecting to the Twitch chat…")
         } else {
-            tr!("Conectá tu cuenta de Twitch en Ajustes.", "Connect your Twitch account in Settings.")
+            tr!("El chat de Twitch no está conectado", "The Twitch chat is not connected")
         };
         let view = BarView {
             streaming: self.is_streaming(),
@@ -2467,6 +2485,7 @@ impl App {
             active_scene: self.config.active_scene,
             chat_messages: &self.twitch_state.messages,
             chat_hint,
+            chat_missing: !self.config.twitch.has_credentials(),
             current_alert: current_alert.as_ref(),
         };
         let ppp = ctx.pixels_per_point();
@@ -2498,6 +2517,12 @@ impl App {
             Some(OverlayAction::SwitchScene(n)) => self.switch_scene(&ctx, n),
             Some(OverlayAction::Expand) => {
                 self.overlay.try_expand();
+                self.apply_overlay_mode(&ctx);
+            }
+            Some(OverlayAction::ConnectChat) => {
+                if self.overlay.try_expand() {
+                    self.open_settings_page(SettingsPage::Stream);
+                }
                 self.apply_overlay_mode(&ctx);
             }
             None => {}
@@ -2990,7 +3015,7 @@ impl eframe::App for App {
             if self.twitch_worker.is_none() && self.config.twitch.has_credentials() {
                 self.twitch_worker = Some(crate::twitch::TwitchWorker::start_eventsub(self.config.twitch.clone(), ctx.clone()));
             }
-        } else if self.twitch_state.auth_code.is_none() && self.twitch_worker.is_some() {
+        } else if self.twitch_worker.is_some() {
             self.twitch_worker = None;
             self.twitch_state.connected = false;
         }
@@ -3475,6 +3500,7 @@ mod tests {
             hotkey_warning: None,
             twitch_state: Default::default(),
             twitch_worker: None,
+            twitch_sign_in: None,
             adaptive: None,
             last_stream_drops: 0,
             diag: crate::diag::DiagLog::new(),
@@ -4982,5 +5008,35 @@ mod tests {
             paste_camera(&mut rgba, width, height, &frame, Place::default());
             assert!(rgba.chunks(4).any(|p| p == [30, 20, 10, 255]), "{width}x{height}: no webcam");
         }
+    }
+
+    #[test]
+    fn connecting_twitch_saves_the_account_and_losing_it_asks_again() {
+        use crate::twitch::{SignIn, TwitchEvent, TwitchWorker};
+        let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut app = test_app();
+        let (worker, says) = TwitchWorker::pretend();
+        app.twitch_sign_in = Some(worker);
+        app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Stream, capturing: None, shown_keys: [false; 2], source: None });
+        let code = |app: &App| app.twitch_state.sign_in.clone();
+        says.send(TwitchEvent::AuthCode { user_code: "ABCD".into(), page: "p".into() }).unwrap();
+        app.poll_twitch();
+        assert_eq!(code(&app), SignIn::Waiting { code: "ABCD".into(), page: "p".into() });
+        assert!(app.twitch_sign_in.is_some(), "still waiting for the user");
+        says.send(TwitchEvent::AuthReady { login: "sol".into(), user_id: "7".into(), access_token: "a".into(), refresh_token: "r".into() }).unwrap();
+        app.poll_twitch();
+        assert!(app.twitch_sign_in.is_none() && code(&app) == SignIn::Idle);
+        assert!(app.config.twitch.has_credentials());
+        assert_eq!(app.settings.as_ref().unwrap().draft.twitch, app.config.twitch, "closing Settings must not undo it");
+
+        let (worker, says) = TwitchWorker::pretend();
+        app.twitch_worker = Some(worker);
+        says.send(TwitchEvent::Renewed { access_token: "b".into(), refresh_token: "s".into() }).unwrap();
+        app.poll_twitch();
+        assert_eq!((app.config.twitch.access_token.as_str(), app.config.twitch.login.as_str()), ("b", "sol"));
+        says.send(TwitchEvent::SignedOut).unwrap();
+        app.poll_twitch();
+        assert!(app.twitch_worker.is_none() && !app.config.twitch.has_credentials());
+        assert!(matches!(code(&app), SignIn::Failed(_)));
     }
 }
