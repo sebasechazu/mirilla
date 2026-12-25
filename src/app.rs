@@ -6,6 +6,10 @@
 //! DESIGN.md). Scenes and their layers are in `scene_ui`.
 
 mod audio_ui;
+#[cfg(test)]
+mod captura;
+mod icons;
+mod main_ui;
 mod output_ui;
 mod overlay_ui;
 mod scene_ui;
@@ -23,7 +27,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
-    self, Align, Align2, Button, Color32, ComboBox, FontId, Layout, Margin, Rect, RichText, Sense,
+    self, Align, Align2, Button, Color32, FontId, Layout, Rect, RichText, Sense,
     Stroke, TextureHandle, TextureOptions, Vec2, pos2, vec2,
 };
 
@@ -31,7 +35,7 @@ use crate::audio::{self, Device, Input, InputKind, METER_FLOOR, Mixer};
 use crate::camera::{self, Camera, CameraConfig, CameraDevice, CameraFrame, PixelRect, Place};
 use crate::capture::{self, EncodingProfile, RecordConfig, Session, SessionOptions, Source, SourceId, VideoChoice};
 use crate::platform::encoder::{Encoder, PendingFile};
-use crate::config::{Config, HOTKEY_ACTIONS, Hotkeys, RateControl, Region, Resolution, StreamConfig, StreamService, VideoCodec, WindowPlace};
+use crate::config::{Config, HOTKEY_ACTIONS, Hotkeys, RateControl, Region, Resolution, StreamConfig, VideoCodec, WindowPlace};
 use crate::hotkeys::{self, Binding, GlobalHotkeys};
 use crate::i18n::{self, Language, tr};
 use crate::rtmp::{StreamClient, StreamConnectionState, StreamMeta, parse_rtmp_url};
@@ -40,23 +44,15 @@ use crate::update::{self, Release};
 use audio_ui::{ChannelId, ChannelMeter};
 use scene_ui::{SCENE_HOTKEY_IDS, SceneUi};
 use stream_ui::{LiveTarget, StreamUi};
-use overlay_ui::{BarView, OverlayAction, OverlayMode, OverlayState, OverlayWarnings, PrepareGeometry};
-use settings_ui::{
-    SettingsDialog, SettingsPage, file_dialog, hotkey_hint, open_url, settings_page,
-};
+use overlay_ui::{BarView, OverlayAction, OverlayMode, OverlayState, PrepareGeometry, Shape, Signs};
+use settings_ui::{SettingsDialog, SettingsPage, file_dialog, hotkey_hint, open_url};
 #[cfg(test)]
 use settings_ui::take_from_others;
 #[cfg(test)]
 use crate::config::{MAX_VOLUME, Quality, SECONDS_MOVE_UP};
 use theme::*;
-use widgets::{
-    Icon, button_width, combo, fit, icon_button, list_row, meter, mute_button,
-    separator_dot, settings_nav_item, status_dot, status_icon, telemetry, volume_slider,
-};
-#[cfg(test)]
-use widgets::VOLUME_HANDLE_RADIUS;
-
-const DOCK_HEIGHT: f32 = 256.0;
+/// Lo más chica que puede ser la pantalla grande.
+pub const MIN_WINDOW: Vec2 = vec2(900.0, 620.0);
 /// Widest the update dialog gets, in points; its texts wrap within it.
 const MAX_DIALOG_WIDTH: f32 = 440.0;
 
@@ -85,17 +81,17 @@ enum Action {
 /// and the ids of its first and second combination (the Linux desktop keeps shortcuts by id).
 fn hotkey_actions() -> [(&'static str, Action, [&'static str; 2]); HOTKEY_ACTIONS] {
     [
-        (tr!("Iniciar / Detener Grabación", "Start / Stop Recording"), Action::ToggleRecording, ["record", "record-2"]),
-        (tr!("Pausar / Reanudar Grabación", "Pause / Resume Recording"), Action::TogglePause, ["pause", "pause-2"]),
-        (tr!("Iniciar / Detener búfer de repetición", "Start / Stop Replay Buffer"), Action::ToggleReplay, ["replay", "replay-2"]),
-        (tr!("Guardar repetición", "Save Replay"), Action::SaveReplay, ["save-replay", "save-replay-2"]),
-        (tr!("Hacer captura de pantalla", "Take Screenshot"), Action::Screenshot, ["screenshot", "screenshot-2"]),
-        (tr!("Silenciar / Activar Mic/Aux", "Mute / Unmute Mic/Aux"), Action::ToggleMicMute, ["mute-mic", "mute-mic-2"]),
-        (tr!("Pulsar para hablar Mic/Aux", "Push-to-Talk Mic/Aux"), Action::Talk(0, false), [hotkeys::PUSH_TO_TALK, hotkeys::PUSH_TO_TALK_2]),
-        (tr!("Iniciar / Detener transmisión", "Start / Stop Streaming"), Action::ToggleStream, ["stream", "stream-2"]),
-        (tr!("Agrandar / Volver a la ventanita", "Expand / Collapse bar"), Action::ToggleOverlay, ["toggle-overlay", "toggle-overlay-2"]),
-        (tr!("Abrir / Cerrar chat", "Open / Close chat"), Action::ToggleChat, ["toggle-chat", "toggle-chat-2"]),
-        (tr!("Abrir / Cerrar controles", "Open / Close controls"), Action::ToggleControls, ["toggle-controls", "toggle-controls-2"]),
+        (tr!("Empezar o terminar de grabar", "Start or stop recording"), Action::ToggleRecording, ["record", "record-2"]),
+        (tr!("Pausar o seguir grabando", "Pause or resume recording"), Action::TogglePause, ["pause", "pause-2"]),
+        (tr!("Prender la repetición instantánea", "Turn instant replay on or off"), Action::ToggleReplay, ["replay", "replay-2"]),
+        (tr!("Guardar la repetición", "Save the replay"), Action::SaveReplay, ["save-replay", "save-replay-2"]),
+        (tr!("Sacar una foto", "Take a screenshot"), Action::Screenshot, ["screenshot", "screenshot-2"]),
+        (tr!("Silenciar el micrófono", "Mute the microphone"), Action::ToggleMicMute, ["mute-mic", "mute-mic-2"]),
+        (tr!("Pulsar para hablar", "Push to talk"), Action::Talk(0, false), [hotkeys::PUSH_TO_TALK, hotkeys::PUSH_TO_TALK_2]),
+        (tr!("Empezar o terminar de transmitir", "Start or stop streaming"), Action::ToggleStream, ["stream", "stream-2"]),
+        (tr!("Agrandar o volver a la ventanita", "Expand or go back to the floating bar"), Action::ToggleOverlay, ["toggle-overlay", "toggle-overlay-2"]),
+        (tr!("Abrir o cerrar el chat", "Open or close the chat"), Action::ToggleChat, ["toggle-chat", "toggle-chat-2"]),
+        (tr!("Abrir o cerrar los controles", "Open or close the controls"), Action::ToggleControls, ["toggle-controls", "toggle-controls-2"]),
     ]
 }
 
@@ -370,6 +366,15 @@ pub struct App {
     camera_drag: Option<CameraDrag>,
     status: Option<Status>,
     settings: Option<SettingsDialog>,
+    /// La última página que se vio de los Ajustes.
+    settings_page: SettingsPage,
+    /// «Probar mi PC».
+    pc_test: main_ui::PcTest,
+    /// El último mensaje que vio la ventanita, y desde cuándo.
+    bar_status: Option<(String, Instant)>,
+    /// Los cuadros que se fueron perdiendo, para avisar solo mientras pasa: por la PC y por la
+    /// conexión, y cuándo fue la última vez.
+    losses: [(u64, Option<Instant>); 2],
     cpu: CpuMeter,
     actions: Arc<Mutex<Vec<Action>>>,
     hotkeys: Option<GlobalHotkeys>,
@@ -432,12 +437,17 @@ pub struct App {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, config: Config) -> Self {
+        let bar_place = config.bar_place;
         // In the background: otherwise the first recording would start more than a second late.
         #[cfg(windows)]
         crate::platform::encoder::list_hardware_encoders_early();
         // Fonts downloaded or imported for text layers, private to this process, before any text
         // is drawn.
         apply_theme(&cc.egui_ctx);
+        if let Some(window) = crate::platform::sys::window_handle(cc) {
+            let rgb = |c: Color32| [c.r(), c.g(), c.b()];
+            crate::platform::sys::color_title_bar(window, rgb(FIELD), rgb(TEXT));
+        }
         let font_warning: Option<String> = None;
         i18n::set(config.language.unwrap_or_else(Language::system));
         let actions = Arc::new(Mutex::new(Vec::new()));
@@ -492,6 +502,10 @@ impl App {
             camera_drag: None,
             status: font_warning.map(|text| Status { text, file: None, error: true }),
             settings: None,
+            settings_page: SettingsPage::General,
+            pc_test: main_ui::PcTest::default(),
+            bar_status: None,
+            losses: [(0, None); 2],
             cpu: CpuMeter { last: None, percent: 0.0 },
             actions,
             hotkeys,
@@ -502,7 +516,7 @@ impl App {
             talk_bindings: Vec::new(),
             native_window: crate::platform::sys::window_handle(cc),
             capture_excluded: false,
-            overlay: OverlayState::new(),
+            overlay: OverlayState::new(bar_place),
             last_fullscreen_check: Instant::now() - Duration::from_secs(10),
             hotkey_warning: None,
             twitch_state: Default::default(),
@@ -971,6 +985,17 @@ impl App {
 
     /// Opens a question; a hotkey or the tray may have asked with the window out of sight.
     fn ask(&mut self, ctx: &egui::Context, confirm: Confirm) {
+        // En la ventanita, terminar se pregunta ahí mismo; lo demás necesita la pantalla grande.
+        if self.overlay.applied_mode == OverlayMode::Bar {
+            if confirm == Confirm::StopStream {
+                (self.overlay.controls_open, self.overlay.asking_to_end) = (true, true);
+                ctx.request_repaint();
+                return;
+            }
+            if !self.overlay.try_expand() {
+                return;
+            }
+        }
         self.confirm = Some(confirm);
         if self.hidden || ctx.input(|i| i.viewport().minimized) == Some(true) {
             self.show_window(ctx);
@@ -1097,8 +1122,21 @@ impl App {
     }
 
     fn start_streaming(&mut self, ctx: &egui::Context) {
-        let server = self.config.stream.effective_server();
-        let target = match parse_rtmp_url(&server, &self.config.stream.key) {
+        if !self.config.stream.primary_enabled {
+            return self.set_status(tr!("Elegí Twitch o YouTube antes de empezar.", "Choose Twitch or YouTube first."), None, true);
+        }
+        let stream = &self.config.stream;
+        let server = stream.effective_server();
+        // Cada lugar marcado necesita su clave: mejor saberlo antes de salir en uno solo.
+        let missing = stream.destinations().into_iter().find(|to| {
+            let key = if to.is(stream.service) { Some(&stream.key) } else { stream.extra_of(*to).map(|n| &stream.extra_targets[n].key) };
+            key.is_none_or(|key| key.trim().is_empty())
+        });
+        let target = match missing {
+            Some(to) => Err(tr!("Falta la clave de {}: pegala en Ajustes › Transmisión.", "The {} key is missing: paste it in Settings › Stream.", to.name())),
+            None => parse_rtmp_url(&server, &stream.key),
+        };
+        let target = match target {
             Ok(target) => target,
             Err(e) => {
                 self.set_status(e, None, true);
@@ -1478,7 +1516,7 @@ impl App {
             return;
         }
         let maximized = maximized == Some(true);
-        let mut place = self.window_place.or(self.config.window).unwrap_or(WindowPlace { position: None, size: [1180.0, 800.0], maximized });
+        let mut place = self.window_place.or(self.config.window).unwrap_or(WindowPlace { position: None, size: [1201.0, 753.0], maximized });
         place.maximized = maximized;
         if !maximized && size.x > 0.0 && size.y > 0.0 {
             place.size = [size.x * zoom, size.y * zoom];
@@ -1635,7 +1673,7 @@ impl App {
             self.updating = match result {
                 // Started from a hotkey or the tray while downloading: closing would end it.
                 Ok(_) if self.is_session_active() => Updating::Failed(
-                    tr!("Detén la grabación y el búfer de repetición primero.", "Stop the recording and the replay buffer first.").to_owned(),
+                    tr!("Terminá la grabación y la repetición primero.", "Stop the recording and the replay buffer first.").to_owned(),
                 ),
                 Ok(msi) => {
                     #[cfg(windows)]
@@ -1858,7 +1896,7 @@ impl App {
     }
 
     fn open_settings(&mut self) {
-        self.open_settings_page(SettingsPage::General);
+        self.open_settings_page(self.settings_page);
     }
 
     fn open_settings_page(&mut self, page: SettingsPage) {
@@ -1871,7 +1909,7 @@ impl App {
             draft: self.config.clone(),
             page,
             capturing: None,
-            show_stream_key: false,
+            shown_keys: [false; 2],
             source: self.shown_session().and_then(Session::capture_size),
         });
         self.sync_hotkeys();
@@ -2110,7 +2148,7 @@ impl App {
             return;
         }
         self.diag.last_sample_at = Instant::now();
-        let (elapsed_secs, _) = self.session_elapsed_and_drops();
+        let (elapsed_secs, _) = self.session_clocks();
         let dropped = match &self.rec {
             RecState::Active { stream: Some(client), .. } => client.status().dropped_frames,
             _ => 0,
@@ -2213,50 +2251,25 @@ impl App {
             return;
         }
         let report = self.build_diag_report(ctx);
-        let mut open = self.diag_open;
         let mut copy_clicked = false;
         let mut save_clicked = false;
         let mut clear_clicked = false;
-        egui::Window::new(tr!("Diagnóstico", "Diagnostics"))
-            .open(&mut open)
-            .resizable(true)
-            .default_width(560.0)
-            .default_height(420.0)
-            .frame(dialog_frame(10))
-            .show(ctx, |ui| {
-                ui.label(
-                    RichText::new(tr!(
-                        "Informe en memoria sin claves, tokens ni rutas privadas. Copialo o guardalo para depurar rendimiento y errores.",
-                        "In-memory report with no stream keys, tokens or private paths. Copy or save it to debug performance and issues."
-                    ))
-                    .small()
-                    .color(TEXT_SECONDARY),
-                );
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    if toned_button(ui, Tone::Primary, tr!("Copiar informe", "Copy report"), Vec2::ZERO).clicked() {
-                        copy_clicked = true;
-                    }
-                    if ui.button(tr!("Guardar informe (.txt)…", "Save report (.txt)…")).clicked() {
-                        save_clicked = true;
-                    }
-                    if ui.button(tr!("Limpiar bitácora", "Clear log")).clicked() {
-                        clear_clicked = true;
-                    }
-                });
-                ui.add_space(6.0);
-                inset_frame().show(ui, |ui| {
-                    egui::ScrollArea::vertical().max_height(310.0).show(ui, |ui| {
-                        let mut preview = report.clone();
-                        ui.add(
-                            egui::TextEdit::multiline(&mut preview)
-                                .font(egui::TextStyle::Monospace)
-                                .desired_width(f32::INFINITY)
-                                .interactive(false),
-                        );
-                    });
+        let open = widgets::tool_window(ctx, "diagnostics", tr!("Diagnóstico", "Diagnostics"), 580.0, |ui| {
+            let text = tr!("No lleva claves ni rutas tuyas: lo podés compartir para buscar un problema.", "It holds no keys or paths of yours: you can share it to look into a problem.");
+            ui.add(egui::Label::new(RichText::new(text).small().color(TEXT_SECONDARY)).wrap());
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                copy_clicked = toned_button(ui, Tone::Primary, tr!("Copiar", "Copy"), Vec2::ZERO).clicked();
+                save_clicked = ui.button(tr!("Guardar…", "Save…")).clicked();
+                clear_clicked = ui.button(tr!("Vaciar", "Clear")).clicked();
+            });
+            ui.add_space(6.0);
+            inset_frame().show(ui, |ui| {
+                egui::ScrollArea::vertical().max_height(310.0).show(ui, |ui| {
+                    ui.add(egui::TextEdit::multiline(&mut report.as_str()).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY).frame(egui::Frame::NONE));
                 });
             });
+        });
         self.diag_open = open;
         if copy_clicked {
             ctx.copy_text(report.clone());
@@ -2311,9 +2324,7 @@ impl App {
                         self.diag.log(format!("Twitch EventSub desconectado: {err}"));
                     }
                     crate::twitch::TwitchEvent::Chat(msg) => {
-                        if !self.overlay.chat_open {
-                            self.overlay.unread_chat = self.overlay.unread_chat.saturating_add(1);
-                        }
+                        self.overlay.message_arrived();
                         self.twitch_state.push_message(msg);
                     }
                     crate::twitch::TwitchEvent::Alert(alert) => {
@@ -2366,261 +2377,242 @@ impl App {
         self.apply_overlay_mode(ctx);
     }
 
-    fn session_elapsed_and_drops(&self) -> (u64, bool) {
-        let mut drops = false;
-        let mut secs = 0u64;
-        if let RecState::Active { stream: Some(client), .. } = &self.rec {
-            let st = client.status();
-            drops = st.dropped_frames > 0;
-            if let Some(t) = st.live_since {
-                secs = t.elapsed().as_secs();
-            }
-        } else if let (Some(session), RecState::Active { recording: Some(_), .. }) = (self.active_session(), &self.rec) {
-            secs = session.shared.outputs.lock().unwrap().recorded().as_secs();
+    /// Lo que va de transmisión o, si solo se graba, de grabación, en segundos; y lo que va grabado.
+    fn session_clocks(&self) -> (u64, u64) {
+        let recorded = match (self.active_session(), self.is_recording()) {
+            (Some(session), true) => session.shared.outputs.lock().unwrap().recorded().as_secs(),
+            _ => 0,
+        };
+        match &self.rec {
+            RecState::Active { stream: Some(client), .. } => (client.status().live_since.map_or(0, |t| t.elapsed().as_secs()), recorded),
+            _ => (recorded, recorded),
         }
-        (secs, drops)
+    }
+
+    /// Qué anda mal ahora, y qué hacer con eso. Lo que se perdió hace rato ya no cuenta.
+    fn session_troubles(&mut self) -> (Signs, Option<String>) {
+        const RECENT: Duration = Duration::from_secs(10);
+        let RecState::Active { session, stream, .. } = &self.rec else { return (Signs::default(), None) };
+        let lagged = session.shared.encoder.lock().unwrap().as_ref().map_or(0, |e| e.stats().1);
+        let status = stream.as_ref().map(StreamClient::status);
+        let dropped = status.as_ref().map_or(0, |s| s.dropped_frames);
+        for (now, (seen, at)) in [lagged, dropped].into_iter().zip(&mut self.losses) {
+            if now > *seen {
+                *at = Some(Instant::now());
+            }
+            *seen = now;
+        }
+        let recent = |n: usize| self.losses[n].1.is_some_and(|at| at.elapsed() < RECENT);
+        let cut = status.is_some_and(|s| matches!(s.state, StreamConnectionState::Reconnecting(_) | StreamConnectionState::Failed(_)));
+        let free = *self.telemetry.disk_free.lock().unwrap();
+        let low = free.filter(|&free| self.is_recording() && disk_level(free) != DiskLevel::Ok);
+        let signs = Signs { mic_muted: self.config.mic && self.config.mic_muted, paused: self.is_paused(), load: recent(0), network: cut || recent(1), low_disk: low.is_some() };
+        let notice = if cut {
+            Some(tr!("Se cortó la conexión: reconectando…", "The connection dropped: reconnecting…").to_owned())
+        } else if let Some(free) = low {
+            Some(tr!("Queda poco lugar en el disco: {}", "The disk is running low: {}", format_bytes(free)))
+        } else if signs.load && self.telemetry.encoder.as_deref().is_some_and(crate::perf::is_software_encoder) {
+            Some(tr!("El procesador no llega: bajá la calidad", "The CPU cannot keep up: lower the quality").to_owned())
+        } else if signs.load {
+            Some(tr!("Placa al límite: limitá el juego a {} fps", "Graphics card at its limit: cap the game at {} fps", self.config.fps.max(60)))
+        } else if signs.network {
+            Some(tr!("La conexión no alcanza: se pierden cuadros", "The connection falls short: frames are lost").to_owned())
+        } else if self.telemetry.mic_warning {
+            Some(tr!("Estás hablando con el micrófono silenciado", "You are talking with the microphone muted").to_owned())
+        } else {
+            None
+        };
+        (signs, notice)
+    }
+
+    /// La ventanita: lo que muestra, dónde va, y lo que se pide desde ella.
+    fn floating_bar(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let scene_names: Vec<String> = self.config.scenes.iter().map(|s| s.name.clone()).collect();
+        let (elapsed_secs, recorded_secs) = self.session_clocks();
+        let (signs, mut notice) = self.session_troubles();
+        // Lo último que pasó: un error queda a la vista; una foto, unos segundos.
+        if self.bar_status.as_ref().map(|(text, _)| text) != self.status.as_ref().map(|s| &s.text) {
+            self.bar_status = self.status.as_ref().map(|s| (s.text.clone(), Instant::now()));
+        }
+        let mut figures = self.figures();
+        if let (Some(status), Some((_, at))) = (&self.status, &self.bar_status) {
+            let picture = status.file.as_ref().is_some_and(|f| f.extension().is_some_and(|e| e == "png"));
+            if status.error {
+                notice = notice.or(Some(status.text.clone()));
+            } else if picture && at.elapsed() < Duration::from_secs(3) {
+                figures = tr!("Foto guardada", "Photo saved").to_owned();
+            }
+        }
+        let current_alert = self.twitch_state.current_alert(Instant::now()).cloned();
+        let chat_hint = if self.twitch_state.connected {
+            tr!("El chat de Twitch está conectado.", "The Twitch chat is connected.")
+        } else if self.config.twitch.has_credentials() {
+            tr!("Conectando con el chat de Twitch…", "Connecting to the Twitch chat…")
+        } else {
+            tr!("Conectá tu cuenta de Twitch en Ajustes.", "Connect your Twitch account in Settings.")
+        };
+        let view = BarView {
+            streaming: self.is_streaming(),
+            recording: self.is_recording(),
+            paused: self.is_paused(),
+            mic_muted: self.config.mic_muted,
+            elapsed_secs,
+            recorded_secs,
+            ask_to_end: self.is_streaming() && self.config.confirm_stream_stop && !self.stream_ui.flushing,
+            signs,
+            notice,
+            figures,
+            scene_names: &scene_names,
+            active_scene: self.config.active_scene,
+            chat_messages: &self.twitch_state.messages,
+            chat_hint,
+            current_alert: current_alert.as_ref(),
+        };
+        let ppp = ctx.pixels_per_point();
+        let shape = self.overlay.shape(&view);
+        place_bar(self.native_window, &mut self.overlay, &shape);
+        let action = overlay_ui::draw_overlay(ui, &mut self.overlay, &view, &shape, ppp);
+        // Se la lleva el puntero: la ventana se mueve ya, sin esperar al próximo cuadro.
+        if let (Some([dx, dy]), Some([x, y]), Some(window)) = (self.overlay.grab, crate::platform::sys::pointer(), self.native_window) {
+            if let Some(area) = crate::platform::sys::monitor_area(window, Some([x, y])) {
+                self.overlay.monitor = Some(area);
+                self.overlay.unit = OverlayState::unit_for(area[2] - area[0], ppp);
+            }
+            self.overlay.move_to([x - dx, y - dy], shape.strip.size());
+            self.config.bar_place = self.overlay.place;
+        }
+        // Lo que se abrió o se cerró recién cambia de lugar en este mismo cuadro.
+        let after = self.overlay.shape(&view);
+        if after != shape {
+            place_bar(self.native_window, &mut self.overlay, &after);
+            ctx.request_repaint();
+        }
+        match action {
+            Some(OverlayAction::Stop) if self.stream_ui.flushing => self.discard_delay_and_stop(&ctx),
+            Some(OverlayAction::Stop) if self.is_streaming() => self.stop_streaming(&ctx),
+            Some(OverlayAction::Stop) => self.end_session(&ctx),
+            Some(OverlayAction::TogglePause) => self.handle(&ctx, Action::TogglePause),
+            Some(OverlayAction::ToggleMicMute) => self.handle(&ctx, Action::ToggleMicMute),
+            Some(OverlayAction::Screenshot) => self.handle(&ctx, Action::Screenshot),
+            Some(OverlayAction::SwitchScene(n)) => self.switch_scene(&ctx, n),
+            Some(OverlayAction::Expand) => {
+                self.overlay.try_expand();
+                self.apply_overlay_mode(&ctx);
+            }
+            None => {}
+        }
+    }
+
+    /// La ventana pasa a ser la ventanita: sin marco, encima de todo y fuera de la captura. Su lugar
+    /// y su forma se los da `floating_bar`.
+    fn become_bar(&mut self, ctx: &egui::Context) {
+        if let Some(window) = self.native_window {
+            let ok = crate::platform::sys::exclude_from_capture(window, true);
+            self.capture_excluded = true;
+            self.overlay.capture_hidden_ok = ok;
+            crate::platform::sys::set_no_activate(window, true);
+            self.overlay.monitor = crate::platform::sys::monitor_area(window, None);
+            self.overlay.animated = crate::platform::sys::animations_enabled();
+        }
+        if let Some([left, _, right, _]) = self.overlay.monitor {
+            self.overlay.unit = OverlayState::unit_for(right - left, ctx.pixels_per_point());
+        }
+        self.overlay.applied = None;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Resizable(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnTop));
+        ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(vec2(40.0, 20.0)));
+        ctx.request_repaint();
+    }
+
+    /// La ventanita vuelve a ser la pantalla grande, donde estaba y como estaba.
+    fn become_big(&mut self, ctx: &egui::Context, geometry: Option<PrepareGeometry>) {
+        if let Some(window) = self.native_window {
+            crate::platform::sys::whole_window(window);
+            crate::platform::sys::set_no_activate(window, false);
+        }
+        self.overlay.applied = None;
+        ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::Normal));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Resizable(true));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(true));
+        ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(MIN_WINDOW));
+        if let Some(g) = geometry {
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(g.size));
+            if let Some(pos) = g.pos {
+                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos));
+            }
+            if g.maximized {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+            }
+        }
     }
 
     /// Synchronizes OS window flags, decorations, always-on-top and size with `OverlayMode`.
     fn apply_overlay_mode(&mut self, ctx: &egui::Context) {
-        let active = self.is_session_active();
-        let streaming = self.is_streaming();
-        let target = self.overlay.mode(active);
+        let target = self.overlay.mode(self.is_session_active());
         let prev = self.overlay.applied_mode;
-
-        if target != prev {
-            match (prev, target) {
-                (OverlayMode::Prepare, OverlayMode::Bar) => {
-                    self.overlay.on_session_start();
-                    let kind = match (self.is_streaming(), self.is_recording()) {
-                        (true, true) => "Transmisión + Grabación",
-                        (true, false) => "Transmisión",
-                        _ => "Grabación",
-                    };
-                    let adaptive_target = (self.config.adaptive_bitrate && self.is_streaming()).then_some(self.config.stream.video_bitrate_kbps);
-                    self.diag.start_session(kind, adaptive_target);
-                    if self.config.high_priority_recording {
-                        crate::platform::sys::set_recording_priority(true);
-                    }
-                    if self.config.adaptive_bitrate && self.is_streaming() {
-                        self.adaptive = Some(crate::perf::AdaptiveBitrate::new(self.config.stream.video_bitrate_kbps));
-                        self.last_stream_drops = 0;
-                    }
-                    let info = ctx.input(|i| i.viewport().clone());
-                    let size = info.inner_rect.map_or(vec2(1180.0, 800.0), |r| r.size());
-                    let pos = info.outer_rect.map(|r| r.min);
-                    let maximized = info.maximized.unwrap_or(false);
-                    self.overlay.saved_prepare = Some(PrepareGeometry { pos, size, maximized });
-                    self.settings = None;
-                    if let Some(window) = self.native_window {
-                        let ok = crate::platform::sys::exclude_from_capture(window, true);
-                        self.capture_excluded = true;
-                        self.overlay.capture_hidden_ok = ok;
-                        crate::platform::sys::set_no_activate(window, true);
-                        if let (Some((top, bottom)), Some(win_top)) = (
-                            crate::platform::sys::monitor_vertical_bounds(window),
-                            crate::platform::sys::window_top_px(window),
-                        ) {
-                            self.overlay.open_upwards = overlay_ui::should_open_upwards(win_top, top, bottom);
-                        }
-                    }
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(false));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnTop));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(vec2(140.0, overlay_ui::BAR_HEIGHT)));
-                    let bar_size = self.overlay.window_size(streaming);
-                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(bar_size));
-                    self.overlay.applied_bar_size = Some(bar_size);
-                }
-                (OverlayMode::Bar, OverlayMode::ExpandedInSession) => {
-                    self.diag.log("Modo: Tirita -> Pantalla grande (en sesión)");
-                    if let Some(window) = self.native_window {
-                        crate::platform::sys::set_no_activate(window, false);
-                    }
-                    ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::Normal));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(true));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(vec2(900.0, 620.0)));
-                    if let Some(g) = self.overlay.saved_prepare {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(g.size));
-                        if let Some(pos) = g.pos {
-                            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos));
-                        }
-                        if g.maximized {
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
-                        }
-                    }
-                    self.overlay.applied_bar_size = None;
-                }
-                (OverlayMode::ExpandedInSession, OverlayMode::Bar) => {
-                    self.diag.log("Modo: Pantalla grande -> Tirita");
-                    if let Some(window) = self.native_window {
-                        let ok = crate::platform::sys::exclude_from_capture(window, true);
-                        self.capture_excluded = true;
-                        self.overlay.capture_hidden_ok = ok;
-                        crate::platform::sys::set_no_activate(window, true);
-                    }
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(false));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnTop));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(vec2(140.0, overlay_ui::BAR_HEIGHT)));
-                    let bar_size = self.overlay.window_size(streaming);
-                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(bar_size));
-                    self.overlay.applied_bar_size = Some(bar_size);
-                }
-                (OverlayMode::Bar | OverlayMode::ExpandedInSession, OverlayMode::Prepare) => {
-                    self.diag.log("Sesión finalizada -> Preparar");
-                    self.overlay.on_session_end();
-                    crate::platform::sys::set_recording_priority(false);
-                    self.adaptive = None;
-                    self.last_stream_drops = 0;
-                    if let Some(window) = self.native_window {
-                        crate::platform::sys::set_no_activate(window, false);
-                    }
-                    ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::Normal));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(true));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(vec2(900.0, 620.0)));
-                    if let Some(g) = self.overlay.saved_prepare.take() {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(g.size));
-                        if let Some(pos) = g.pos {
-                            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos));
-                        }
-                        if g.maximized {
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
-                        }
-                    }
-                    self.overlay.applied_bar_size = None;
-                }
-                _ => {}
-            }
-            self.overlay.applied_mode = target;
-        } else if target == OverlayMode::Bar {
-            if let Some(window) = self.native_window
-                && let (Some((top, bottom)), Some(win_top)) = (
-                    crate::platform::sys::monitor_vertical_bounds(window),
-                    crate::platform::sys::window_top_px(window),
-                )
-            {
-                self.overlay.open_upwards = overlay_ui::should_open_upwards(win_top, top, bottom);
-            }
-            let wanted = self.overlay.window_size(streaming);
-            if self.overlay.applied_bar_size != Some(wanted) {
-                if self.overlay.open_upwards
-                    && let Some(prev_size) = self.overlay.applied_bar_size
-                    && let Some(outer) = ctx.input(|i| i.viewport().outer_rect)
-                {
-                    let dy = prev_size.y - wanted.y;
-                    if dy.abs() > 0.5 {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(outer.min.x, outer.min.y + dy)));
-                    }
-                }
-                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(wanted));
-                self.overlay.applied_bar_size = Some(wanted);
-            }
+        if target == prev {
+            return;
         }
+        if prev != OverlayMode::Bar {
+            let info = ctx.input(|i| i.viewport().clone());
+            let size = info.inner_rect.map_or(vec2(1201.0, 753.0), |r| r.size());
+            self.overlay.saved_prepare = Some(PrepareGeometry { pos: info.outer_rect.map(|r| r.min), size, maximized: info.maximized.unwrap_or(false) });
+        }
+        match (prev, target) {
+            (OverlayMode::Prepare, OverlayMode::Bar) => {
+                self.overlay.on_session_start();
+                self.losses = [(0, None); 2];
+                let kind = match (self.is_streaming(), self.is_recording()) {
+                    (true, true) => "Transmisión + Grabación",
+                    (true, false) => "Transmisión",
+                    _ => "Grabación",
+                };
+                let adaptive_target = (self.config.adaptive_bitrate && self.is_streaming()).then_some(self.config.stream.video_bitrate_kbps);
+                self.diag.start_session(kind, adaptive_target);
+                if self.config.high_priority_recording {
+                    crate::platform::sys::set_recording_priority(true);
+                }
+                if self.config.adaptive_bitrate && self.is_streaming() {
+                    self.adaptive = Some(crate::perf::AdaptiveBitrate::new(self.config.stream.video_bitrate_kbps));
+                    self.last_stream_drops = 0;
+                }
+                if self.settings.is_some() {
+                    self.close_settings();
+                }
+                self.become_bar(ctx);
+            }
+            (OverlayMode::Bar, OverlayMode::ExpandedInSession) => {
+                self.diag.log("Modo: Tirita -> Pantalla grande (en sesión)");
+                self.become_big(ctx, self.overlay.saved_prepare);
+            }
+            (OverlayMode::ExpandedInSession, OverlayMode::Bar) => {
+                self.diag.log("Modo: Pantalla grande -> Tirita");
+                if self.settings.is_some() {
+                    self.close_settings();
+                }
+                self.become_bar(ctx);
+            }
+            (_, OverlayMode::Prepare) => {
+                self.diag.log("Sesión finalizada -> Preparar");
+                self.overlay.on_session_end();
+                crate::platform::sys::set_recording_priority(false);
+                self.adaptive = None;
+                self.last_stream_drops = 0;
+                // Agrandada, la ventana ya está donde la dejaron.
+                let geometry = self.overlay.saved_prepare.take();
+                if prev == OverlayMode::Bar {
+                    self.become_big(ctx, geometry);
+                }
+            }
+            _ => {}
+        }
+        self.overlay.applied_mode = target;
     }
 
     // ------------------------------------------------------------------ main window
-
-    fn menu_bar(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
-        egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button(tr!("Archivo", "File"), |ui| {
-                if ui.button(tr!("Hacer captura de pantalla", "Take Screenshot")).clicked() {
-                    self.take_screenshot(ui.ctx());
-                    ui.close();
-                }
-                if ui.button(tr!("Mostrar grabaciones", "Show Recordings")).clicked() {
-                    crate::platform::sys::open_folder(&self.config.output_dir);
-                    ui.close();
-                }
-                if ui.button(tr!("Ajustes", "Settings")).clicked() {
-                    self.open_settings();
-                    ui.close();
-                }
-                if ui.button(tr!("Exportar ajustes…", "Export Settings…")).clicked() {
-                    ui.close();
-                    self.export_settings(frame);
-                }
-                if cfg!(windows) {
-                    let label = if self.update_check.is_some() {
-                        tr!("Buscando actualizaciones…", "Checking for updates…")
-                    } else {
-                        tr!("Buscar actualizaciones…", "Check for updates…")
-                    };
-                    if ui.add_enabled(!matches!(self.updating, Updating::Downloading(_)), Button::new(label)).clicked() {
-                        self.check_for_updates(ui.ctx(), true);
-                        ui.close();
-                    }
-                }
-                ui.separator();
-                if ui.button(tr!("Salir", "Exit")).clicked() {
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                }
-            });
-            ui.menu_button(tr!("Ver", "View"), |ui| {
-                if ui.checkbox(&mut self.stream_ui.stats_open, tr!("Estadísticas", "Stats")).clicked() {
-                    ui.close();
-                }
-                if ui.checkbox(&mut self.diag_open, tr!("Diagnóstico", "Diagnostics")).clicked() {
-                    ui.close();
-                }
-            });
-            if self.overlay.mode(self.is_session_active()) == OverlayMode::ExpandedInSession {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if toned_button(ui, Tone::Primary, tr!("Volver a la ventanita", "Back to floating bar"), Vec2::ZERO).clicked() {
-                        self.overlay.collapse_to_bar();
-                        self.apply_overlay_mode(ui.ctx());
-                    }
-                });
-            }
-        });
-    }
-
-    /// What the preview's tally shows: LIVE (or its connection's state) and REC, or Standby.
-    fn tallies(&self) -> Vec<(Tally, String)> {
-        let clock = |secs: u64| format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60);
-        let mut tallies = Vec::new();
-        if let RecState::Active { stream: Some(client), .. } = &self.rec {
-            let st = client.status();
-            tallies.push(match &st.state {
-                StreamConnectionState::Live => (Tally::Live, format!("LIVE {}", clock(st.live_since.map_or(0, |t| t.elapsed().as_secs())))),
-                StreamConnectionState::Connecting => (Tally::Waiting, tr!("Conectando…", "Connecting…").to_owned()),
-                StreamConnectionState::Reconnecting(n) => (Tally::Waiting, format!("{} (#{n})", tr!("Reconectando…", "Reconnecting…"))),
-                StreamConnectionState::Failed(_) => (Tally::Waiting, tr!("Error de transmisión", "Stream error").to_owned()),
-                StreamConnectionState::Stopped => (Tally::Standby, "LIVE 00:00:00".to_owned()),
-            });
-        }
-        if let (Some(session), RecState::Active { recording: Some(_), .. }) = (self.active_session(), &self.rec) {
-            let (recorded, paused) = {
-                let outputs = session.shared.outputs.lock().unwrap();
-                (outputs.recorded(), outputs.file_paused())
-            };
-            let text = format!("REC {}", clock(recorded.as_secs()));
-            tallies.push((if paused { Tally::Paused } else { Tally::Rec }, text));
-        }
-        if tallies.is_empty() {
-            tallies.push((Tally::Standby, tr!("En espera", "Standby").to_owned()));
-        }
-        tallies
-    }
-
-    /// Under the monitor: the canvas size, the rate and the zoom on the left, the tally on the right.
-    fn preview_strip(&self, ui: &egui::Ui, strip: Rect, frame: Option<(u32, u32)>, canvas: Rect, tallies: &[(Tally, String)]) {
-        let painter = ui.painter_at(strip);
-        let y = strip.center().y;
-        let mut right = strip.right();
-        for (tally, text) in tallies.iter().rev() {
-            right = paint_tally(&painter, right, y, *tally, text).left() - 6.0;
-        }
-        if let Some((w, h)) = frame.filter(|&(w, _)| w > 0) {
-            let zoom = canvas.width() * ui.ctx().pixels_per_point() / w as f32 * 100.0;
-            let text = format!("{w}×{h}  ·  {} fps  ·  {zoom:.0}%", self.config.fps);
-            let galley = painter.layout_no_wrap(text, FontId::monospace(11.0), TEXT_SECONDARY);
-            // Left out when the tally needs the room (a narrow window).
-            if strip.left() + 2.0 + galley.size().x + 12.0 <= right {
-                painter.galley(pos2(strip.left() + 2.0, y - galley.size().y / 2.0), galley, TEXT_SECONDARY);
-            }
-        }
-    }
 
     /// Whether Stretch to 16:9 applies to a frame of `size` from `session`: the checkbox is
     /// on, no region is set or being picked, and, while recording, the frame is the size the
@@ -2637,24 +2629,17 @@ impl App {
             })
     }
 
-    fn preview_area(&mut self, ui: &mut egui::Ui) {
-        // The monitor, then its info strip: what the canvas is, and the tally.
-        let available = ui.available_size();
-        let monitor = vec2(available.x, (available.y - PREVIEW_STRIP - 4.0).max(0.0));
-        let (rect, response) = ui.allocate_exact_size(monitor, Sense::click_and_drag());
-        let strip = Rect::from_min_size(pos2(rect.left(), rect.bottom() + 4.0), vec2(rect.width(), PREVIEW_STRIP));
-        ui.allocate_space(vec2(available.x, PREVIEW_STRIP + 4.0));
+    /// La vista previa, de `size`: lo que se graba o se transmite, y donde se acomodan las fuentes.
+    fn preview_area(&mut self, ui: &mut egui::Ui, size: Vec2) {
+        let k = scale(ui);
+        let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+        let rect = crisp(rect);
         let (source, stretch) = {
             let session = self.active_session().or(self.preview.as_ref());
             let source = session.and_then(Session::source_size);
-            // Stretch to 16:9 shows the source filling the frame, as the recording will; a
-            // region is pixel-exact and keeps the source shape, and one being picked is drawn
-            // on the source as it is, so the picked region is in source pixels. While
-            // recording, the stretch applies only while the frame is the size the recording
-            // was set up for, as the recording does: a window resized during the recording
-            // is shown as without Stretch (on Linux with a GPU the recording keeps stretching).
-            let stretch = self.stretch_applies(session, source);
-            (source, stretch)
+            #[cfg(test)]
+            let source = source.or(self.texture.as_ref().map(|_| (1920, 1080)));
+            (source, self.stretch_applies(session, source))
         };
         let preview_source = if stretch {
             source.map(|s| crate::config::canvas_size(true, s))
@@ -2663,15 +2648,15 @@ impl App {
         };
         let mut screenshot = false;
         response.context_menu(|ui| {
-            if ui.button(tr!("Hacer captura de pantalla", "Take Screenshot")).clicked() {
+            menu_look(ui, k * 0.86);
+            if ui.button(tr!("Sacar una foto", "Take a screenshot")).clicked() {
                 screenshot = true;
                 ui.close();
             }
-            if ui.checkbox(&mut self.config.preview, tr!("Habilitar vista previa", "Enable Preview")).clicked() {
+            if menu_check(ui, &mut self.config.preview, tr!("Vista previa", "Preview")).clicked() {
                 ui.close();
             }
             // The layer right-clicked (selected by it), as in OBS's Transform menu.
-            #[cfg(windows)]
             if let Some(id) = self.scene_ui.selected.filter(|&id| self.config.scene().find(id).is_some_and(|i| !i.locked)) {
                 ui.separator();
                 self.arrange_menu(ui, id);
@@ -2680,53 +2665,42 @@ impl App {
         if screenshot {
             self.take_screenshot(ui.ctx());
         }
-        let painter = ui.painter_at(rect);
+        // Un poco más grande que la vista previa: la mitad de cada manija de lo que toca el borde
+        // queda afuera.
+        let painter = ui.painter_at(rect.expand(8.0));
         let picture = self.texture.as_ref().map(|t| t.resolution());
-        // Room around the canvas for the handles of a layer on its edge: half of each is outside.
-        let room = rect.shrink(PREVIEW_PADDING.min(rect.width().min(rect.height()) / 8.0));
-        let (canvas, _) = preview_canvas(room, ui.ctx().pixels_per_point(), preview_source, picture);
+        let (canvas, _) = preview_canvas(rect, ui.ctx().pixels_per_point(), preview_source, picture);
         // The capture thread makes the preview from the raw frame, so ask for the width the
         // source is drawn at, not the stretched width: for a narrow source the stretched
         // width asks it to read back and downscale up to three times more pixels than are
         // drawn. (Without Stretch the two widths are the same.)
-        let (_, source_pixels) = preview_canvas(room, ui.ctx().pixels_per_point(), source, picture);
+        let (_, source_pixels) = preview_canvas(rect, ui.ctx().pixels_per_point(), source, picture);
         if let Some(session) = self.active_session().or(self.preview.as_ref()) {
             session.shared.preview_width.store(source_pixels, Ordering::Relaxed);
         }
-        painter.rect_filled(canvas, 0.0, Color32::BLACK);
-        let tallies = self.tallies();
-        if tallies.iter().any(|(t, _)| matches!(t, Tally::Live | Tally::Rec)) {
-            // Going out: the monitor's edge turns red, outside the picture.
-            painter.rect_stroke(canvas, 0.0, Stroke::new(2.0, TALLY_RED), egui::StrokeKind::Outside);
-        } else {
-            painter.rect_stroke(canvas, 0.0, Stroke::new(1.0, HAIRLINE), egui::StrokeKind::Outside);
-        }
-        self.preview_strip(ui, strip, preview_source, canvas, &tallies);
+        let radius = 6.0 * k;
+        painter.rect_filled(rect, radius, Color32::BLACK);
+        let say = |text: &str| {
+            painter.text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(16.0 * k), TEXT_SECONDARY);
+        };
         if !self.config.preview && !self.picking_region && self.selected.is_some() {
-            let msg = tr!("Vista previa desactivada · clic derecho para activarla", "Preview disabled · right-click to enable it");
-            painter.text(canvas.center(), Align2::CENTER_CENTER, msg, FontId::proportional(15.0), TEXT_SECONDARY);
-            return;
+            return say(tr!("Vista previa apagada. Clic derecho para prenderla.", "Preview off. Right-click to turn it on."));
         }
         match &self.texture {
             Some(texture) => {
                 let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-                painter.image(texture.id(), canvas, uv, Color32::WHITE);
+                painter.add(egui::epaint::RectShape::filled(canvas, radius, Color32::WHITE).with_texture(texture.id(), uv));
             }
-            None => {
-                let msg = if self.selected.is_none() { tr!("Añade una fuente con el botón +", "Add a source with the + button") } else { "" };
-                painter.text(canvas.center(), Align2::CENTER_CENTER, msg, FontId::proportional(15.0), TEXT_SECONDARY);
-            }
+            None if self.selected.is_none() => say(tr!("Acá se ve lo que va a salir", "What goes out is shown here")),
+            None => {}
         }
         let Some(source) = source.filter(|_| self.texture.is_some()) else { return };
         // The canvas shows every layer, the region cut out already: the layers can be picked,
         // moved and resized on it.
-        #[cfg(windows)]
-        {
-            if self.picking_region {
-                self.pick_region(ui, &response, &painter, canvas, source);
-            } else {
-                self.scene_preview(ui, &response, &painter, canvas, source);
-            }
+        if self.picking_region {
+            self.pick_region(ui, &response, &painter, canvas, source);
+        } else {
+            self.scene_preview(ui, &response, &painter, canvas, source);
         }
     }
 
@@ -2769,8 +2743,8 @@ impl App {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
         if body.hovered() || resizing || self.camera_drag.is_some() {
-            painter.rect_stroke(rect, 0.0, Stroke::new(1.5, ACCENT_BRIGHT), egui::StrokeKind::Inside);
-            painter.rect_filled(handle.shrink(2.0), 1.0, ACCENT_BRIGHT);
+            painter.rect_stroke(rect, 0.0, Stroke::new(1.5, ACCENT), egui::StrokeKind::Inside);
+            painter.rect_filled(handle.shrink(2.0), 1.0, ACCENT);
         }
         body.on_hover_text(tr!("Arrastra para mover la cámara; arrastra su esquina para cambiar el tamaño", "Drag to move the camera; drag its corner to resize it"));
     }
@@ -2801,441 +2775,58 @@ impl App {
             }
             None => {
                 painter.rect_filled(canvas, 0.0, Color32::from_black_alpha(90));
-                let hint = tr!("Arrastra para elegir la región que se grabará · Esc para cancelar", "Drag to choose the region to record · Esc to cancel");
+                let hint = tr!("Arrastrá para elegir la región que se graba. Escape cancela.", "Drag to choose the region to record. Escape cancels.");
                 painter.text(canvas.center(), Align2::CENTER_CENTER, hint, FontId::proportional(15.0), Color32::WHITE);
             }
-        }
-    }
-
-    fn docks(&mut self, ui: &mut egui::Ui) {
-        let gap = 4.0;
-        let width = ui.available_width() - gap * 2.0;
-        let height = ui.available_height();
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = gap;
-            let width = width - gap;
-            dock(ui, tr!("Escenas", "Scenes"), vec2(width * 0.19, height), |ui| self.scenes_dock(ui));
-            dock(ui, tr!("Fuentes", "Sources"), vec2(width * 0.24, height), |ui| self.sources_dock(ui));
-            dock(ui, tr!("Mezclador de audio", "Audio Mixer"), vec2(width * 0.31, height), |ui| self.mixer_dock(ui));
-            dock(ui, tr!("Controles", "Controls"), vec2(width * 0.26, height), |ui| self.controls_dock(ui));
-        });
-    }
-
-    fn mixer_dock(&mut self, ui: &mut egui::Ui) {
-        // Three channels do not always fit the dock's height.
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.mixer_channels(ui));
-    }
-
-    /// Three tiers, as on a control surface: the stream (the one main action), recording and the
-    /// replay buffer, then the utilities.
-    fn controls_dock(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        let full = ui.available_width();
-        let (main, height) = (34.0, 28.0);
-        let saving = matches!(self.rec, RecState::Saving(_));
-        let stream_hint = hotkey_hint(&self.config.hotkeys.stream, &self.config.hotkeys.second.stream);
-        if self.stream_ui.flushing {
-            let text = tr!("Descartar retraso y detener", "Discard Delay & Stop Now");
-            let button = toned(ui, Tone::Live, |ui| ui.add_sized([full, main], Button::new(text)));
-            if button.on_hover_text(self.flush_text()).clicked() {
-                self.discard_delay_and_stop(&ctx);
-            }
-        } else if self.is_streaming() {
-            let text = tr!("Detener transmisión", "Stop Streaming");
-            let button = toned(ui, Tone::Live, |ui| ui.add_sized([full, main], Button::new(text)));
-            status_dot(ui, &button, text, Color32::WHITE);
-            if button.on_hover_text(stream_hint).clicked() {
-                self.handle(&ctx, Action::ToggleStream);
-            }
-        } else {
-            let start = Button::new(tr!("Iniciar transmisión", "Start Streaming"));
-            let button = toned(ui, Tone::Primary, |ui| ui.add_enabled_ui(!saving, |ui| ui.add_sized([full, main], start)).inner);
-            if button.on_hover_text(stream_hint).clicked() {
-                self.handle(&ctx, Action::ToggleStream);
-            }
-        }
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            match &self.rec {
-                RecState::Idle | RecState::Active { recording: None, .. } => {
-                    if ui.add_sized([full, height], Button::new(tr!("Iniciar Grabación", "Start Recording"))).on_hover_text(hotkey_hint(&self.config.hotkeys.record, &self.config.hotkeys.second.record)).clicked() {
-                        self.handle(&ctx, Action::ToggleRecording);
-                    }
-                }
-                RecState::Active { .. } => {
-                    let text = tr!("Detener Grabación", "Stop Recording");
-                    let paused = self.is_paused();
-                    let stop = ui.add_sized([full - height - 4.0, height], Button::new(text));
-                    status_dot(ui, &stop, text, if paused { AMBER } else { RED });
-                    if stop.on_hover_text(hotkey_hint(&self.config.hotkeys.record, &self.config.hotkeys.second.record)).clicked() {
-                        self.handle(&ctx, Action::ToggleRecording);
-                    }
-                    let tip = if paused { tr!("Reanudar Grabación", "Resume Recording") } else { tr!("Pausar Grabación", "Pause Recording") };
-                    if icon_button(ui, if paused { Icon::Play } else { Icon::Pause }, height, self.is_live(), paused)
-                        .on_hover_text(format!("{tip} {}", hotkey_hint(&self.config.hotkeys.pause, &self.config.hotkeys.second.pause)))
-                        .clicked()
-                    {
-                        self.handle(&ctx, Action::TogglePause);
-                    }
-                }
-                RecState::Saving(_) => {
-                    ui.add_enabled(false, Button::new(tr!("Guardando…", "Saving…")).min_size(vec2(full, height)));
-                }
-            }
-        });
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            let hint = hotkey_hint(&self.config.hotkeys.replay, &self.config.hotkeys.second.replay);
-            let saving = matches!(self.rec, RecState::Saving(_));
-            if self.is_replaying() {
-                let text = tr!("Detener búfer de repetición", "Stop Replay Buffer");
-                let stop = ui.add_sized([full - height - 4.0, height], Button::new(text));
-                status_dot(ui, &stop, text, ACCENT);
-                if stop.on_hover_text(hint).clicked() {
-                    self.handle(&ctx, Action::ToggleReplay);
-                }
-                let tip = format!("{} {}", tr!("Guardar repetición", "Save Replay"), hotkey_hint(&self.config.hotkeys.save_replay, &self.config.hotkeys.second.save_replay));
-                if icon_button(ui, Icon::Save, height, true, false).on_hover_text(tip).clicked() {
-                    self.handle(&ctx, Action::SaveReplay);
-                }
-            } else {
-                let start = Button::new(tr!("Iniciar búfer de repetición", "Start Replay Buffer"));
-                let tip = tr!("Guarda en memoria los últimos {} s, para guardarlos cuando quieras. {}", "Keeps the last {} s in memory, to save whenever you want. {}", self.config.replay_seconds, hint);
-                if ui.add_enabled_ui(!saving, |ui| ui.add_sized([full, height], start)).inner.on_hover_text(tip).clicked() {
-                    self.handle(&ctx, Action::ToggleReplay);
-                }
-            }
-        });
-        // The utilities, apart from the outputs: one row when the three fit, else two.
-        ui.add_space(6.0);
-        let line = ui.cursor().min.y;
-        ui.painter().hline(ui.max_rect().x_range(), line, Stroke::new(1.0, HAIRLINE));
-        ui.add_space(6.0);
-        let stats = tr!("Estadísticas", "Stats");
-        let settings = tr!("Ajustes", "Settings");
-        let exit = tr!("Salir", "Exit");
-        let gap = 4.0;
-        let one_row = [stats, settings, exit].iter().all(|t| button_width(ui, t) <= (full - 2.0 * gap) / 3.0);
-        let mut clicked = None;
-        toned(ui, Tone::Quiet, |ui| {
-            let rows: &[&[&str]] = if one_row { &[&[stats, settings, exit]] } else { &[&[stats, settings], &[exit]] };
-            for row in rows {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = gap;
-                    let width = (full - gap * (row.len() - 1) as f32) / row.len() as f32;
-                    for &text in *row {
-                        if ui.add_sized([width, 24.0], Button::new(text)).clicked() {
-                            clicked = Some(text);
-                        }
-                    }
-                });
-            }
-        });
-        match clicked {
-            Some(t) if t == stats => self.stream_ui.stats_open = true,
-            Some(t) if t == settings => self.open_settings(),
-            Some(_) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
-            None => {}
-        }
-    }
-
-    fn status_bar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.set_min_height(18.0);
-            if let Some(status) = &self.status {
-                let color = if status.error { RED } else { TEXT_SECONDARY };
-                let label = ui.add(
-                    egui::Label::new(RichText::new(&status.text).small().color(color)).truncate().sense(Sense::click()),
-                );
-                if let Some(file) = &status.file
-                    && label.on_hover_text(tr!("Mostrar en la carpeta", "Show in folder")).clicked()
-                {
-                    crate::platform::sys::show_in_folder(file);
-                }
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                self.recording_indicator(ui);
-                separator_dot(ui);
-                let cpu = ui.add(egui::Label::new(telemetry(format!("CPU {:>5.1}%", self.cpu.percent), TEXT_SECONDARY)).sense(Sense::click()));
-                if cpu.on_hover_text(tr!("Clic para ver las estadísticas", "Click to show the stats")).clicked() {
-                    self.stream_ui.stats_open = true;
-                }
-                self.telemetry_labels(ui);
-                if let Some(release) = &self.update {
-                    let text = tr!("Nueva versión {} disponible", "New version {} available", release.version);
-                    let link = ui.add(egui::Label::new(RichText::new(text).small().color(ACCENT_BRIGHT).underline()).sense(Sense::click()));
-                    if link.clicked() {
-                        self.update_dialog = true;
-                    }
-                }
-            });
-        });
-    }
-
-    /// Output rate and encoder while a session runs, free disk space, and the microphone warning
-    /// (laid out right to left, after the CPU figure).
-    fn telemetry_labels(&self, ui: &mut egui::Ui) {
-        let t = &self.telemetry;
-        if self.is_session_active() {
-            if let Some(fps) = t.fps {
-                separator_dot(ui);
-                ui.label(telemetry(format!("{fps:>5.1} fps"), TEXT_SECONDARY));
-            }
-            if let Some(name) = &t.encoder {
-                separator_dot(ui);
-                ui.label(telemetry(encoder_badge(name), ACCENT_BRIGHT)).on_hover_text(name);
-            }
-        }
-        if let Some(free) = *t.disk_free.lock().unwrap() {
-            let color = match disk_level(free) {
-                DiskLevel::Critical => RED,
-                DiskLevel::Low => AMBER,
-                DiskLevel::Ok => TEXT_SECONDARY,
-            };
-            separator_dot(ui);
-            ui.label(telemetry(tr!("Disco: {}", "Disk: {}", format_bytes(free)), color))
-                .on_hover_text(tr!("Espacio libre en la ruta de grabación", "Free space in the recording path"));
-        }
-        if t.mic_warning {
-            separator_dot(ui);
-            ui.label(RichText::new(tr!("Mic silenciado mientras hablas", "Mic muted while talking")).small().color(AMBER));
-        }
-    }
-
-    fn recording_indicator(&self, ui: &mut egui::Ui) {
-        if let RecState::Active { stream: Some(client), .. } = &self.rec {
-            let st = client.status();
-            let (health_color, label) = match &st.state {
-                StreamConnectionState::Live => {
-                    let secs = st.live_since.map_or(0, |t| t.elapsed().as_secs());
-                    let time = format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60);
-                    let color = if st.dropped_frames > 0 { AMBER } else { GREEN };
-                    (color, format!("LIVE {time}"))
-                }
-                StreamConnectionState::Connecting => (AMBER, tr!("Conectando…", "Connecting…").to_owned()),
-                StreamConnectionState::Reconnecting(n) => (AMBER, format!("{} (#{n})", tr!("Reconectando…", "Reconnecting…"))),
-                StreamConnectionState::Failed(_) => (RED, tr!("Error de transmisión", "Stream error").to_owned()),
-                StreamConnectionState::Stopped => (TEXT_FAINT, "LIVE 00:00:00".to_owned()),
-            };
-            if st.dropped_frames > 0 {
-                ui.label(telemetry(format!("Drop {}", st.dropped_frames), AMBER));
-            }
-            ui.label(telemetry(format!("{:>5} kb/s", st.bitrate_kbps), TEXT_SECONDARY));
-            ui.label(telemetry(label, TEXT));
-            // The connection's health: green, amber while it struggles, red when it failed.
-            let (dot, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
-            ui.painter().circle_filled(dot.center(), 3.5, health_color);
-            self.multistream_indicator(ui);
-            separator_dot(ui);
-        }
-        if self.is_replaying() {
-            ui.label(RichText::new(tr!("Búfer de repetición activo", "Replay buffer active")).small().color(ACCENT_BRIGHT));
-            separator_dot(ui);
-        }
-        let (Some(session), RecState::Active { recording: Some(_), .. }) = (self.active_session(), &self.rec) else {
-            status_icon(ui, Icon::Record, None, "00:00:00");
-            return;
-        };
-        let shared = &session.shared;
-        if !shared.encoder_ready.load(Ordering::Acquire) {
-            // Hardware encoder start-up takes 0.2–1 s (more when cold); nothing is recorded yet.
-            ui.label(RichText::new(tr!("Preparando…", "Starting…")).small().color(TEXT_SECONDARY));
-            ui.spinner();
-            return;
-        }
-        let (recorded, paused) = {
-            let outputs = shared.outputs.lock().unwrap();
-            (outputs.recorded(), outputs.file_paused())
-        };
-        let secs = recorded.as_secs();
-        let time = format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60);
-        if paused {
-            status_icon(ui, Icon::Pause, Some(AMBER), &time);
-        } else {
-            status_icon(ui, Icon::Record, Some(RED), &time);
-        }
-        if let Some((encoded, lagged)) = shared.encoder.lock().unwrap().as_ref().map(|e| e.stats())
-            && lagged > 0
-        {
-            let pct = lagged as f64 * 100.0 / (encoded + lagged).max(1) as f64;
-            ui.label(RichText::new(tr!("Fotogramas perdidos {} ({:.1}%)", "Dropped frames {} ({:.1}%)", lagged, pct)).small().color(AMBER))
-                .on_hover_text(tr!("El equipo no da abasto: prueba a bajar la resolución o los FPS en Ajustes › Vídeo", "This computer can't keep up: try a lower resolution or FPS in Settings › Video"));
-        }
-    }
-
-    // ------------------------------------------------------------------ settings dialog
-
-    fn settings_dialog(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
-        if self.settings.is_none() {
-            return;
-        }
-        // A recording may have started or stopped since the dialog opened.
-        self.sync_hotkeys();
-        let Some(dialog) = &mut self.settings else { return };
-        let recording = matches!(self.rec, RecState::Active { .. });
-        // Read before the dialog runs: Escape there ends the wait for a hotkey, and must not then
-        // also close the dialog.
-        let capturing = dialog.capturing.is_some();
-        let mut decision = None;
-        let mut start_twitch_auth = false;
-        let twitch_auth_code = self.twitch_state.auth_code.clone();
-        let response = egui::Modal::new(egui::Id::unique("settings"))
-            .frame(dialog_frame(12))
-            .show(ctx, |ui| {
-                ui.set_width(660.0);
-                ui.heading(tr!("Ajustes", "Settings"));
-                ui.add_space(8.0);
-                // Fixed body size: a modal has unbounded height, so nothing may grow to fill it.
-                let body = if dialog.page == SettingsPage::Stream { 452.0 } else { 356.0 };
-                ui.horizontal_top(|ui| {
-                    ui.allocate_ui_with_layout(vec2(130.0, body), Layout::top_down(Align::Min), |ui| {
-                        for (page, name) in [
-                            (SettingsPage::General, "General"),
-                            (SettingsPage::Stream, tr!("Emisión", "Stream")),
-                            (SettingsPage::Output, tr!("Salida", "Output")),
-                            (SettingsPage::Audio, "Audio"),
-                            (SettingsPage::Video, tr!("Vídeo", "Video")),
-                            (SettingsPage::Hotkeys, tr!("Atajos", "Hotkeys")),
-                        ] {
-                            if settings_nav_item(ui, name, dialog.page == page).clicked() {
-                                // A hotkey wait only makes sense on its own page.
-                                (dialog.page, dialog.capturing) = (page, None);
-                            }
-                        }
-                    });
-                    let (line, _) = ui.allocate_exact_size(vec2(9.0, body), Sense::hover());
-                    ui.painter().vline(line.center().x, line.y_range(), Stroke::new(1.0, HAIRLINE_STRONG));
-                    ui.allocate_ui_with_layout(vec2(ui.available_width(), body), Layout::top_down(Align::Min), |ui| {
-                        ui.set_min_height(body);
-                        let page_locked = recording && settings_ui::locked_during_session(dialog.page);
-                        if page_locked {
-                            ui.label(RichText::new(tr!("Detén la grabación y la transmisión para cambiar estos ajustes.", "Stop recording and streaming to change these settings.")).color(AMBER));
-                            ui.add_space(6.0);
-                        }
-                        ui.add_enabled_ui(!page_locked, |ui| {
-                            // The stream page, with its extra targets, can be taller than the body.
-                            egui::ScrollArea::vertical().id_salt("settings page").auto_shrink([false, false]).show(ui, |ui| {
-                                settings_page(
-                                    ui,
-                                    dialog,
-                                    &self.system_devices,
-                                    &self.mic_devices,
-                                    frame,
-                                    twitch_auth_code.as_ref(),
-                                    &mut start_twitch_auth,
-                                );
-                            });
-                        });
-                    });
-                });
-                ui.add_space(8.0);
-                let y = ui.cursor().min.y;
-                ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, HAIRLINE));
-                ui.add_space(10.0);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add(Button::new(tr!("Cancelar", "Cancel")).min_size(vec2(90.0, 26.0))).clicked() {
-                        decision = Some(false);
-                    }
-                    if toned_button(ui, Tone::Primary, tr!("Aceptar", "OK"), vec2(90.0, 26.0)).clicked() {
-                        decision = Some(true);
-                    }
-                });
-            });
-        if start_twitch_auth {
-            let client_id = self.settings.as_ref().map(|d| d.draft.twitch.client_id.clone()).unwrap_or_default();
-            if !client_id.trim().is_empty() {
-                self.config.twitch.client_id = client_id.clone();
-                self.twitch_worker = Some(crate::twitch::TwitchWorker::start_device_auth(client_id, ctx.clone()));
-            }
-        }
-        if response.should_close() && decision.is_none() && !capturing {
-            decision = Some(false);
-        }
-        match decision {
-            Some(true) => {
-                let draft = self.settings.take().expect("dialog is open").draft;
-                self.apply_settings(draft);
-                self.sync_hotkeys();
-            }
-            Some(false) => {
-                self.settings = None;
-                self.sync_hotkeys();
-            }
-            None => {}
         }
     }
 
     /// The question about Start / Stop Streaming, if one is open: Confirm or Cancel (Escape).
     fn confirm_dialog(&mut self, ctx: &egui::Context) {
         let Some(confirm) = self.confirm else { return };
-        let stream = &self.config.stream;
-        let (title, body, ok): (String, Vec<String>, &str) = match confirm {
-            Confirm::StartStream => (tr!("¿Iniciar la transmisión?", "Start streaming?").to_owned(), Vec::new(), tr!("Confirmar", "Confirm")),
-            Confirm::StopStream => {
-                let body = vec![tr!("Los espectadores dejarán de ver la transmisión.", "Viewers will stop seeing the stream.").to_owned()];
-                (tr!("¿Detener la transmisión?", "Stop streaming?").to_owned(), body, tr!("Confirmar", "Confirm"))
-            }
-            Confirm::StreamConflict(c) if !c.codec.streamable() => (
-                tr!("Ajustes de codificación no aptos para transmitir", "Encoder settings not suitable for streaming").to_owned(),
-                vec![
+        let (question, why, ok) = match confirm {
+            Confirm::StartStream => (tr!("¿Empezar a transmitir?", "Go live?"), None, tr!("Empezar", "Go live")),
+            Confirm::StopStream => (tr!("¿Terminar la transmisión?", "End the stream?"), None, tr!("Terminar", "End")),
+            Confirm::StreamConflict(c) => {
+                let why = if c.codec.streamable() {
                     tr!(
-                        "La grabación o el búfer de repetición se codifica en {}, que una transmisión no puede llevar: las transmisiones son siempre H.264.",
-                        "The recording or replay buffer is encoded in {}, which a stream cannot carry: streams are always H.264.",
-                        c.codec.label()
-                    ),
-                    tr!(
-                        "¿Reiniciarlos con los ajustes de la transmisión y emitir? La grabación se guarda y sigue en un archivo nuevo.",
-                        "Restart them with the stream settings and go live? The recording is saved and continues in a new file."
-                    )
-                    .to_owned(),
-                ],
-                tr!("Reiniciar y emitir", "Restart and go live"),
-            ),
-            Confirm::StreamConflict(c) => (
-                tr!("Ajustes de codificación no aptos para transmitir", "Encoder settings not suitable for streaming").to_owned(),
-                vec![
-                    tr!(
-                        "La grabación o el búfer de repetición codifica a {} kbps ({}, un keyframe cada {} s). Los ajustes de la transmisión son {} kbps ({}). Enviarlo así podría ser rechazado por el servidor o verse mal.",
-                        "The recording or replay buffer is encoding at {} kbps ({}, a keyframe every {} s). The stream settings are {} kbps ({}). Sending it as it is could be rejected by the server or play badly for viewers.",
+                        "Se está grabando a {} kbps, y la transmisión va a {}: el video se empieza de nuevo con los ajustes de la transmisión.",
+                        "It is recording at {} kbps and the stream goes at {}: the video starts over with the stream's settings.",
                         c.video_kbps,
-                        rate_label(c.cbr),
-                        c.keyframe_secs,
-                        stream.video_bitrate_kbps,
-                        rate_label(stream.rate_control == RateControl::Cbr)
-                    ),
-                    tr!(
-                        "¿Reiniciarlos con los ajustes de la transmisión y emitir? La grabación se guarda y sigue en un archivo nuevo.",
-                        "Restart them with the stream settings and go live? The recording is saved and continues in a new file."
+                        self.config.stream.video_bitrate_kbps
                     )
-                    .to_owned(),
-                ],
-                tr!("Reiniciar y emitir", "Restart and go live"),
-            ),
+                } else {
+                    tr!(
+                        "Se está grabando en {}, y las transmisiones van en H.264: el video se empieza de nuevo con los ajustes de la transmisión.",
+                        "It is recording in {} and streams go in H.264: the video starts over with the stream's settings.",
+                        c.codec.label()
+                    )
+                };
+                (tr!("La grabación sigue en otro archivo. ¿Empezar a transmitir?", "The recording goes on in another file. Go live?"), Some(why), tr!("Empezar", "Go live"))
+            }
         };
         let mut decision = None;
-        let response = egui::Modal::new(egui::Id::unique("confirm_stream"))
-            .frame(dialog_frame(16))
-            .show(ctx, |ui| {
-                ui.set_max_width(MAX_DIALOG_WIDTH);
-                ui.heading(title);
-                for text in &body {
-                    ui.add_space(6.0);
-                    ui.label(text);
+        let k = main_ui::main_scale(ctx.content_rect().size()).max(0.8);
+        let response = egui::Modal::new(egui::Id::unique("confirm_stream")).frame(dialog_frame(whole(20.0 * k) as i8)).show(ctx, |ui| {
+            dress(ui, k);
+            ui.set_width(320.0 * k);
+            ui.add(egui::Label::new(bold(question).size(19.0 * k)).wrap());
+            if let Some(why) = &why {
+                ui.add_space(8.0 * k);
+                ui.add(egui::Label::new(RichText::new(why).size(15.0 * k).color(TEXT_SECONDARY)).wrap());
+            }
+            ui.add_space(16.0 * k);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0 * k;
+                let half = vec2((ui.available_width() - 10.0 * k) / 2.0, 44.0 * k);
+                if ui.add_sized(half, Button::new(tr!("Cancelar", "Cancel"))).clicked() {
+                    decision = Some(false);
                 }
-                ui.add_space(14.0);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add(Button::new(tr!("Cancelar", "Cancel")).min_size(vec2(90.0, 26.0))).clicked() {
-                        decision = Some(false);
-                    }
-                    let tone = if confirm == Confirm::StopStream { Tone::Live } else { Tone::Primary };
-                    if toned_button(ui, tone, ok, vec2(90.0, 26.0)).clicked() {
-                        decision = Some(true);
-                    }
-                });
+                if toned(ui, Tone::Live, |ui| ui.add_sized(half, Button::new(bold(ok)))).clicked() {
+                    decision = Some(true);
+                }
             });
+        });
         // Escape or a click outside cancels.
         if response.should_close() && decision.is_none() {
             decision = Some(false);
@@ -3264,10 +2855,10 @@ impl App {
             .show(ctx, |ui| {
                 // Long texts (an error from Windows) wrap instead of widening the dialog.
                 ui.set_max_width(MAX_DIALOG_WIDTH);
-                ui.heading(tr!("Nueva versión disponible", "New version available"));
+                ui.heading(tr!("Hay una versión nueva", "New version available"));
                 ui.add_space(8.0);
                 ui.label(tr!(
-                    "Ya está disponible Mirilla {}. Tienes la {}.",
+                    "Ya está Mirilla {}. Tenés la {}.",
                     "Mirilla {} is available. You have {}.",
                     release.version,
                     env!("CARGO_PKG_VERSION")
@@ -3287,7 +2878,7 @@ impl App {
                 // The buttons, the widest row, set the dialog's width (it differs by language).
                 ui.horizontal(|ui| {
                     ui.add_enabled_ui(!downloading, |ui| {
-                        if ui.add(Button::new(tr!("No recordar", "Don't remind me")).min_size(vec2(0.0, 26.0))).clicked() {
+                        if ui.add(Button::new(tr!("No avisar más", "Don't remind me")).min_size(vec2(0.0, 26.0))).clicked() {
                             skip = true;
                             ui.close();
                         }
@@ -3302,7 +2893,7 @@ impl App {
                             let mut response = toned(ui, Tone::Primary, |ui| ui.add_enabled(!downloading && !busy, button));
                             if busy {
                                 response = response.on_disabled_hover_text(tr!(
-                                    "Detén la grabación y el búfer de repetición primero.",
+                                    "Terminá la grabación y la repetición primero.",
                                     "Stop the recording and the replay buffer first."
                                 ));
                             }
@@ -3406,51 +2997,13 @@ impl eframe::App for App {
         self.tick_adaptive_bitrate();
         self.tick_diag();
         if self.overlay.mode(self.is_session_active()) == OverlayMode::Bar {
-            let scene_names: Vec<String> = self.config.scenes.iter().map(|s| s.name.clone()).collect();
-            let (elapsed_secs, dropped_frames) = self.session_elapsed_and_drops();
-            let low_disk = self.telemetry.disk_free.lock().unwrap().is_some_and(|b| disk_level(b) == DiskLevel::Critical);
-            let current_alert = self.twitch_state.current_alert(Instant::now()).cloned();
-            let view = BarView {
-                streaming: self.is_streaming(),
-                recording: self.is_recording(),
-                paused: self.is_paused(),
-                mic_muted: self.config.mic_muted,
-                elapsed_secs,
-                warnings: OverlayWarnings {
-                    mic_muted: self.config.mic_muted,
-                    paused: self.is_paused(),
-                    dropped_frames,
-                    low_disk,
-                },
-                scene_names: &scene_names,
-                active_scene: self.config.active_scene,
-                chat_messages: &self.twitch_state.messages,
-                current_alert: current_alert.as_ref(),
-            };
-            if let Some(action) = overlay_ui::draw_overlay(ui, &mut self.overlay, &view) {
-                match action {
-                    OverlayAction::Stop => {
-                        if self.is_streaming() {
-                            if self.config.confirm_stream_stop && self.overlay.try_expand() {
-                                self.apply_overlay_mode(&ctx);
-                                self.handle(&ctx, Action::ToggleStream);
-                            } else {
-                                self.stop_streaming(&ctx);
-                            }
-                        } else if self.is_recording() {
-                            self.stop_recording(&ctx);
-                        }
-                    }
-                    OverlayAction::TogglePause => self.handle(&ctx, Action::TogglePause),
-                    OverlayAction::ToggleMicMute => self.handle(&ctx, Action::ToggleMicMute),
-                    OverlayAction::Screenshot => self.handle(&ctx, Action::Screenshot),
-                    OverlayAction::SwitchScene(n) => self.switch_scene(&ctx, n),
-                    OverlayAction::Expand => {
-                        self.overlay.try_expand();
-                        self.apply_overlay_mode(&ctx);
-                    }
-                }
-            }
+            self.floating_bar(ui);
+            return;
+        }
+        // Al volver de la ventanita, la ventana tarda un cuadro en agrandarse: ahí no hay lugar.
+        let room = ui.max_rect().size();
+        if room.x < MIN_WINDOW.x / 2.0 || room.y < MIN_WINDOW.y / 2.0 {
+            ctx.request_repaint();
             return;
         }
         if !self.is_session_active() && self.last_fullscreen_check.elapsed() >= Duration::from_secs(2) {
@@ -3459,52 +3012,7 @@ impl eframe::App for App {
         }
         self.update_texture(&ctx);
         self.update_camera_texture(&ctx);
-        // Menu and status bar on the base tone, split from the rest by a hairline; the docks and
-        // the preview's bezel on the darkest one, so the docks' boxes and the picture stand out.
-        let bar = egui::Frame::new().fill(BASE).inner_margin(Margin::symmetric(8, 3));
-        egui::Panel::top("menu").frame(bar).show_separator_line(true).show(ui, |ui| self.menu_bar(ui, frame));
-        egui::Panel::bottom("status")
-            .frame(bar.inner_margin(Margin::symmetric(10, 3)))
-            .show_separator_line(true)
-            .show(ui, |ui| self.status_bar(ui));
-        egui::Panel::bottom("docks")
-            .frame(egui::Frame::new().fill(VOID).inner_margin(Margin::symmetric(4, 4)))
-            .show_separator_line(false)
-            .resizable(false)
-            .exact_size(DOCK_HEIGHT)
-            .show(ui, |ui| self.docks(ui));
-        let sw_warn = self.config.video_encoder == crate::config::EncoderPreference::Software || self.telemetry.encoder.as_deref().is_some_and(crate::perf::is_software_encoder);
-        if !self.is_session_active() && (self.overlay.fullscreen_warning || !self.overlay.capture_hidden_ok || self.hotkey_warning.is_some() || sw_warn) {
-            let warn_frame = egui::Frame::new().fill(AMBER_WASH).inner_margin(Margin::symmetric(10, 5));
-            egui::Panel::top("prepare_warnings").frame(warn_frame).show_separator_line(true).show(ui, |ui| {
-                if self.overlay.fullscreen_warning {
-                    ui.label(RichText::new(tr!(
-                        "Se detectó un juego en pantalla completa exclusiva. Mirilla recomienda «ventana sin bordes» para que la ventanita se vea encima.",
-                        "An exclusive fullscreen game was detected. Mirilla recommends 'borderless window' so the floating bar stays visible."
-                    )).small().color(AMBER));
-                }
-                if !self.overlay.capture_hidden_ok {
-                    ui.label(RichText::new(tr!(
-                        "Windows no pudo ocultar la ventana de la captura: el público podría ver la ventanita.",
-                        "Windows could not hide the window from capture: viewers may see the floating bar."
-                    )).small().color(AMBER));
-                }
-                if let Some(hw) = &self.hotkey_warning {
-                    ui.label(RichText::new(hw).small().color(AMBER));
-                }
-                if self.config.video_encoder == crate::config::EncoderPreference::Software
-                    || self.telemetry.encoder.as_deref().is_some_and(crate::perf::is_software_encoder)
-                {
-                    ui.label(RichText::new(tr!(
-                        "Aviso: el video se codifica con el procesador (CPU). Usar la placa de video mejora los fps del juego.",
-                        "Warning: video is encoded on the CPU. Using a hardware GPU encoder improves game FPS."
-                    )).small().color(AMBER));
-                }
-            });
-        }
-        egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(VOID).inner_margin(Margin::same(6)))
-            .show(ui, |ui| self.preview_area(ui));
+        self.main_screen(ui, frame);
         self.properties_window(&ctx);
         self.audio_filters_window(&ctx);
         self.stats_window(&ctx);
@@ -3519,6 +3027,10 @@ impl eframe::App for App {
         crate::platform::sys::stop_show_requests();
         if self.window_place.is_some() {
             self.config.window = self.window_place;
+        }
+        // Lo que se cambió en los Ajustes vale al cerrarlos, también así.
+        if self.settings.is_some() {
+            self.close_settings();
         }
         // Saved first, in case finishing the recording hangs.
         let _ = self.config.save();
@@ -3583,6 +3095,20 @@ impl CpuMeter {
 /// (`repaint_interval`).
 fn preview_hidden(visible: Option<bool>, since_drawn: Duration) -> bool {
     visible == Some(false) || since_drawn > Duration::from_secs(3)
+}
+
+/// Le pide a Windows el lugar y la forma de la ventanita, si cambiaron o si algo la movió (sacarle
+/// el marco, o pasar a una pantalla con otra escala, la agranda sola).
+fn place_bar(window: Option<isize>, overlay: &mut OverlayState, shape: &Shape) {
+    let there = window.is_none_or(|w| crate::platform::sys::window_rect(w) == Some(shape.window));
+    if there && overlay.applied.as_ref() == Some(shape) {
+        return;
+    }
+    overlay.applied = Some(*shape);
+    if let Some(window) = window {
+        let parts: Vec<[i32; 4]> = shape.parts().map(|r| [r.min.x, r.min.y, r.max.x, r.max.y].map(|v| v as i32)).collect();
+        crate::platform::sys::place_overlay(window, shape.window, &parts, shape.radius as i32);
+    }
 }
 
 /// How soon to draw again. Meters move at 15 fps while there is sound; the recording timer
@@ -3697,7 +3223,7 @@ fn outline_region(painter: &egui::Painter, canvas: Rect, inner: Rect) {
             painter.rect_filled(part, 0.0, shade);
         }
     }
-    painter.rect_stroke(inner, 0.0, Stroke::new(1.5, ACCENT_BRIGHT), egui::StrokeKind::Inside);
+    painter.rect_stroke(inner, 0.0, Stroke::new(1.5, ACCENT), egui::StrokeKind::Inside);
 }
 
 /// Draws the webcam onto an RGBA screenshot where the recording would show it.
@@ -3718,6 +3244,12 @@ fn paste_camera(rgba: &mut [u8], width: u32, height: u32, frame: &CameraFrame, p
     }
 }
 
+/// How often an idle preview captures: a little more often than it shows pictures (up to
+/// 60), so a capture out of step with the preview never leaves it a picture short.
+fn preview_capture_fps(preview_fps: u32) -> u32 {
+    (preview_fps + preview_fps / 2).clamp(preview_fps.max(1), 60.max(preview_fps))
+}
+
 /// Where the preview picture goes in `rect`, with `ppp` pixels per point, and how many pixels
 /// wide to ask for it. Its shape is the source's (`source`; before it is known, the `picture`'s,
 /// else 16:9), never the picture's: that one's height is rounded down, so the width asked from its
@@ -3725,18 +3257,6 @@ fn paste_camera(rgba: &mut [u8], width: u32, height: u32, frame: &CameraFrame, p
 /// and forth between two sizes, never drawn pixel for pixel. A picture as wide as asked is drawn
 /// pixel for pixel, on whole pixels; another (the window was just resized, or the source is
 /// smaller than the preview) is scaled to fit.
-/// Points kept free around the canvas on the preview, for the handles on its edges.
-#[cfg(windows)]
-const PREVIEW_PADDING: f32 = 11.0;
-/// Height of the strip under the preview (canvas, rate, zoom, tally).
-const PREVIEW_STRIP: f32 = 20.0;
-
-/// How often an idle preview captures: a little more often than it shows pictures (up to
-/// 60), so a capture out of step with the preview never leaves it a picture short.
-fn preview_capture_fps(preview_fps: u32) -> u32 {
-    (preview_fps + preview_fps / 2).clamp(preview_fps.max(1), 60.max(preview_fps))
-}
-
 fn preview_canvas(rect: Rect, ppp: f32, source: Option<(u32, u32)>, picture: Option<[usize; 2]>) -> (Rect, usize) {
     let aspect = match (source, picture) {
         (Some((w, h)), _) if w > 0 && h > 0 => w as f32 / h as f32,
@@ -3760,7 +3280,6 @@ fn preview_canvas(rect: Rect, ppp: f32, source: Option<(u32, u32)>, picture: Opt
     }
 }
 
-/// An audio input that stopped with an error (its device was unplugged, say).
 /// What Start / Stop Streaming asks first, as set in Settings › General.
 fn stream_confirmation(streaming: bool, config: &Config) -> Option<Confirm> {
     if streaming {
@@ -3788,28 +3307,6 @@ fn stream_conflict(profile: &EncodingProfile, output: (u32, u32), stream: &Strea
 
 fn rate_label(cbr: bool) -> &'static str {
     if cbr { "CBR" } else { "VBR" }
-}
-
-/// A short name for the status bar from the encoder's full name (a Media Foundation transform's
-/// or a GStreamer element's).
-fn encoder_badge(name: &str) -> String {
-    let n = name.to_lowercase();
-    let has = |words: &[&str]| words.iter().any(|w| n.contains(w));
-    let short = if has(&["nvidia", "nvenc", "nvh264"]) {
-        "NVENC"
-    } else if has(&["quick sync", "quicksync", "intel", "qsv"]) {
-        "QSV"
-    } else if has(&["amd", "amf", "radeon"]) {
-        "AMF"
-    } else if has(&["vaapi", "vah264"]) {
-        "VA-API"
-    } else if has(&["software", "microsoft", "x264", "openh264"]) || n.trim() == "h264 encoder mft" {
-        "H.264 SW"
-    } else {
-        let trimmed = name.trim().trim_end_matches("MFT").trim_end().trim_end_matches("Encoder").trim();
-        return trimmed.chars().take(12).collect();
-    };
-    short.to_owned()
 }
 
 /// Frames a second from `frames` encoded in `elapsed`.
@@ -3915,6 +3412,13 @@ mod tests {
     /// The interface language is global; tests that depend on it take this lock.
     use crate::i18n::TEST_LOCK as LANGUAGE;
 
+    /// Con la letra y las medidas que ve quien usa el programa.
+    fn themed() -> egui::Context {
+        let ctx = egui::Context::default();
+        apply_theme(&ctx);
+        ctx
+    }
+
     pub(super) fn test_app() -> App {
         App {
             config: Config::default(),
@@ -3952,6 +3456,10 @@ mod tests {
             camera_drag: None,
             status: None,
             settings: None,
+            settings_page: SettingsPage::General,
+            pc_test: main_ui::PcTest::default(),
+            bar_status: None,
+            losses: [(0, None); 2],
             cpu: CpuMeter { last: None, percent: 0.0 },
             actions: Arc::new(Mutex::new(Vec::new())),
             hotkeys: None,
@@ -3962,7 +3470,7 @@ mod tests {
             talk_bindings: Vec::new(),
             native_window: None,
             capture_excluded: false,
-            overlay: OverlayState::new(),
+            overlay: OverlayState::new([1.0, 0.0]),
             last_fullscreen_check: Instant::now() - Duration::from_secs(10),
             hotkey_warning: None,
             twitch_state: Default::default(),
@@ -4197,7 +3705,7 @@ mod tests {
 
     #[test]
     fn push_to_talk_lets_the_mic_through_only_while_held() {
-        let ctx = egui::Context::default();
+        let ctx = themed();
         let mut app = test_app();
         app.config.mic_volume = 0.5;
         app.mic = Some(Input::idle(InputKind::Microphone));
@@ -4276,7 +3784,7 @@ mod tests {
         assert!(!hotkeys_wanted(true, false));
         assert!(hotkeys_wanted(false, false));
         let mut app = test_app();
-        app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::General, capturing: None, show_stream_key: false, source: None });
+        app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::General, capturing: None, shown_keys: [false; 2], source: None });
         app.sync_hotkeys();
         assert!(!app.hotkeys_bound);
         app.settings = None;
@@ -4287,7 +3795,7 @@ mod tests {
     #[test]
     fn a_camera_that_stopped_is_left_out_and_the_user_told() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
-        let ctx = egui::Context::default();
+        let ctx = themed();
         let mut app = test_app();
         app.config.camera = Some(CameraConfig { device: "cam".into(), name: "Cam".into(), place: Place { x: 1.0, y: 1.0, width: 0.2 } });
         app.camera = Some(Camera::start_with(|_, _| Err("unplugged".into()), true, None));
@@ -4327,7 +3835,7 @@ mod tests {
     #[test]
     fn a_recording_saved_whole_is_not_repaired_at_the_next_start() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
-        let ctx = egui::Context::default();
+        let ctx = themed();
         for (result, kept) in [(Ok(PathBuf::from("rec.mp4")), false), (Err("disk full".to_owned()), true)] {
             let mut app = test_app();
             app.config.last_recording = Some(PathBuf::from("rec.mp4"));
@@ -4386,7 +3894,7 @@ mod tests {
     fn saved_message_survives_a_source_that_is_gone() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         i18n::set(Language::Spanish);
-        let ctx = egui::Context::default();
+        let ctx = themed();
         let mut app = test_app();
         // The recorded window was closed: its handle no longer exists.
         app.selected = Some(SourceId::Window(0));
@@ -4413,7 +3921,7 @@ mod tests {
 
     #[test]
     fn a_new_release_opens_the_dialog_unless_skipped() {
-        let ctx = egui::Context::default();
+        let ctx = themed();
         let release = Release { version: "9.0.0".into(), installer: None };
         for (skipped, dialog) in [(None, true), (Some("8.0.0"), true), (Some("9.0.0"), false)] {
             let mut app = test_app();
@@ -4436,7 +3944,7 @@ mod tests {
     #[test]
     fn a_requested_update_check_reuses_a_pending_check_and_shows_a_skipped_release() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
-        let ctx = egui::Context::default();
+        let ctx = themed();
         let mut app = test_app();
         app.config.check_updates = false;
         app.updating = Updating::Failed("previous download failed".into());
@@ -4457,7 +3965,7 @@ mod tests {
 
     #[test]
     fn an_update_check_answering_during_a_download_keeps_the_release_being_installed() {
-        let ctx = egui::Context::default();
+        let ctx = themed();
         let mut app = test_app();
         let installing = Release { version: "9.0.0".into(), installer: None };
         (app.update, app.update_dialog) = (Some(installing.clone()), true);
@@ -4476,7 +3984,7 @@ mod tests {
     fn a_requested_update_check_reports_success_failure_and_a_stopped_worker() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         i18n::set(Language::English);
-        let ctx = egui::Context::default();
+        let ctx = themed();
         for (result, expected, error) in [
             (Some(Ok(None)), "Mirilla is up to date.", false),
             (Some(Err("offline".into())), "Could not check for updates: offline", true),
@@ -4512,7 +4020,7 @@ mod tests {
     fn a_failed_update_download_is_told() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         i18n::set(Language::English);
-        let ctx = egui::Context::default();
+        let ctx = themed();
         let mut app = test_app();
         let (tx, rx) = mpsc::channel();
         tx.send(Err("the file does not match its SHA-256".into())).unwrap();
@@ -4528,7 +4036,7 @@ mod tests {
     #[test]
     fn the_window_place_is_kept_while_shown_normally_and_not_while_minimized() {
         let mut app = test_app();
-        let ctx = egui::Context::default();
+        let ctx = themed();
         // A 1.5 screen scale: egui's points are the desktop's pixels / 1.5.
         // `outer` is None where the desktop does not tell where the window is (Wayland).
         let pass = |app: &mut App, minimized: bool, maximized: bool, outer: Option<Rect>, inner: Rect| {
@@ -4582,15 +4090,14 @@ mod tests {
             .collect();
         chars.sort_unstable();
         chars.dedup();
-        let ctx = egui::Context::default();
-        apply_theme(&ctx);
+        let ctx = themed();
         ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
         let missing: Vec<char> = ctx.fonts_mut(|fonts| {
             let font = egui::FontId::proportional(14.0);
             chars.iter().copied().filter(|&c| !fonts.has_glyph(&font, c)).collect()
         });
         assert!(missing.is_empty(), "no glyph for {missing:?}");
-        assert!(chars.contains(&'×'), "the remove buttons' sign is checked");
+        assert!(chars.contains(&'×'), "the sizes' sign is checked");
     }
 
     #[test]
@@ -4598,7 +4105,7 @@ mod tests {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         let pages = [SettingsPage::General, SettingsPage::Stream, SettingsPage::Output, SettingsPage::Audio, SettingsPage::Video, SettingsPage::Hotkeys];
         // The Hotkeys page also while its first and push-to-talk rows wait for a key, and while a second
-        // combination is being added (row 14: push-to-talk's).
+        // combination is being added (push-to-talk's).
         // The Output and Video pages with HEVC, a split, a custom size and 120 fps (their notes).
         let cases = pages.map(|page| (page, None, false)).into_iter().chain([
             (SettingsPage::Hotkeys, Some(0), false),
@@ -4618,9 +4125,8 @@ mod tests {
             for &(page, capturing, variant) in &cases {
                 let mut app = test_app();
                 let draft = if variant { other.clone() } else { Config::default() };
-                app.settings = Some(SettingsDialog { draft, page, capturing, show_stream_key: false, source: Some((1366, 768)) });
-                let ctx = egui::Context::default();
-                apply_theme(&ctx); // the spacing users see
+                app.settings = Some(SettingsDialog { draft, page, capturing, shown_keys: [false; 2], source: Some((1366, 768)) });
+                let ctx = themed();
                 let frame = eframe::Frame::_new_kittest();
                 let mut shapes = Vec::new();
                 // The first passes size the dialog.
@@ -4647,46 +4153,45 @@ mod tests {
     }
 
     #[test]
-    fn the_four_docks_fit_a_small_window_in_every_language() {
+    fn the_big_screen_fits_a_small_window_in_every_language() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         for language in Language::ALL {
             i18n::set(language);
             let mut app = test_app();
             app.config.migrate_to_scenes();
-            let ctx = egui::Context::default();
-            apply_theme(&ctx);
-            let size = vec2(900.0, 620.0);
-            let mut shapes = Vec::new();
-            for _ in 0..3 {
-                let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)), ..Default::default() };
-                let mut output = ctx.run_ui(input, |ui| {
-                    egui::Panel::bottom("docks").resizable(false).exact_size(DOCK_HEIGHT).show(ui, |ui| app.docks(ui));
-                });
-                output.textures_delta.clear();
-                shapes = output.shapes;
-            }
-            let mut titles = HashSet::new();
-            let mut pending: Vec<egui::Shape> = shapes.into_iter().map(|c| c.shape).collect();
-            while let Some(shape) = pending.pop() {
-                match shape {
-                    egui::Shape::Vec(inner) => pending.extend(inner),
-                    egui::Shape::Text(t) => {
-                        let text = t.galley.text().to_owned();
-                        if text.trim().is_empty() {
-                            continue;
+            let ctx = themed();
+            let frame = eframe::Frame::_new_kittest();
+            for size in [MIN_WINDOW, vec2(1180.0, 800.0), vec2(1920.0, 1000.0)] {
+                let mut shapes = Vec::new();
+                for _ in 0..4 {
+                    let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)), ..Default::default() };
+                    let mut output = ctx.run_ui(input, |ui| app.main_screen(ui, &frame));
+                    output.textures_delta.clear();
+                    shapes = output.shapes;
+                }
+                let mut seen = HashSet::new();
+                let mut pending: Vec<egui::Shape> = shapes.into_iter().map(|c| c.shape).collect();
+                while let Some(shape) = pending.pop() {
+                    match shape {
+                        egui::Shape::Vec(inner) => pending.extend(inner),
+                        egui::Shape::Text(t) => {
+                            let text = t.galley.text().to_owned();
+                            if text.trim().is_empty() {
+                                continue;
+                            }
+                            let rect = t.visual_bounding_rect();
+                            // A glyph may overhang its box by a fraction of a pixel.
+                            assert!(rect.left() >= -1.0 && rect.right() <= size.x + 1.0 && rect.bottom() <= size.y + 1.0, "{language:?}: {text:?} leaves the window at {rect:?}");
+                            assert!(!t.galley.elided, "{language:?}: {text:?} is cut");
+                            seen.insert(text);
                         }
-                        let rect = t.visual_bounding_rect();
-                        // A glyph may overhang its box by a fraction of a pixel.
-                        assert!(rect.left() >= -1.0 && rect.right() <= size.x + 1.0, "{language:?}: {text:?} leaves the window at {rect:?}");
-                        assert!(!t.galley.elided, "{language:?}: {text:?} is cut");
-                        if [tr!("Escenas", "Scenes"), tr!("Fuentes", "Sources"), tr!("Mezclador de audio", "Audio Mixer"), tr!("Controles", "Controls")].contains(&text.as_str()) {
-                            titles.insert(text);
-                        }
+                        _ => {}
                     }
-                    _ => {}
+                }
+                for part in [tr!("Escena", "Scene"), tr!("Fuentes", "Sources"), "Audio", tr!("Empezar a transmitir", "Go live"), tr!("Probar mi PC", "Test my PC")] {
+                    assert!(seen.contains(part), "{language:?}: {part:?} is not drawn");
                 }
             }
-            assert_eq!(titles.len(), 4, "{language:?}: the four docks are drawn");
         }
         i18n::set(Language::Spanish);
     }
@@ -4700,7 +4205,7 @@ mod tests {
         app.config.migrate_to_scenes();
         let mut ids = crate::scene::IdSource::after(&app.config.scenes);
         app.config.scenes.push(crate::scene::Scene::preset(crate::scene::Preset::Brb, None, None, &mut ids));
-        let ctx = egui::Context::default();
+        let ctx = themed();
         app.switch_scene(&ctx, 1);
         assert_eq!(app.config.active_scene, 1);
         assert_eq!((app.config.source_label.as_ref(), app.config.camera.as_ref(), app.selected), (None, None, None), "the BRB scene has neither");
@@ -4735,7 +4240,7 @@ mod tests {
             let can_update = installer.is_some() && !failed;
             app.update = Some(Release { version: "10.10.10".into(), installer });
             app.update_dialog = true;
-            let ctx = egui::Context::default();
+            let ctx = themed();
             let input = || egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1280.0, 720.0))),
                 ..Default::default()
@@ -4755,7 +4260,7 @@ mod tests {
                     shape => flat.push(shape),
                 }
             }
-            let title = tr!("Nueva versión disponible", "New version available");
+            let title = tr!("Hay una versión nueva", "New version available");
             let title_pos = flat
                 .iter()
                 .find_map(|s| match s {
@@ -4833,8 +4338,8 @@ mod tests {
 
     /// One pass of the Sources dock with `events` as input; the texts drawn, and where.
     fn sources_pass(ctx: &egui::Context, app: &mut App, events: Vec<egui::Event>) -> Vec<(String, egui::Pos2)> {
-        let input = egui::RawInput { events, screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 300.0))), ..Default::default() };
-        let mut output = ctx.run_ui(input, |ui| app.sources_dock(ui));
+        let input = egui::RawInput { events, screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 700.0))), ..Default::default() };
+        let mut output = ctx.run_ui(input, |ui| app.sources_part(ui));
         output.textures_delta.clear();
         let mut texts = Vec::new();
         let mut pending: Vec<egui::Shape> = output.shapes.into_iter().map(|c| c.shape).collect();
@@ -4866,14 +4371,14 @@ mod tests {
         app.config.camera = Some(CameraConfig { device: "cam".into(), name: "Cam".into(), place: Place::default() });
         // Settings from before scenes: the screen and the camera become the scene's layers.
         app.config.migrate_to_scenes();
-        let ctx = egui::Context::default();
+        let ctx = themed();
         sources_pass(&ctx, &mut app, Vec::new());
         let texts = sources_pass(&ctx, &mut app, Vec::new());
         let find = |texts: &[(String, egui::Pos2)], start: &str| texts.iter().find(|(t, _)| t.starts_with(start)).map(|(_, at)| *at);
-        let remove = tr!("Quitar fuente", "Remove source");
+        let remove = tr!("Eliminar la fuente", "Delete the source");
         assert!(find(&texts, remove).is_none(), "no options before the right click");
         // Right-click the camera's row, then its option.
-        let row = find(&texts, tr!("Dispositivo de captura de vídeo", "Video Capture Device")).expect("camera row drawn");
+        let row = find(&texts, tr!("Cámara", "Camera")).expect("camera row drawn");
         let texts = click(&ctx, &mut app, row, egui::PointerButton::Secondary);
         let option = find(&texts, remove).expect("the camera's options open on a right click");
         assert!(find(&texts, tr!("Seleccionar región…", "Select Region…")).is_none(), "only the camera's options");
@@ -4882,7 +4387,7 @@ mod tests {
         assert!(app.config.scene().webcam().is_none(), "nor its layer");
         // The screen's row has its own.
         let texts = sources_pass(&ctx, &mut app, Vec::new());
-        let row = find(&texts, tr!("Captura de pantalla", "Display Capture")).expect("source row drawn");
+        let row = find(&texts, tr!("Pantalla", "Screen")).expect("source row drawn");
         let texts = click(&ctx, &mut app, row, egui::PointerButton::Secondary);
         assert!(find(&texts, tr!("Seleccionar región…", "Select Region…")).is_some());
     }
@@ -4891,9 +4396,9 @@ mod tests {
     fn escape_while_waiting_for_a_hotkey_keeps_the_dialog_open() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         let mut app = test_app();
-        app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: Some(0), show_stream_key: false, source: None });
+        app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: Some(0), shown_keys: [false; 2], source: None });
         let escape = egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
-        let ctx = egui::Context::default();
+        let ctx = themed();
         settings_pass(&ctx, &mut app, Vec::new());
         settings_pass(&ctx, &mut app, vec![escape.clone()]);
         let dialog = app.settings.as_ref().expect("still open");
@@ -4906,7 +4411,7 @@ mod tests {
     #[test]
     fn a_key_alone_is_taken_only_for_push_to_talk() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
-        let ctx = egui::Context::default();
+        let ctx = themed();
         // Rows: Start / Stop Recording is the first, push-to-talk the last (6).
         // Each row's hotkey before, and the one wanted after.
         for (lone, row, before, wanted) in [
@@ -4918,7 +4423,7 @@ mod tests {
         ] {
             let key = |pressed| egui::Event::Key { key: lone, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
             let mut app = test_app();
-            app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: Some(row), show_stream_key: false, source: None });
+            app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: Some(row), shown_keys: [false; 2], source: None });
             settings_pass(&ctx, &mut app, Vec::new());
             settings_pass(&ctx, &mut app, vec![key(true)]);
             settings_pass(&ctx, &mut app, vec![key(false)]);
@@ -4972,9 +4477,9 @@ mod tests {
                 cfg!(windows).then_some("ControlLeft"),
             ),
         ] {
-            let ctx = egui::Context::default();
+            let ctx = themed();
             let mut app = test_app();
-            app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: Some(6), show_stream_key: false, source: None });
+            app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: Some(6), shown_keys: [false; 2], source: None });
             settings_pass(&ctx, &mut app, Vec::new());
             for events in frames {
                 settings_pass(&ctx, &mut app, events);
@@ -4984,9 +4489,9 @@ mod tests {
             assert_eq!(dialog.capturing, if wanted.is_some() { None } else { Some(6) });
         }
         // Shift pressed before the wait began, held until it repeats, then let go: not taken.
-        let ctx = egui::Context::default();
+        let ctx = themed();
         let mut app = test_app();
-        app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: None, show_stream_key: false, source: None });
+        app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: None, shown_keys: [false; 2], source: None });
         settings_pass(&ctx, &mut app, vec![key(ShiftLeft, true)]);
         app.settings.as_mut().unwrap().capturing = Some(6);
         settings_pass(&ctx, &mut app, vec![key(ShiftLeft, true)]);
@@ -5064,11 +4569,11 @@ mod tests {
         assert_eq!(
             seen,
             [
-                ("record", "Start / Stop Recording", "Ctrl+Alt+R"),
-                ("record-2", "Start / Stop Recording (2)", "F9"),
-                ("pause", "Pause / Resume Recording", "Ctrl+Alt+P"),
-                ("push-to-talk", "Push-to-Talk Mic/Aux", "F10"),
-                ("push-to-talk-2", "Push-to-Talk Mic/Aux (2)", "ControlLeft"),
+                ("record", "Start or stop recording", "Ctrl+Alt+R"),
+                ("record-2", "Start or stop recording (2)", "F9"),
+                ("pause", "Pause or resume recording", "Ctrl+Alt+P"),
+                ("push-to-talk", "Push to talk", "F10"),
+                ("push-to-talk-2", "Push to talk (2)", "ControlLeft"),
             ]
         );
         assert!(matches!(actions[..], [Action::ToggleRecording, Action::ToggleRecording, Action::TogglePause, Action::Talk(0, _), Action::Talk(1, _)]));
@@ -5079,10 +4584,10 @@ mod tests {
     fn a_second_combination_is_added_and_moves_up_when_the_first_is_cleared() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         let key = |key, pressed| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
-        let ctx = egui::Context::default();
+        let ctx = themed();
         let mut app = test_app();
         // + was clicked on the first row: its second combination waits for a key (row 8).
-        app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: Some(HOTKEY_ACTIONS), show_stream_key: false, source: None });
+        app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: Some(HOTKEY_ACTIONS), shown_keys: [false; 2], source: None });
         settings_pass(&ctx, &mut app, Vec::new());
         settings_pass(&ctx, &mut app, vec![key(egui::Key::F9, true)]);
         let dialog = app.settings.as_ref().unwrap();
@@ -5122,7 +4627,7 @@ mod tests {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         for command in [TrayCommand::ToggleRecording, TrayCommand::ToggleStream] {
             let mut app = test_app();
-            app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::General, capturing: None, show_stream_key: false, source: None });
+            app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::General, capturing: None, shown_keys: [false; 2], source: None });
             app.tray_commands.lock().unwrap().push(command);
             app.poll(&egui::Context::default());
             let status = app.status.as_ref().expect("a status");
@@ -5153,7 +4658,7 @@ mod tests {
     fn escape_cancels_the_stream_question() {
         let mut app = test_app();
         app.confirm = Some(Confirm::StopStream);
-        let ctx = egui::Context::default();
+        let ctx = themed();
         let pass = |app: &mut App, events: Vec<egui::Event>| {
             let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1280.0, 720.0))), events, ..Default::default() };
             let mut output = ctx.run_ui(input, |ui| app.confirm_dialog(ui.ctx()));
@@ -5228,18 +4733,6 @@ mod tests {
     }
 
     #[test]
-    fn encoder_names_get_short_badges() {
-        assert_eq!(encoder_badge("NVIDIA H.264 Encoder MFT"), "NVENC");
-        assert_eq!(encoder_badge("Intel® Quick Sync Video H.264 Encoder MFT"), "QSV");
-        assert_eq!(encoder_badge("AMDh264Encoder"), "AMF");
-        assert_eq!(encoder_badge("H264 Encoder MFT"), "H.264 SW");
-        assert_eq!(encoder_badge("H.264 (software)"), "H.264 SW");
-        assert_eq!(encoder_badge("x264enc"), "H.264 SW");
-        assert_eq!(encoder_badge("vah264enc"), "VA-API");
-        assert_eq!(encoder_badge("Qualcomm H.264 Encoder MFT"), "Qualcomm H.2", "a name it does not know, cut short");
-    }
-
-    #[test]
     fn free_space_is_shown_readably_with_warning_levels() {
         assert_eq!(format_bytes(45_419_644_928), "42.3 GB");
         assert_eq!(format_bytes(512 * 1024 * 1024), "512 MB");
@@ -5291,7 +4784,7 @@ mod tests {
 
     #[test]
     fn a_missing_tray_keeps_the_minimized_window_on_the_taskbar() {
-        let ctx = egui::Context::default();
+        let ctx = themed();
         let mut app = test_app();
         app.config.minimize_to_tray = true;
         let mut input = egui::RawInput::default();
@@ -5303,7 +4796,7 @@ mod tests {
 
     #[test]
     fn turning_off_minimize_to_tray_restores_a_hidden_taskbar_button() {
-        let ctx = egui::Context::default();
+        let ctx = themed();
         let mut app = test_app();
         app.config.minimize_to_tray = false;
         app.hidden = true;
@@ -5367,7 +4860,7 @@ mod tests {
 
     #[test]
     fn the_volume_slider_moves_only_when_dragged_by_its_handle() {
-        let ctx = egui::Context::default();
+        let ctx = themed();
         let mut time = 0.0;
         let mut volume = 1.0;
         // One frame with these events; returns where the slider is.
@@ -5379,10 +4872,10 @@ mod tests {
                 events,
                 ..Default::default()
             };
-            let mut rect = Rect::NOTHING;
+            let (mut rect, mut radius) = (Rect::NOTHING, 0.0);
             let mut output = ctx.run_ui(input, |ui| {
-                volume_slider(ui, volume, false, 200.0);
-                rect = ui.min_rect();
+                widgets::volume_slider(ui, volume, false, 200.0, "volume");
+                (rect, radius) = (ui.min_rect(), widgets::handle_radius(ui));
             });
             output.textures_delta.clear(); // no renderer
             // Where the handle is drawn.
@@ -5390,7 +4883,7 @@ mod tests {
                 egui::Shape::Circle(circle) => Some(circle.center.x),
                 _ => None,
             });
-            (rect, handle.unwrap_or(f32::NAN))
+            (rect.shrink2(vec2(radius, 0.0)), handle.unwrap_or(f32::NAN))
         };
         fn button(pos: egui::Pos2, pressed: bool) -> egui::Event {
             egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() }
@@ -5419,7 +4912,7 @@ mod tests {
         frame(vec![egui::Event::PointerMoved(handle + vec2(20.0, 0.0))], &mut volume);
         frame(vec![egui::Event::PointerMoved(handle + vec2(50.0, 0.0))], &mut volume);
         frame(vec![button(handle + vec2(50.0, 0.0), false)], &mut volume);
-        let track = rect.width() - 2.0 * VOLUME_HANDLE_RADIUS;
+        let track = rect.width();
         let dragged = 1.0 + 50.0 / track * MAX_VOLUME;
         assert!((volume - dragged).abs() < 0.01, "dragged to {volume}, expected {dragged}");
 

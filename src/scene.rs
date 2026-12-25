@@ -195,7 +195,7 @@ impl LayerKind {
         match self {
             Self::Display(_) => tr!("Captura de pantalla", "Display Capture"),
             Self::Window(_) => tr!("Captura de ventana", "Window Capture"),
-            Self::Webcam(_) => tr!("Dispositivo de captura de vídeo", "Video Capture Device"),
+            Self::Webcam(_) => tr!("Cámara", "Camera"),
             Self::Image(_) => tr!("Imagen", "Image"),
             Self::Text(_) => tr!("Texto", "Text"),
             Self::Alerts => tr!("Alertas de Twitch", "Twitch Alerts"),
@@ -480,9 +480,9 @@ impl CanvasMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Landscape => tr!("Horizontal (16:9)", "Landscape (16:9)"),
-            Self::Vertical720 => tr!("Vertical 9:16 · 720×1280", "Vertical 9:16 · 720×1280"),
-            Self::Vertical1080 => tr!("Vertical 9:16 · 1080×1920", "Vertical 9:16 · 1080×1920"),
+            Self::Landscape => tr!("Horizontal 16:9", "Landscape 16:9"),
+            Self::Vertical720 => "Vertical 720×1280",
+            Self::Vertical1080 => "Vertical 1080×1920",
         }
     }
 }
@@ -505,8 +505,8 @@ impl VerticalLayout {
     pub fn label(self) -> &'static str {
         match self {
             Self::CropCenter => tr!("Recortar al centro", "Crop Center"),
-            Self::FitBlur => tr!("Ajustar + fondo desenfocado", "Fit + Blur Background"),
-            Self::SplitScreen => tr!("Pantalla dividida (juego arriba, cámara abajo)", "Split Screen (game top, camera bottom)"),
+            Self::FitBlur => tr!("Fondo desenfocado", "Blurred background"),
+            Self::SplitScreen => tr!("Juego arriba, cámara abajo", "Game on top, camera below"),
         }
     }
 }

@@ -1,347 +1,297 @@
-//! Mirilla palette, egui visuals and small painted parts every dock and dialog shares.
-//! Dark teal surfaces around #0f3b40 layered by luminance and split by 1 px hairlines;
-//! warm yellow #ffd35c for selection, focus and the main action; red #e5484d for what is
-//! going out (LIVE, REC), clipping, mute and errors.
+//! Los colores, la letra y las medidas de Mirilla, sacados de la maqueta (`docs/maqueta.html`), y lo
+//! que comparten todas las ventanas.
+//!
+//! Las medidas de la maqueta valen tal cual, en puntos: un control mide 44 de alto. `dress` las
+//! achica o agranda todas juntas, para que la pantalla se vea igual en una ventana chica; lo que se
+//! dibuja a mano lee ese tamaño con `scale`.
 
-use eframe::egui::{self, Align, Button, Color32, CornerRadius, FontId, Layout, Margin, Rect, RichText, Sense, Stroke, Vec2, pos2, vec2};
+use std::sync::{Arc, OnceLock};
 
-// ------------------------------------------------------------------ surfaces, darkest first
+use eframe::egui::{self, Button, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Rect, RichText, Stroke, Vec2, vec2};
 
-/// Behind the preview's canvas and between the docks.
-pub(super) const VOID: Color32 = Color32::from_rgb(0x09, 0x23, 0x26);
-/// Menu bar, status bar, text fields, boxes inside a window.
-pub(super) const BASE: Color32 = Color32::from_rgb(0x0C, 0x2F, 0x33);
-/// The docks' and dialogs' body.
-pub(super) const SURFACE: Color32 = Color32::from_rgb(0x0F, 0x3B, 0x40);
-/// Dock headers, buttons, the preview's info strip.
-pub(super) const RAISED: Color32 = Color32::from_rgb(0x15, 0x49, 0x4F);
-/// Hover, and raised controls.
-pub(super) const OVERLAY: Color32 = Color32::from_rgb(0x1C, 0x56, 0x5D);
-/// Behind the selected row (Scenes, Sources, the Settings page): a neutral slate.
-pub(super) const SELECTED: Color32 = Color32::from_rgb(0x1F, 0x59, 0x60);
-/// Every 1 px line.
-pub(super) const HAIRLINE: Color32 = Color32::from_rgb(0x26, 0x62, 0x69);
-/// Lines under the pointer, the meter's reference marks, the Settings sidebar's edge.
-pub(super) const HAIRLINE_STRONG: Color32 = Color32::from_rgb(0x35, 0x7A, 0x82);
+// ------------------------------------------------------------------ superficies
 
-// ------------------------------------------------------------------ text
+/// Alrededor de la pantalla grande, y adentro de los campos y las listas (`--fondo`).
+pub(super) const FIELD: Color32 = Color32::from_rgb(0x0F, 0x3B, 0x40);
+/// La pantalla grande, la ventanita y los Ajustes.
+pub(super) const CARD: Color32 = Color32::from_rgb(0x0B, 0x22, 0x26);
+/// Un menú abierto.
+pub(super) const MENU: Color32 = Color32::from_rgb(0x14, 0x36, 0x3B);
+/// Lo elegido en una lista, los botones de la ventanita y lo que está bajo el puntero.
+pub(super) const RAISED: Color32 = Color32::from_rgb(0x1D, 0x45, 0x4B);
+/// Una zona abierta de la tirita, y la opción de un menú bajo el puntero.
+pub(super) const LIT: Color32 = Color32::from_rgb(0x28, 0x60, 0x6A);
+/// La raya que separa dos partes.
+pub(super) const LINE: Color32 = Color32::from_rgb(0x2F, 0x5A, 0x60);
+/// El borde de botones, campos y listas.
+pub(super) const BORDER: Color32 = Color32::from_rgb(0x4F, 0x7D, 0x7F);
+/// El riel de los controles deslizantes y las casillas sin marcar.
+pub(super) const RAIL: Color32 = Color32::from_rgb(0x3B, 0x3B, 0x3B);
+pub(super) const RAIL_BORDER: Color32 = Color32::from_rgb(0x85, 0x85, 0x85);
+
+// ------------------------------------------------------------------ texto
 
 pub(super) const TEXT: Color32 = Color32::from_rgb(0xF4, 0xF8, 0xF5);
-pub(super) const TEXT_SECONDARY: Color32 = Color32::from_rgb(0xB8, 0xCC, 0xCC);
-/// Scales, disabled controls; never for text that must be read.
+pub(super) const TEXT_SECONDARY: Color32 = Color32::from_rgb(0xB9, 0xD0, 0xCC);
+/// Lo apagado; nunca algo que haya que leer.
 pub(super) const TEXT_FAINT: Color32 = Color32::from_rgb(0x7E, 0x9C, 0x9E);
+/// Sobre el amarillo.
+pub(super) const INK: Color32 = Color32::from_rgb(0x1B, 0x2A, 0x22);
 
-// ------------------------------------------------------------------ the main action
+// ------------------------------------------------------------------ lo que significa algo
 
-/// Start Streaming, OK: Mirilla teal accent deeper than the yellow highlight so white text keeps
-/// strong contrast, while selection and focus shine in yellow (#ffd35c).
-pub(super) const PRIMARY_FILL: Color32 = Color32::from_rgb(0x1E, 0x6A, 0x72);
-pub(super) const PRIMARY_HOVER: Color32 = Color32::from_rgb(0x27, 0x7F, 0x88);
-pub(super) const PRIMARY_PRESSED: Color32 = Color32::from_rgb(0x16, 0x55, 0x5C);
-/// Text on the primary and red fills.
-pub(super) const ON_FILL: Color32 = Color32::WHITE;
-
-// ------------------------------------------------------------------ selection, focus, what is on
-
-/// Warm yellow (#ffd35c): the selected row's bar, the sliders, the selected layer, focus.
+/// Lo elegido, el foco, los avisos y el borde de cada ventana de Mirilla.
 pub(super) const ACCENT: Color32 = Color32::from_rgb(0xFF, 0xD3, 0x5C);
-/// Small accent text and badges (FX, MON, the encoder), links.
-pub(super) const ACCENT_BRIGHT: Color32 = Color32::from_rgb(0xFF, 0xDE, 0x7D);
-/// Selected text and the selected entry of a list in a drop-down.
-pub(super) const ACCENT_WASH: Color32 = Color32::from_rgb(0x3D, 0x4B, 0x2F);
+const ACCENT_HOVER: Color32 = Color32::from_rgb(0xFF, 0xDE, 0x7D);
+/// Empezar a transmitir, y lo que está saliendo.
+pub(super) const LIVE: Color32 = Color32::from_rgb(0xE5, 0x48, 0x4D);
+const LIVE_HOVER: Color32 = Color32::from_rgb(0xEF, 0x5A, 0x5F);
+const LIVE_PRESSED: Color32 = Color32::from_rgb(0xC7, 0x36, 0x3B);
+/// Un error, sobre las superficies oscuras.
+pub(super) const RED: Color32 = Color32::from_rgb(0xFF, 0x8A, 0x8D);
+pub(super) const GREEN: Color32 = Color32::from_rgb(0x5F, 0xCF, 0x9B);
+/// La marca de Twitch y la de YouTube en el chat.
+pub(super) const TWITCH: Color32 = Color32::from_rgb(0xC9, 0xB6, 0xFF);
 
-// ------------------------------------------------------------------ meaning
+// ------------------------------------------------------------------ letra
 
-/// LIVE and REC fills, the preview's edge while going out.
-pub(super) const TALLY_RED: Color32 = Color32::from_rgb(0xE5, 0x48, 0x4D);
-pub(super) const TALLY_RED_HOVER: Color32 = Color32::from_rgb(0xEF, 0x5A, 0x5F);
-pub(super) const TALLY_RED_PRESSED: Color32 = Color32::from_rgb(0xC7, 0x36, 0x3B);
-/// Red text and dots on the surfaces; the meter's clipping zone.
-pub(super) const RED: Color32 = Color32::from_rgb(0xF0, 0x65, 0x6A);
-/// Behind the mute button while muted, error notes, the meter's dimmed clipping zone.
-pub(super) const RED_WASH: Color32 = Color32::from_rgb(0x47, 0x24, 0x27);
-pub(super) const AMBER: Color32 = Color32::from_rgb(0xE5, 0xB0, 0x21);
-pub(super) const AMBER_WASH: Color32 = Color32::from_rgb(0x46, 0x3A, 0x1D);
-/// The meter's safe zone and a healthy connection.
-pub(super) const GREEN: Color32 = Color32::from_rgb(0x43, 0xB5, 0x81);
-pub(super) const GREEN_DIM: Color32 = Color32::from_rgb(0x24, 0x3D, 0x31);
+/// Cuánto mide un control de la maqueta.
+const CONTROL: f32 = 44.0;
+/// Las ventanas secundarias (propiedades, filtros, estadísticas) van más apretadas que la maqueta.
+const COMPACT: f32 = 0.7;
 
-/// Shadows of windows and menus: soft, so they do not blacken the charcoal around them.
-const WINDOW_SHADOW: egui::Shadow = egui::Shadow { offset: [0, 4], blur: 14, spread: 0, color: Color32::from_black_alpha(80) };
-const POPUP_SHADOW: egui::Shadow = egui::Shadow { offset: [0, 2], blur: 8, spread: 0, color: Color32::from_black_alpha(70) };
+/// La familia de la negrita: egui no la saca de la común.
+pub(super) fn bold_family() -> FontFamily {
+    FontFamily::Name("negrita".into())
+}
 
-/// Width of the bar that marks the selected row.
-const INDICATOR: f32 = 3.0;
+/// Segoe UI, la letra de Windows que usa la maqueta: la común y la negrita, leídas una sola vez.
+fn segoe() -> &'static Option<[Arc<FontData>; 2]> {
+    static FONTS: OnceLock<Option<[Arc<FontData>; 2]>> = OnceLock::new();
+    FONTS.get_or_init(|| {
+        let dir = std::env::var_os("SystemRoot").map_or_else(|| r"C:\Windows".into(), std::path::PathBuf::from).join("Fonts");
+        let read = |name: &str| std::fs::read(dir.join(name)).ok().map(|bytes| Arc::new(FontData::from_owned(bytes)));
+        Some([read("segoeui.ttf")?, read("segoeuib.ttf")?])
+    })
+}
+
+/// Segoe UI delante de las letras de egui, que quedan para los signos que le falten. Sin ella (una
+/// instalación de Windows recortada), todo se ve con las de egui.
+fn fonts() -> FontDefinitions {
+    let mut fonts = FontDefinitions::default();
+    let mut common = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
+    let mut bold = common.clone();
+    if let Some([regular, strong]) = segoe() {
+        for (name, data, family) in [("Segoe UI", regular, &mut common), ("Segoe UI Bold", strong, &mut bold)] {
+            fonts.font_data.insert(name.to_owned(), data.clone());
+            family.insert(0, name.to_owned());
+        }
+    }
+    fonts.families.insert(FontFamily::Proportional, common);
+    fonts.families.insert(bold_family(), bold);
+    fonts
+}
+
+pub(super) fn bold(text: impl Into<String>) -> RichText {
+    RichText::new(text).family(bold_family())
+}
+
+pub(super) fn bold_font(size: f32) -> FontId {
+    FontId::new(size, bold_family())
+}
+
+// ------------------------------------------------------------------ medidas
+
+/// El tamaño al que se está dibujando, contra el de la maqueta.
+pub(super) fn scale(ui: &egui::Ui) -> f32 {
+    ui.spacing().interact_size.y / CONTROL
+}
+
+/// Pasa a `ui` y a lo que lleva adentro las medidas de la maqueta, multiplicadas por `k`.
+pub(super) fn dress(ui: &mut egui::Ui, k: f32) {
+    measures(ui.style_mut(), k);
+}
+
+/// Un radio o un margen, que egui guarda en puntos enteros.
+pub(super) fn whole(value: f32) -> u8 {
+    value.round().clamp(0.0, 127.0) as u8
+}
+
+fn measures(style: &mut egui::Style, k: f32) {
+    let s = &mut style.spacing;
+    s.interact_size = vec2(CONTROL * k, CONTROL * k);
+    s.item_spacing = vec2(8.0 * k, 4.0 * k);
+    s.button_padding = vec2(12.0 * k, 8.0 * k);
+    s.menu_margin = Margin::same(whole(6.0 * k) as i8);
+    s.icon_width = 22.0 * k;
+    s.icon_width_inner = 13.0 * k;
+    s.icon_spacing = 8.0 * k;
+    s.slider_rail_height = 8.0 * k;
+    s.combo_height = 320.0;
+    s.scroll = egui::style::ScrollStyle { bar_width: 8.0 * k, floating: true, ..egui::style::ScrollStyle::thin() };
+    use egui::TextStyle::{Body, Button, Heading, Monospace, Small};
+    style.text_styles = [
+        (Body, FontId::proportional(17.0 * k)),
+        (Button, FontId::proportional(16.0 * k)),
+        (Small, FontId::proportional((15.0 * k).max(11.0))),
+        (Heading, bold_font(20.0 * k)),
+        (Monospace, FontId::monospace((14.0 * k).max(11.0))),
+    ]
+    .into();
+    let v = &mut style.visuals;
+    v.menu_corner_radius = CornerRadius::same(whole(14.0 * k));
+    for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+        w.corner_radius = CornerRadius::same(whole(12.0 * k));
+    }
+}
+
+const WINDOW_SHADOW: egui::Shadow = egui::Shadow { offset: [0, 8], blur: 24, spread: 0, color: Color32::from_black_alpha(0x88) };
 
 pub(super) fn apply_theme(ctx: &egui::Context) {
+    ctx.set_fonts(fonts());
     let mut v = egui::Visuals::dark();
-    v.panel_fill = SURFACE;
-    v.window_fill = SURFACE;
-    v.window_stroke = Stroke::new(1.0, HAIRLINE);
-    v.window_corner_radius = CornerRadius::same(6);
-    v.menu_corner_radius = CornerRadius::same(4);
+    v.panel_fill = CARD;
+    v.window_fill = MENU;
+    v.window_stroke = Stroke::new(1.0, ACCENT);
+    v.window_corner_radius = CornerRadius::same(14);
     v.window_shadow = WINDOW_SHADOW;
-    v.popup_shadow = POPUP_SHADOW;
-    v.extreme_bg_color = BASE;
-    v.text_edit_bg_color = Some(BASE);
+    v.popup_shadow = WINDOW_SHADOW;
+    v.extreme_bg_color = FIELD;
+    v.text_edit_bg_color = Some(FIELD);
     v.faint_bg_color = RAISED;
-    v.selection.bg_fill = ACCENT_WASH;
-    v.selection.stroke = Stroke::new(1.0, TEXT);
+    v.selection.bg_fill = RAISED;
+    v.selection.stroke = Stroke::new(1.0, ACCENT);
     v.text_cursor.stroke = Stroke::new(2.0, ACCENT);
-    v.hyperlink_color = ACCENT_BRIGHT;
-    v.warn_fg_color = AMBER;
+    v.hyperlink_color = ACCENT;
+    v.warn_fg_color = ACCENT;
     v.error_fg_color = RED;
-    v.widgets.noninteractive.bg_fill = SURFACE;
-    v.widgets.noninteractive.weak_bg_fill = SURFACE;
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, HAIRLINE);
-    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
+    v.disabled_alpha = 0.55;
+    v.slider_trailing_fill = true;
     for (w, fill, stroke) in [
-        (&mut v.widgets.inactive, RAISED, HAIRLINE),
-        (&mut v.widgets.hovered, OVERLAY, HAIRLINE_STRONG),
-        (&mut v.widgets.active, BASE, ACCENT),
-        (&mut v.widgets.open, OVERLAY, ACCENT),
+        (&mut v.widgets.noninteractive, CARD, LINE),
+        (&mut v.widgets.inactive, Color32::TRANSPARENT, BORDER),
+        (&mut v.widgets.hovered, RAISED, BORDER),
+        (&mut v.widgets.active, FIELD, ACCENT),
+        (&mut v.widgets.open, RAISED, ACCENT),
     ] {
         w.bg_fill = fill;
         w.weak_bg_fill = fill;
         w.bg_stroke = Stroke::new(1.0, stroke);
-        w.corner_radius = CornerRadius::same(4);
-        w.fg_stroke = Stroke::new(1.0, TEXT);
+        w.fg_stroke = Stroke::new(1.5, TEXT);
         w.expansion = 0.0;
     }
     ctx.set_visuals(v);
     ctx.global_style_mut(|style| {
-        style.spacing.item_spacing = vec2(6.0, 4.0);
-        style.spacing.button_padding = vec2(10.0, 4.0);
-        style.spacing.interact_size.y = 24.0;
+        measures(style, COMPACT);
+        style.spacing.item_spacing = vec2(8.0, 5.0);
         style.animation_time = 0.12;
-        // Status bar, badges and notes: 9 points (egui's) cannot be read at a glance.
-        style.text_styles.insert(egui::TextStyle::Small, FontId::proportional(10.5));
-        style.text_styles.insert(egui::TextStyle::Monospace, FontId::monospace(11.5));
-        style.text_styles.insert(egui::TextStyle::Heading, FontId::proportional(16.0));
     });
     ctx.set_theme(egui::ThemePreference::Dark);
 }
 
-/// The frame of every modal (Settings, questions, the update).
+// ------------------------------------------------------------------ marcos
+
+/// El marco de una ventana de Mirilla: oscuro, con el borde amarillo.
 pub(super) fn dialog_frame(margin: i8) -> egui::Frame {
-    egui::Frame::new()
-        .fill(SURFACE)
-        .stroke(Stroke::new(1.0, HAIRLINE))
-        .corner_radius(6)
-        .inner_margin(margin)
-        .shadow(WINDOW_SHADOW)
+    egui::Frame::new().fill(CARD).stroke(Stroke::new(2.0, ACCENT)).corner_radius(14).inner_margin(margin).shadow(WINDOW_SHADOW)
 }
 
-/// A box inside a window or dialog (a stream target): no fill of its own over
-/// the surface, only its hairline, so that no card sits in a card.
+/// Una caja adentro de una ventana (un destino, el informe del diagnóstico).
 pub(super) fn inset_frame() -> egui::Frame {
-    egui::Frame::new().fill(BASE).stroke(Stroke::new(1.0, HAIRLINE)).corner_radius(4).inner_margin(6)
+    egui::Frame::new().fill(FIELD).stroke(Stroke::new(1.0, LINE)).corner_radius(10).inner_margin(8)
 }
 
-/// What a button says about itself.
+/// Los menús que se abren desde un botón o con el clic derecho: opciones anchas, sin borde.
+pub(super) fn menu_look(ui: &mut egui::Ui, k: f32) {
+    dress(ui, k);
+    ui.spacing_mut().item_spacing.y = 0.0;
+    let w = &mut ui.visuals_mut().widgets;
+    for (w, fill) in [(&mut w.inactive, Color32::TRANSPARENT), (&mut w.hovered, LIT), (&mut w.active, LIT), (&mut w.open, LIT)] {
+        w.bg_fill = fill;
+        w.weak_bg_fill = fill;
+        w.bg_stroke = Stroke::NONE;
+        w.corner_radius = CornerRadius::same(whole(10.0 * k));
+    }
+}
+
+/// Las casillas adentro de un menú necesitan su borde, que `menu_look` quita.
+pub(super) fn menu_check(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Response {
+    let k = scale(ui);
+    let response = ui.button(format!("       {text}"));
+    if *on {
+        let at = response.rect.left_center() + vec2(20.0, 0.0) * k;
+        let mark = [vec2(-7.0, 0.5), vec2(-2.5, 5.0), vec2(6.0, -5.0)].map(|v| at + v * k).to_vec();
+        ui.painter().add(egui::Shape::line(mark, Stroke::new(2.5 * k, ACCENT)));
+    }
+    if response.clicked() {
+        *on = !*on;
+    }
+    response
+}
+
+// ------------------------------------------------------------------ botones
+
+/// Lo que dice un botón de sí mismo.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tone {
-    /// The main action: the Mirilla teal fill.
+    /// La acción que sigue: amarillo.
     Primary,
-    /// Stopping what goes out: Tally Red.
+    /// Empezar a transmitir, y cortar lo que está saliendo: rojo.
     Live,
-    /// Utilities (Stats, Settings, Exit): no fill until hovered.
-    Quiet,
 }
 
-/// Runs `add` with the button colours of `tone`, hover and press included (a `Button::fill`
-/// would freeze them).
+/// Dibuja lo de `add` con los colores de `tone`, también bajo el puntero y apretado.
 pub(super) fn toned<R>(ui: &mut egui::Ui, tone: Tone, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     ui.scope(|ui| {
-        let w = &mut ui.visuals_mut().widgets;
         let (fills, text) = match tone {
-            Tone::Primary => ([PRIMARY_FILL, PRIMARY_HOVER, PRIMARY_PRESSED], ON_FILL),
-            Tone::Live => ([TALLY_RED, TALLY_RED_HOVER, TALLY_RED_PRESSED], ON_FILL),
-            Tone::Quiet => ([Color32::TRANSPARENT, RAISED, BASE], TEXT_SECONDARY),
+            Tone::Primary => ([ACCENT, ACCENT_HOVER, ACCENT], INK),
+            Tone::Live => ([LIVE, LIVE_HOVER, LIVE_PRESSED], Color32::WHITE),
         };
+        let w = &mut ui.visuals_mut().widgets;
         for (w, fill) in [(&mut w.inactive, fills[0]), (&mut w.hovered, fills[1]), (&mut w.active, fills[2])] {
             w.bg_fill = fill;
             w.weak_bg_fill = fill;
-            w.fg_stroke = Stroke::new(1.0, if tone == Tone::Quiet && fill != fills[0] { TEXT } else { text });
-            if tone != Tone::Quiet {
-                w.bg_stroke = Stroke::NONE;
-            }
-        }
-        if tone == Tone::Quiet {
-            w.inactive.bg_stroke = Stroke::NONE;
+            w.bg_stroke = Stroke::NONE;
+            w.fg_stroke = Stroke::new(1.5, text);
         }
         add(ui)
     })
     .inner
 }
 
-/// A button of `tone` (OK in a dialog, Download, Log in).
+/// Un botón de `tone` en negrita, de `min` como mínimo.
 pub(super) fn toned_button(ui: &mut egui::Ui, tone: Tone, text: &str, min: Vec2) -> egui::Response {
-    toned(ui, tone, |ui| ui.add(Button::new(text).min_size(min)))
+    toned(ui, tone, |ui| ui.add(Button::new(bold(text)).min_size(min)))
 }
 
-/// A dock: hairline box, a tight header with its title, the content below.
-pub(super) fn dock(ui: &mut egui::Ui, title: &str, size: Vec2, content: impl FnOnce(&mut egui::Ui)) {
-    ui.allocate_ui_with_layout(size, Layout::top_down(Align::Min), |ui| {
-        let response = egui::Frame::new().fill(SURFACE).corner_radius(4).show(ui, |ui| {
-            ui.set_min_size(size);
-            ui.set_max_width(size.x);
-            let header = egui::Frame::new().fill(RAISED).corner_radius(CornerRadius { nw: 4, ne: 4, sw: 0, se: 0 }).inner_margin(Margin::symmetric(8, 4)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(RichText::new(title).strong().color(TEXT_SECONDARY));
-            });
-            let line = header.response.rect;
-            ui.painter().hline(line.x_range(), line.bottom() - 0.5, Stroke::new(1.0, HAIRLINE));
-            egui::Frame::new().inner_margin(Margin::same(6)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.set_height(ui.available_height());
-                content(ui);
-            });
-        });
-        // Drawn over the box rather than as its stroke, which would make it wider than `size`.
-        ui.painter().rect_stroke(response.response.rect, 4, Stroke::new(1.0, HAIRLINE), egui::StrokeKind::Inside);
-    });
-}
-
-/// The fill behind a row and, when it is the chosen one, the accent bar on its left edge.
-pub(super) fn paint_row(ui: &egui::Ui, rect: Rect, selected: bool, hovered: bool) {
-    let painter = ui.painter();
-    if selected {
-        painter.rect_filled(rect, 2, SELECTED);
-        painter.rect_filled(Rect::from_min_size(rect.min, vec2(INDICATOR, rect.height())), CornerRadius { nw: 2, sw: 2, ne: 0, se: 0 }, ACCENT);
-    } else if hovered {
-        painter.rect_filled(rect, 2, RAISED);
-    }
-}
-
-/// A row of a dock's list: `text` from `indent`, the selected one marked.
-pub(super) fn select_row(ui: &mut egui::Ui, text: &str, selected: bool, height: f32, color: Color32) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
-    paint_row(ui, rect, selected, response.hovered());
-    let indent = 10.0;
-    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), egui::TextStyle::Body.resolve(ui.style()), color);
-    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - indent * 2.0);
-    let galley = ui.painter().layout_job(job);
-    ui.painter().galley(pos2(rect.left() + indent, rect.center().y - galley.size().y / 2.0), galley, color);
-    response
-}
-
-/// A title above a group of settings, with a hairline under it.
+/// Un título adentro de una ventana secundaria, con una raya debajo.
 pub(super) fn group_title(ui: &mut egui::Ui, title: &str) {
-    let response = ui.label(RichText::new(title).strong().color(TEXT));
+    let response = ui.label(bold(title));
     let y = response.rect.bottom() + 3.0;
-    ui.painter().hline(response.rect.left()..=ui.max_rect().right(), y, Stroke::new(1.0, HAIRLINE));
+    ui.painter().hline(response.rect.left()..=ui.max_rect().right(), y, Stroke::new(1.0, LINE));
     ui.add_space(8.0);
 }
 
-/// What the preview's tally says.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Tally {
-    Standby,
-    Live,
-    Rec,
-    Paused,
-    /// Connecting or reconnecting.
-    Waiting,
+/// Un texto dibujado a mano en una sola línea, cortado con «…» si pasa de `width`.
+pub(super) fn line(painter: &egui::Painter, text: &str, font: FontId, color: Color32, width: f32) -> Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));
+    painter.layout_job(job)
 }
 
-/// A pill: a dot (or the pause bars) and `text`, in the colours of `tally`; right-aligned at
-/// `right`, vertically centred on `y`. Returns its rect.
-pub(super) fn paint_tally(painter: &egui::Painter, right: f32, y: f32, tally: Tally, text: &str) -> Rect {
-    let font = FontId::monospace(11.5);
-    let (fill, ink) = match tally {
-        Tally::Standby => (RAISED, TEXT_SECONDARY),
-        Tally::Live | Tally::Rec => (TALLY_RED, ON_FILL),
-        Tally::Paused | Tally::Waiting => (AMBER_WASH, AMBER),
-    };
-    let galley = painter.layout_no_wrap(text.to_owned(), font, ink);
-    let mark = 10.0;
-    let size = vec2(8.0 + mark + 6.0 + galley.size().x + 9.0, 18.0);
-    let rect = Rect::from_min_size(pos2(right - size.x, y - size.y / 2.0), size);
-    painter.rect_filled(rect, 9, fill);
-    if tally == Tally::Standby {
-        painter.rect_stroke(rect, 9, Stroke::new(1.0, HAIRLINE), egui::StrokeKind::Inside);
-    }
-    let c = pos2(rect.left() + 8.0 + mark / 2.0, rect.center().y);
-    match tally {
-        Tally::Paused => {
-            for dx in [-2.0, 2.0] {
-                painter.rect_filled(Rect::from_center_size(c + vec2(dx, 0.0), vec2(2.0, 7.0)), 0, ink);
-            }
-        }
-        Tally::Standby => {
-            painter.circle_stroke(c, 3.0, Stroke::new(1.2, ink));
-        }
-        _ => {
-            painter.circle_filled(c, 3.5, ink);
-        }
-    }
-    painter.galley(pos2(c.x + mark / 2.0 + 6.0, rect.center().y - galley.size().y / 2.0), galley, ink);
-    rect
+/// Lo que mide a lo ancho un texto en una línea.
+pub(super) fn text_width(ui: &egui::Ui, text: &str, font: FontId) -> f32 {
+    ui.painter().layout_no_wrap(text.to_owned(), font, TEXT).size().x
 }
 
-/// The icons of the docks' toolbars, drawn: the bundled fonts lack them.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Tool {
-    Plus,
-    Minus,
-    Up,
-    Down,
-    Gear,
-    /// More (a device's menu).
-    Dots,
-}
-
-/// Draws `tool` centred on `c`; `hole` is the colour behind it (the gear's centre).
-pub(super) fn paint_tool(painter: &egui::Painter, tool: Tool, c: egui::Pos2, color: Color32, hole: Color32) {
-    let s = 5.0;
-    let stroke = Stroke::new(1.6, color);
-    match tool {
-        Tool::Plus => {
-            painter.line_segment([c - vec2(s, 0.0), c + vec2(s, 0.0)], stroke);
-            painter.line_segment([c - vec2(0.0, s), c + vec2(0.0, s)], stroke);
-        }
-        Tool::Minus => {
-            painter.line_segment([c - vec2(s, 0.0), c + vec2(s, 0.0)], stroke);
-        }
-        Tool::Up | Tool::Down => {
-            // A chevron, sharper than a filled triangle at this size.
-            let d = if tool == Tool::Up { -1.0 } else { 1.0 };
-            let pts = vec![c + vec2(-s * 0.9, -d * s * 0.45), c + vec2(0.0, d * s * 0.45), c + vec2(s * 0.9, -d * s * 0.45)];
-            painter.add(egui::Shape::line(pts, stroke));
-        }
-        Tool::Gear => {
-            for k in 0..8 {
-                let a = k as f32 * std::f32::consts::TAU / 8.0;
-                let d = vec2(a.cos(), a.sin());
-                painter.line_segment([c + d * s * 0.5, c + d * s * 1.1], Stroke::new(2.0, color));
-            }
-            painter.circle_filled(c, s * 0.72, color);
-            painter.circle_filled(c, s * 0.3, hole);
-        }
-        Tool::Dots => {
-            for dx in [-4.0, 0.0, 4.0] {
-                painter.circle_filled(c + vec2(dx, 0.0), 1.3, color);
-            }
-        }
+/// El contorno del foco del teclado.
+pub(super) fn paint_focus(ui: &egui::Ui, response: &egui::Response, radius: f32) {
+    if response.has_focus() {
+        ui.painter().rect_stroke(response.rect.expand(2.0), radius + 2.0, Stroke::new(2.0, Color32::WHITE), egui::StrokeKind::Middle);
     }
 }
 
-const TOOL_SIZE: Vec2 = vec2(24.0, 22.0);
-
-/// A toolbar button with a drawn icon.
-pub(super) fn tool_button(ui: &mut egui::Ui, tool: Tool, enabled: bool) -> egui::Response {
-    let response = ui.add_enabled(enabled, Button::new("").min_size(TOOL_SIZE));
-    let hole = ui.visuals().widgets.style(&response).bg_fill;
-    paint_tool(ui.painter(), tool, response.rect.center(), if enabled { TEXT } else { TEXT_FAINT }, hole);
-    response
-}
-
-/// A toolbar button with a drawn icon that opens a menu.
-pub(super) fn tool_menu<R>(ui: &mut egui::Ui, tool: Tool, content: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<Option<R>> {
-    let (response, inner) = egui::containers::menu::MenuButton::from_button(Button::new("").min_size(TOOL_SIZE)).ui(ui, content);
-    let enabled = ui.is_enabled();
-    let hole = ui.visuals().widgets.style(&response).bg_fill;
-    paint_tool(ui.painter(), tool, response.rect.center(), if enabled { TEXT } else { TEXT_FAINT }, hole);
-    egui::InnerResponse::new(inner.map(|i| i.inner), response)
+/// Un rectángulo apoyado en puntos enteros, para que los bordes finos no salgan borrosos.
+pub(super) fn crisp(rect: Rect) -> Rect {
+    Rect::from_min_max(rect.min.round(), rect.max.round())
 }

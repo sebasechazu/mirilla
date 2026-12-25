@@ -177,11 +177,6 @@ impl ChannelFilters {
             sync_offset_ms: self.sync_offset_ms.clamp(*SYNC_OFFSET_RANGE.start(), *SYNC_OFFSET_RANGE.end()),
         }
     }
-
-    /// Whether any filter changes the sound (for the mixer's badge).
-    pub fn any(&self) -> bool {
-        self.mono || self.gate.enabled || self.compressor.enabled || self.ducking.enabled || self.sync_offset_ms != 0
-    }
 }
 
 /// Left and right averaged, in both.

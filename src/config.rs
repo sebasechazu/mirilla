@@ -26,9 +26,9 @@ impl Quality {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Low => tr!("Calidad estándar, tamaño de archivo pequeño", "Standard Quality, Small File Size"),
-            Self::Medium => tr!("Alta calidad, tamaño de archivo medio", "High Quality, Medium File Size"),
-            Self::High => tr!("Calidad indistinguible, tamaño de archivo grande", "Indistinguishable Quality, Large File Size"),
+            Self::Low => tr!("Estándar, archivo chico", "Standard, small file"),
+            Self::Medium => tr!("Alta, archivo mediano", "High, medium file"),
+            Self::High => tr!("Máxima, archivo grande", "Highest, large file"),
         }
     }
 
@@ -387,8 +387,9 @@ pub struct SavedStreamTarget {
     pub key: String,
 }
 
-/// Stream targets besides the main one, at most (four in all, from one encode).
-pub const MAX_EXTRA_TARGETS: usize = 3;
+/// Stream targets besides the main one, at most: Twitch or YouTube, whichever is not the main
+/// one, and up to three second accounts (all from one encode).
+pub const MAX_EXTRA_TARGETS: usize = 4;
 /// The stream delay's range, in seconds.
 pub const DELAY_RANGE: std::ops::RangeInclusive<u32> = 1..=300;
 
@@ -440,8 +441,8 @@ impl RateControl {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Cbr => "CBR (Constant Bitrate)",
-            Self::Vbr => "VBR (Variable Bitrate)",
+            Self::Cbr => tr!("Constante (CBR)", "Constant (CBR)"),
+            Self::Vbr => "Variable (VBR)",
         }
     }
 }
@@ -452,6 +453,8 @@ pub struct StreamConfig {
     pub service: StreamService,
     pub server: String,
     pub key: String,
+    /// Off while neither Twitch nor YouTube is ticked: then there is nowhere to stream to.
+    pub primary_enabled: bool,
     pub video_bitrate_kbps: u32,
     pub audio_bitrate_kbps: u32,
     pub rate_control: RateControl,
@@ -473,6 +476,7 @@ impl Default for StreamConfig {
             service: StreamService::Twitch,
             server: StreamService::Twitch.default_server().unwrap().to_owned(),
             key: String::new(),
+            primary_enabled: true,
             video_bitrate_kbps: 4500,
             audio_bitrate_kbps: 160,
             rate_control: RateControl::Cbr,
@@ -486,7 +490,109 @@ impl Default for StreamConfig {
     }
 }
 
+/// The two places Mirilla streams to, as the main screen and Settings show them. Behind them are
+/// the main target and the extra ones, which is what the stream is sent with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Destination {
+    Twitch,
+    YouTube,
+}
+
+impl Destination {
+    pub const ALL: [Self; 2] = [Self::Twitch, Self::YouTube];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Twitch => "Twitch",
+            Self::YouTube => "YouTube",
+        }
+    }
+
+    /// What it is sent with when it was never set up.
+    pub fn service(self) -> StreamService {
+        match self {
+            Self::Twitch => StreamService::Twitch,
+            Self::YouTube => StreamService::YouTubeRtmps,
+        }
+    }
+
+    pub fn is(self, service: StreamService) -> bool {
+        (service == StreamService::Twitch) == (self == Self::Twitch)
+    }
+}
+
 impl StreamConfig {
+    /// The extra target that is `to`: the first of its kind. Others of the same kind are second
+    /// accounts.
+    pub fn extra_of(&self, to: Destination) -> Option<usize> {
+        self.extra_targets.iter().position(|t| to.is(t.service))
+    }
+
+    pub fn streams_to(&self, to: Destination) -> bool {
+        if to.is(self.service) { self.primary_enabled } else { self.extra_of(to).is_some_and(|n| self.extra_targets[n].enabled) }
+    }
+
+    /// The ticked destinations, in the order they are shown.
+    pub fn destinations(&self) -> Vec<Destination> {
+        Destination::ALL.into_iter().filter(|&to| self.streams_to(to)).collect()
+    }
+
+    /// Makes `to` have a target of its own, unticked, with the key it had when it was the main one.
+    fn ensure(&mut self, to: Destination) {
+        if to.is(self.service) || self.extra_of(to).is_some() {
+            return;
+        }
+        let services = StreamService::ALL.into_iter().filter(|&s| to.is(s));
+        let saved = services.filter_map(|s| self.profiles.get(s.storage_key()).map(|p| (s, p.clone()))).find(|(_, p)| !p.key.is_empty());
+        let (service, saved) = saved.unwrap_or_else(|| (to.service(), SavedStreamTarget::default()));
+        let server = if saved.server.trim().is_empty() { service.default_server().unwrap_or("").to_owned() } else { saved.server };
+        let id = self.extra_targets.iter().map(|t| t.id).max().unwrap_or(0) + 1;
+        // Before the second accounts, so that it is the one found.
+        self.extra_targets.insert(0, ExtraStreamTarget { id, name: String::new(), enabled: false, service, server, key: saved.key });
+    }
+
+    /// Room for Twitch and YouTube, so that second accounts never take it.
+    pub fn ensure_destinations(&mut self) {
+        Destination::ALL.into_iter().for_each(|to| self.ensure(to));
+    }
+
+    /// The server and the key of `to`, to edit them.
+    pub fn target_mut(&mut self, to: Destination) -> (&mut String, &mut String) {
+        self.ensure(to);
+        match self.extra_of(to).filter(|_| !to.is(self.service)) {
+            Some(n) => {
+                let target = &mut self.extra_targets[n];
+                (&mut target.server, &mut target.key)
+            }
+            None => (&mut self.server, &mut self.key),
+        }
+    }
+
+    /// Ticks or unticks `to`. The main target is always a ticked one, if there is any.
+    pub fn stream_to(&mut self, to: Destination, on: bool) {
+        self.ensure(to);
+        if to.is(self.service) {
+            self.primary_enabled = on;
+        } else if let Some(n) = self.extra_of(to) {
+            self.extra_targets[n].enabled = on;
+        }
+        if !on {
+            // Second accounts there too: unticked means nothing goes there.
+            self.extra_targets.iter_mut().filter(|t| to.is(t.service)).for_each(|t| t.enabled = false);
+        }
+        if self.primary_enabled {
+            return;
+        }
+        if let Some(target) = self.extra_targets.iter_mut().find(|t| t.enabled) {
+            // They swap places, each with its server and key.
+            std::mem::swap(&mut self.service, &mut target.service);
+            std::mem::swap(&mut self.server, &mut target.server);
+            std::mem::swap(&mut self.key, &mut target.key);
+            (self.primary_enabled, target.enabled) = (true, false);
+        }
+    }
+
+    #[cfg(test)]
     pub fn switch_service(&mut self, next: StreamService) {
         if self.service == next {
             return;
@@ -872,6 +978,8 @@ pub struct Config {
     pub twitch: crate::twitch::TwitchConfig,
     /// Saved when Mirilla closes, so the window opens again where it was.
     pub window: Option<WindowPlace>,
+    /// Dónde está la ventanita en su pantalla, de 0 a 1 en cada sentido: arranca arriba a la derecha.
+    pub bar_place: [f32; 2],
     /// The last recording started, repaired at start-up in case mirilla stopped while writing it.
     pub last_recording: Option<PathBuf>,
     /// `last_recording` as this mirilla last read or wrote it (see `save_to`).
@@ -962,6 +1070,7 @@ impl Default for Config {
             stream: StreamConfig::default(),
             twitch: crate::twitch::TwitchConfig::default(),
             window: None,
+            bar_place: [1.0, 0.0],
             last_recording: None,
             last_recording_on_disk: None,
             confirm_stream_start: false,
@@ -1968,6 +2077,37 @@ mod tests {
     }
 
     #[test]
+    fn twitch_and_youtube_are_ticked_on_their_own_each_with_its_key() {
+        use Destination::{Twitch, YouTube};
+        let mut s = StreamConfig { key: "tw".into(), ..StreamConfig::default() };
+        assert_eq!(s.destinations(), [Twitch], "as settings from before the ticks stream");
+        *s.target_mut(YouTube).1 = "yt".into();
+        assert_eq!(s.destinations(), [Twitch], "writing a key ticks nothing");
+        s.stream_to(YouTube, true);
+        assert_eq!(s.destinations(), [Twitch, YouTube]);
+        // The main one unticked: the other takes its place, and it keeps its key for later.
+        s.stream_to(Twitch, false);
+        assert_eq!(s.destinations(), [YouTube]);
+        assert_eq!((s.service, s.key.as_str()), (StreamService::YouTubeRtmps, "yt"));
+        assert_eq!(s.server, "rtmps://a.rtmps.youtube.com/live2");
+        s.stream_to(YouTube, false);
+        assert!(s.destinations().is_empty() && !s.primary_enabled);
+        s.stream_to(Twitch, true);
+        assert_eq!(s.destinations(), [Twitch]);
+        assert_eq!(s.key, "tw");
+        assert_eq!(s.target_mut(YouTube).1, "yt");
+        // A key saved for YouTube when it was the one chosen from the old list is found.
+        let mut old = StreamConfig { service: StreamService::YouTubeRtmps, key: "yt".into(), ..StreamConfig::default() };
+        old.switch_service(StreamService::Twitch);
+        assert_eq!(old.target_mut(YouTube).1, "yt");
+        // Unticked, second accounts there stop too.
+        s.add_extra_target();
+        assert!(s.extra_targets.iter().any(|t| t.enabled));
+        s.stream_to(Twitch, false);
+        assert!(s.destinations().is_empty(), "{s:?}");
+    }
+
+    #[test]
     fn the_stream_delay_and_extra_targets_are_brought_within_range() {
         let json = r#"{"stream": {"delay_enabled": true, "delay_secs": 9999, "extra_targets": [
             {"id": 0, "server": "rtmp://a"}, {"id": 5, "server": "rtmp://b"}, {"id": 5, "service": "TikTokLive"},
@@ -1984,7 +2124,7 @@ mod tests {
         assert_eq!(low.stream.delay(), Some(1));
         let mut room = StreamConfig::default();
         assert!((0..MAX_EXTRA_TARGETS).all(|_| room.add_extra_target()));
-        assert!(!room.add_extra_target(), "four targets in all");
+        assert!(!room.add_extra_target(), "no room for more");
     }
 
     #[test]

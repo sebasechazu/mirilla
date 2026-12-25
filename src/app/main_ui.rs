@@ -1,0 +1,622 @@
+//! La pantalla grande, donde se prepara todo antes de empezar: a la izquierda la vista previa, los
+//! botones para empezar y a dónde se transmite; a la derecha la escena, sus fuentes y el audio.
+//! Sigue la distribución y las medidas de `docs/maqueta.html`.
+//!
+//! Las escenas y las fuentes están en `scene_ui`, y el audio en `audio_ui`.
+
+use super::icons::{Icon, paint_logo};
+use super::output_ui::encoder_catalog;
+use super::widgets::{check, icon_button, select};
+use super::*;
+use crate::config::Destination;
+
+/// El tamaño de ventana en el que todo mide lo mismo que en la maqueta.
+const DESIGN: Vec2 = vec2(1201.0, 753.0);
+/// Lo que se ve de la prueba de la PC aunque la respuesta esté lista antes.
+const TEST_FOR: Duration = Duration::from_millis(1200);
+/// Cuánto queda a la vista un aviso que no es un error, antes de que vuelva la ayuda.
+const NOTICE_FOR: f64 = 12.0;
+
+/// «Probar mi PC».
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(super) enum PcTest {
+    #[default]
+    Not,
+    Running(Instant),
+    /// La calidad que recomendó, y si hay una placa que codifique.
+    Done { resolution: Resolution, fps: u32, hardware: bool },
+}
+
+/// Qué está pasando, para dibujar lo que corresponde.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Moment {
+    /// Hay una sesión: se graba, se transmite o corre la repetición.
+    pub on: bool,
+    pub streaming: bool,
+    pub recording: bool,
+    pub paused: bool,
+    /// Se está terminando de escribir la grabación.
+    pub saving: bool,
+    /// Se está enviando lo que quedaba del retraso.
+    pub flushing: bool,
+    /// Lo que dice la etiqueta del encabezado, y si todo va bien.
+    pub label: String,
+    pub healthy: bool,
+}
+
+/// Cuánto miden las cosas en una ventana de `size`: como en la maqueta, o más chicas para que entre
+/// todo.
+pub(super) fn main_scale(size: Vec2) -> f32 {
+    (size.x / DESIGN.x).min(size.y / DESIGN.y).clamp(0.7, 1.25)
+}
+
+pub(super) fn clock(secs: u64) -> String {
+    format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
+}
+
+/// Un pedazo de la pantalla, de arriba para abajo desde `rect.min`.
+pub(super) fn column<R>(ui: &mut egui::Ui, id: &str, rect: Rect, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let mut child = ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(rect).layout(Layout::top_down(Align::Min)));
+    add(&mut child)
+}
+
+/// Un renglón con su nombre a la izquierda, como los de Transición, Tamaño y Calidad. `add` recibe el
+/// ancho que queda.
+pub(super) fn labelled<R>(ui: &mut egui::Ui, name: &str, add: impl FnOnce(&mut egui::Ui, f32) -> R) -> R {
+    let k = scale(ui);
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 48.0 * k), Layout::left_to_right(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = 10.0 * k;
+        ui.set_min_height(48.0 * k);
+        let (rect, _) = ui.allocate_exact_size(vec2(88.0 * k, 44.0 * k), Sense::hover());
+        let galley = line(ui.painter(), name, egui::TextStyle::Body.resolve(ui.style()), TEXT, rect.width());
+        ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, TEXT);
+        let rest = ui.available_width();
+        add(ui, rest)
+    })
+    .inner
+}
+
+/// El título de una parte, con lo que `add` ponga a su derecha.
+pub(super) fn title_row<R>(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let k = scale(ui);
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 44.0 * k), Layout::left_to_right(Align::Center), |ui| {
+        ui.set_min_height(44.0 * k);
+        ui.spacing_mut().item_spacing.x = 4.0 * k;
+        ui.label(bold(title).size(18.0 * k));
+        ui.add_space(6.0 * k);
+        add(ui)
+    })
+    .inner
+}
+
+/// La raya entre dos partes de la columna derecha.
+pub(super) fn part_line(ui: &mut egui::Ui) {
+    let k = scale(ui);
+    ui.add_space(14.0 * k);
+    let y = ui.cursor().min.y.round() + 0.5;
+    ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, LINE));
+    ui.add_space(8.0 * k);
+}
+
+/// Un aviso en amarillo, en los renglones que haga falta.
+pub(super) fn notice(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    ui.add(egui::Label::new(RichText::new(text).small().color(ACCENT)).wrap())
+}
+
+impl App {
+    pub(super) fn moment(&self) -> Moment {
+        #[cfg(test)]
+        if let Some(moment) = &self.overlay.pretend {
+            return moment.clone();
+        }
+        let mut moment = Moment {
+            on: self.is_session_active(),
+            streaming: self.is_streaming(),
+            recording: self.is_recording(),
+            paused: self.is_paused(),
+            saving: matches!(self.rec, RecState::Saving(_)),
+            flushing: self.stream_ui.flushing,
+            label: String::new(),
+            healthy: true,
+        };
+        if let RecState::Active { stream: Some(client), .. } = &self.rec {
+            let st = client.status();
+            (moment.label, moment.healthy) = match &st.state {
+                StreamConnectionState::Live => (format!("{} {}", tr!("En vivo", "Live"), clock(st.live_since.map_or(0, |t| t.elapsed().as_secs()))), true),
+                StreamConnectionState::Connecting => (tr!("Conectando…", "Connecting…").to_owned(), false),
+                StreamConnectionState::Reconnecting(n) => (format!("{} (#{n})", tr!("Reconectando…", "Reconnecting…")), false),
+                StreamConnectionState::Failed(_) => (tr!("Error de transmisión", "Stream error").to_owned(), false),
+                StreamConnectionState::Stopped => (tr!("Terminando…", "Stopping…").to_owned(), false),
+            };
+        } else if moment.paused {
+            (moment.label, moment.healthy) = (tr!("En pausa", "Paused").to_owned(), false);
+        } else if let (Some(session), true) = (self.active_session(), moment.recording) {
+            let secs = session.shared.outputs.lock().unwrap().recorded().as_secs();
+            moment.label = format!("{} {}", tr!("Grabando", "Recording"), clock(secs));
+        } else if moment.on {
+            moment.label = tr!("Repetición prendida", "Replay on").to_owned();
+        }
+        moment
+    }
+
+    pub(super) fn main_screen(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(FIELD)).show(ui, |ui| {
+            let full = ui.max_rect();
+            let k = main_scale(full.size());
+            dress(ui, k);
+            let card = crisp(full.shrink(8.0 * k));
+            ui.painter().rect(card, 14.0 * k, CARD, Stroke::new(2.0, ACCENT), egui::StrokeKind::Inside);
+            let inner = card.shrink(22.0 * k);
+            let moment = self.moment();
+            let header = Rect::from_min_size(inner.min - vec2(0.0, 2.0 * k), vec2(inner.width(), 44.0 * k));
+            self.header(ui, header, &moment, frame);
+            let body = Rect::from_min_max(pos2(inner.left(), header.bottom() + 12.0 * k), inner.max);
+            // Lo que hay debajo de la vista previa se mide con lo que ocupó la última vez: la vista
+            // previa se queda con el resto, y las dos columnas terminan parejas.
+            let below_id = egui::Id::unique("mirilla below the preview");
+            let below = ui.data(|d| d.get_temp::<f32>(below_id)).unwrap_or(238.0) * k;
+            let gap = 28.0 * k;
+            let ideal = (body.height() - below).max(120.0 * k) * 16.0 / 9.0;
+            let room = body.width() - gap;
+            let left_width = ideal.clamp(room - 520.0 * k, room - 360.0 * k);
+            let left = Rect::from_min_size(body.min, vec2(left_width, body.height()));
+            let right = Rect::from_min_max(pos2(left.right() + gap, body.top()), body.max);
+            let used = column(ui, "left", left, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let height = (body.height() - below).max(120.0 * k).min(left_width * 9.0 / 16.0);
+                self.preview_area(ui, vec2(left_width, height));
+                let top = ui.cursor().min.y;
+                self.below_preview(ui, &moment);
+                ui.min_rect().bottom() - top
+            });
+            if (used - below).abs() > 0.5 {
+                ui.data_mut(|d| d.insert_temp(below_id, used / k));
+                ui.ctx().request_repaint();
+            }
+            // Con el mismo aire arriba que el resto: el título va centrado en su renglón.
+            let right = Rect::from_min_max(right.min - vec2(0.0, 8.0 * k), right.max);
+            column(ui, "right", right, |ui| {
+                egui::ScrollArea::vertical().id_salt("right column").auto_shrink([false, false]).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.set_width(right.width());
+                    self.scenes_part(ui);
+                    part_line(ui);
+                    self.sources_part(ui);
+                    part_line(ui);
+                    self.audio_part(ui);
+                });
+            });
+        });
+    }
+
+    /// El ícono y el nombre, qué está pasando, y los ajustes.
+    fn header(&mut self, ui: &mut egui::Ui, rect: Rect, moment: &Moment, frame: &eframe::Frame) {
+        let k = scale(ui);
+        let mut child = ui.new_child(egui::UiBuilder::new().id_salt("header").max_rect(rect).layout(Layout::left_to_right(Align::Center)));
+        let ui = &mut child;
+        ui.spacing_mut().item_spacing.x = 8.0 * k;
+        let (logo, _) = ui.allocate_exact_size(Vec2::splat(30.0 * k), Sense::hover());
+        paint_logo(ui.painter(), crisp(logo));
+        ui.label(bold("Mirilla").size(20.0 * k));
+        if moment.on {
+            ui.add_space(8.0 * k);
+            let ink = if moment.healthy { Color32::WHITE } else { INK };
+            let galley = ui.painter().layout_no_wrap(moment.label.clone(), bold_font(17.0 * k), ink);
+            let (pill, _) = ui.allocate_exact_size(galley.size() + vec2(24.0, 8.0) * k, Sense::hover());
+            ui.painter().rect_filled(pill, 8.0 * k, if moment.healthy { LIVE } else { ACCENT });
+            ui.painter().galley(pill.center() - galley.size() / 2.0, galley, ink);
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if icon_button(ui, Icon::Gear, false, true, tr!("Ajustes", "Settings")).clicked() {
+                self.open_settings();
+            }
+            let more = icon_button(ui, Icon::Dots, false, true, tr!("Más", "More"));
+            egui::Popup::menu(&more).width(300.0 * k).show(|ui| {
+                menu_look(ui, k * 0.86);
+                self.more_menu(ui, moment, frame);
+            });
+            ui.add_space(4.0 * k);
+            // Windows la esconde de la captura solo mientras hay algo saliendo.
+            let (text, color) = if self.overlay.capture_hidden_ok {
+                (tr!("Solo la ves vos", "Only you can see it"), ACCENT)
+            } else {
+                (tr!("Windows no pudo ocultarla", "Windows could not hide it"), RED)
+            };
+            ui.label(RichText::new(text).size(15.0 * k).color(color)).on_hover_text(tr!(
+                "Mientras grabás o transmitís, esta ventana y la ventanita no salen en el video.",
+                "While you record or stream, this window and the floating bar stay out of the video."
+            ));
+            if let Some(release) = &self.update {
+                let text = tr!("Hay una versión nueva: {}", "New version: {}", release.version);
+                if ui.link(RichText::new(text).size(15.0 * k)).clicked() {
+                    self.update_dialog = true;
+                }
+            }
+        });
+    }
+
+    /// Lo que la maqueta no muestra y el programa ya hacía: queda junto, detrás de los tres puntos.
+    fn more_menu(&mut self, ui: &mut egui::Ui, moment: &Moment, frame: &eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let mut action = None;
+        let keys = |keys: &Option<String>| keys.clone().unwrap_or_default();
+        let hotkeys = self.config.hotkeys.clone();
+        let mut item = |ui: &mut egui::Ui, text: &str, keys: String, does: Action| {
+            if ui.add(Button::new(text).shortcut_text(RichText::new(keys).small().color(TEXT_SECONDARY))).clicked() {
+                action = Some(does);
+                ui.close();
+            }
+        };
+        item(ui, tr!("Sacar una foto", "Take a screenshot"), keys(&hotkeys.screenshot), Action::Screenshot);
+        if moment.streaming {
+            let text = if moment.recording { tr!("Terminar de grabar", "Stop recording") } else { tr!("Empezar a grabar", "Start recording") };
+            item(ui, text, keys(&hotkeys.record), Action::ToggleRecording);
+        } else if moment.on {
+            item(ui, tr!("Empezar a transmitir", "Go live"), keys(&hotkeys.stream), Action::ToggleStream);
+        }
+        if moment.recording {
+            let text = if moment.paused { tr!("Seguir grabando", "Resume recording") } else { tr!("Pausar la grabación", "Pause recording") };
+            item(ui, text, keys(&hotkeys.pause), Action::TogglePause);
+        }
+        if !moment.saving {
+            let text = if self.is_replaying() { tr!("Apagar la repetición instantánea", "Turn off instant replay") } else { tr!("Prender la repetición instantánea", "Turn on instant replay") };
+            item(ui, text, keys(&hotkeys.replay), Action::ToggleReplay);
+            if self.is_replaying() {
+                item(ui, tr!("Guardar la repetición", "Save the replay"), keys(&hotkeys.save_replay), Action::SaveReplay);
+            }
+        }
+        if let Some(action) = action {
+            self.handle(&ctx, action);
+        }
+        ui.separator();
+        if menu_check(ui, &mut self.config.preview, tr!("Vista previa", "Preview")).clicked() {
+            ui.close();
+        }
+        if menu_check(ui, &mut self.stream_ui.stats_open, tr!("Estadísticas", "Stats")).clicked() {
+            ui.close();
+        }
+        if menu_check(ui, &mut self.diag_open, tr!("Diagnóstico", "Diagnostics")).clicked() {
+            ui.close();
+        }
+        ui.separator();
+        if ui.button(tr!("Abrir la carpeta de grabaciones", "Open the recordings folder")).clicked() {
+            crate::platform::sys::open_folder(&self.config.output_dir);
+            ui.close();
+        }
+        if ui.button(tr!("Exportar los ajustes…", "Export settings…")).clicked() {
+            ui.close();
+            self.export_settings(frame);
+        }
+        let label = if self.update_check.is_some() { tr!("Buscando versiones nuevas…", "Checking for new versions…") } else { tr!("Buscar versiones nuevas", "Check for new versions") };
+        if ui.add_enabled(!matches!(self.updating, Updating::Downloading(_)), Button::new(label)).clicked() {
+            self.check_for_updates(&ctx, true);
+            ui.close();
+        }
+        ui.separator();
+        if ui.button(tr!("Salir", "Exit")).clicked() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    /// Lo que va debajo de la vista previa: la ayuda, los botones y a dónde se transmite.
+    fn below_preview(&mut self, ui: &mut egui::Ui, moment: &Moment) {
+        let k = scale(ui);
+        ui.add_space(8.0 * k);
+        self.help_line(ui, moment);
+        for text in self.warnings(moment) {
+            ui.add_space(4.0 * k);
+            notice(ui, &text);
+        }
+        ui.add_space(12.0 * k);
+        self.start_buttons(ui, moment);
+        ui.add_space(12.0 * k);
+        // Al solo grabar no hay a dónde.
+        if moment.on && !moment.streaming {
+            return;
+        }
+        ui.label(bold(tr!("A dónde transmitís", "Where you stream")).size(18.0 * k));
+        ui.add_space(4.0 * k);
+        ui.add_enabled_ui(!moment.on, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 24.0 * k;
+                for to in Destination::ALL {
+                    let mut on = self.config.stream.streams_to(to);
+                    if check(ui, &mut on, to.name()).changed() {
+                        self.config.stream.stream_to(to, on);
+                    }
+                }
+                check(ui, &mut self.config.auto_record_when_streaming, tr!("Grabar también", "Record too"));
+            });
+        });
+        self.quality_row(ui, moment);
+    }
+
+    /// Qué se puede hacer con la fuente elegida; o lo último que pasó, como una grabación guardada.
+    /// Mientras se graba o se transmite, cómo viene, a la derecha.
+    fn help_line(&mut self, ui: &mut egui::Ui, moment: &Moment) {
+        let k = scale(ui);
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 23.0 * k), Sense::hover());
+        let font = FontId::proportional(15.0 * k);
+        let mut right = rect.right();
+        if moment.on {
+            let galley = ui.painter().layout_no_wrap(self.figures(), font.clone(), TEXT_SECONDARY);
+            right -= galley.size().x;
+            let at = Rect::from_min_size(pos2(right, rect.top()), galley.size());
+            let figures = ui.interact(at, ui.scope_id().with("figures"), Sense::click()).on_hover_text(tr!("Clic para ver las estadísticas", "Click for the stats"));
+            if figures.clicked() {
+                self.stream_ui.stats_open = true;
+            }
+            ui.painter().galley(at.min, galley, TEXT_SECONDARY);
+            right -= 16.0 * k;
+        }
+        let width = right - rect.left();
+        if moment.flushing {
+            let galley = line(ui.painter(), &self.flush_text(), font, ACCENT, width);
+            ui.painter().galley(rect.min, galley, ACCENT);
+            return;
+        }
+        // El aviso que no es un error deja su lugar a la ayuda después de un rato.
+        let now = ui.input(|i| i.time);
+        let seen_id = egui::Id::unique("mirilla status seen");
+        let status = self.status.as_ref().filter(|status| {
+            let seen = ui.data(|d| d.get_temp::<(String, f64)>(seen_id)).filter(|(text, _)| *text == status.text);
+            let since = seen.map_or(now, |(_, at)| at);
+            if since == now {
+                ui.data_mut(|d| d.insert_temp(seen_id, (status.text.clone(), now)));
+                ui.ctx().request_repaint_after(Duration::from_secs_f64(NOTICE_FOR + 0.1));
+            }
+            status.error || now - since < NOTICE_FOR
+        });
+        let (text, color) = match status {
+            Some(status) => (status.text.clone(), if status.error { RED } else { TEXT_SECONDARY }),
+            None => (self.source_help(), TEXT_SECONDARY),
+        };
+        let galley = line(ui.painter(), &text, font, color, width);
+        let area = Rect::from_min_size(rect.min, galley.size());
+        ui.painter().galley(rect.min, galley, color);
+        if text.is_empty() {
+            return;
+        }
+        let file = status.and_then(|s| s.file.clone());
+        let response = ui.interact(area, ui.scope_id().with("help"), if file.is_some() { Sense::click() } else { Sense::hover() });
+        match file {
+            Some(file) => {
+                if response.on_hover_text(format!("{text}\n{}", tr!("Clic para mostrarla en la carpeta", "Click to show it in its folder"))).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    crate::platform::sys::show_in_folder(&file);
+                }
+            }
+            None => {
+                response.on_hover_text(text);
+            }
+        }
+    }
+
+    /// «60 fps · 0 perdidos · 121 GB»: lo que sale, lo que se pierde y el disco que queda.
+    pub(super) fn figures(&self) -> String {
+        let fps = self.telemetry.fps.unwrap_or(f64::from(self.config.fps)).round();
+        let mut text = tr!("{} fps · {} perdidos", "{} fps · {} lost", fps, self.lost_frames());
+        if let Some(free) = *self.telemetry.disk_free.lock().unwrap() {
+            text.push_str(&format!(" · {}", disk_text(free)));
+        }
+        text
+    }
+
+    /// Los cuadros que no salieron, por la PC o por la conexión.
+    pub(super) fn lost_frames(&self) -> u64 {
+        let RecState::Active { session, stream, .. } = &self.rec else { return 0 };
+        let lagged = session.shared.encoder.lock().unwrap().as_ref().map_or(0, |e| e.stats().1);
+        lagged + stream.as_ref().map_or(0, |client| client.status().dropped_frames)
+    }
+
+    fn warnings(&self, moment: &Moment) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some(free) = *self.telemetry.disk_free.lock().unwrap()
+            && disk_level(free) != DiskLevel::Ok
+        {
+            out.push(tr!("Queda poco lugar en el disco: {}.", "The disk is running low: {}.", disk_text(free)));
+        }
+        if moment.on {
+            return out;
+        }
+        if self.overlay.fullscreen_warning {
+            out.push(
+                tr!(
+                    "El juego está en pantalla completa: ponelo en «ventana sin bordes» para ver la ventanita encima.",
+                    "The game is in exclusive fullscreen: set it to 'borderless window' to see the floating bar over it."
+                )
+                .to_owned(),
+            );
+        }
+        if !self.overlay.capture_hidden_ok {
+            out.push(
+                tr!(
+                    "Windows no pudo ocultar Mirilla: el público puede ver la ventanita.",
+                    "Windows could not hide Mirilla: viewers may see the floating bar."
+                )
+                .to_owned(),
+            );
+        }
+        out.extend(self.hotkey_warning.clone());
+        if self.config.video_encoder == crate::config::EncoderPreference::Software || self.telemetry.encoder.as_deref().is_some_and(crate::perf::is_software_encoder) {
+            out.push(tr!("El video lo arma el procesador: el juego puede andar más lento.", "The video is encoded on the CPU: the game may run slower.").to_owned());
+        }
+        out
+    }
+
+    fn start_buttons(&mut self, ui: &mut egui::Ui, moment: &Moment) {
+        let k = scale(ui);
+        let ctx = ui.ctx().clone();
+        let height = 52.0 * k;
+        let hint = |hotkey: &Option<String>, second: &Option<String>| hotkey_hint(hotkey, second);
+        let keys = self.config.hotkeys.clone();
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0 * k;
+            let small = |ui: &egui::Ui, text: &str| (text_width(ui, text, bold_font(16.0 * k)) + 34.0 * k).max(110.0 * k);
+            let big = |text: &str| Button::new(bold(text).size(19.0 * k));
+            if moment.on {
+                let end = tr!("Terminar", "End");
+                let width = small(ui, end);
+                let back = toned(ui, Tone::Primary, |ui| {
+                    ui.add_sized(vec2(ui.available_width() - width - 10.0 * k, height), Button::new(bold(tr!("Volver a la ventanita", "Back to the floating bar"))))
+                });
+                if back.on_hover_text(hint(&keys.toggle_overlay, &keys.second.toggle_overlay)).clicked() {
+                    self.overlay.collapse_to_bar();
+                    self.apply_overlay_mode(&ctx);
+                }
+                if ui.add_sized(vec2(width, height), Button::new(bold(end))).clicked() {
+                    self.end_session(&ctx);
+                }
+                return;
+            }
+            let record = if moment.saving { tr!("Guardando…", "Saving…") } else { tr!("Solo grabar", "Just record") };
+            let width = small(ui, record);
+            let ready = self.config.stream.primary_enabled;
+            let text = if ready { tr!("Empezar a transmitir", "Go live") } else { tr!("Elegí Twitch o YouTube", "Choose Twitch or YouTube") };
+            let wide = vec2(ui.available_width() - width - 10.0 * k, height);
+            let start = if ready {
+                ui.add_enabled_ui(!moment.saving, |ui| toned(ui, Tone::Live, |ui| ui.add_sized(wide, big(text)))).inner
+            } else {
+                // Apagado, pero se lee: dice qué falta.
+                let (rect, response) = ui.allocate_exact_size(wide, Sense::hover());
+                ui.painter().rect_filled(rect, 12.0 * k, RAISED);
+                ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, bold_font(19.0 * k), TEXT_SECONDARY);
+                response
+            };
+            if start.on_hover_text(hint(&keys.stream, &keys.second.stream)).clicked() && ready {
+                self.handle(&ctx, Action::ToggleStream);
+            }
+            let button = Button::new(bold(record));
+            let record = ui.add_enabled_ui(!moment.saving, |ui| ui.add_sized(vec2(width, height), button)).inner;
+            if record.on_hover_text(hint(&keys.record, &keys.second.record)).clicked() {
+                self.handle(&ctx, Action::ToggleRecording);
+            }
+        });
+    }
+
+    /// Termina lo que está saliendo: la transmisión (preguntando, si está puesto así), o la grabación
+    /// y la repetición.
+    pub(super) fn end_session(&mut self, ctx: &egui::Context) {
+        if self.stream_ui.flushing {
+            self.discard_delay_and_stop(ctx);
+        } else if self.is_streaming() {
+            self.handle(ctx, Action::ToggleStream);
+        } else if self.is_recording() {
+            self.stop_recording(ctx);
+        } else if self.is_replaying() {
+            self.stop_replay(ctx);
+        }
+    }
+
+    /// Las cuatro calidades comunes. Con otra puesta en Ajustes › Video, se ve esa.
+    fn quality_row(&mut self, ui: &mut egui::Ui, moment: &Moment) {
+        const COMMON: [(Resolution, u32); 4] = [(Resolution::P1080, 60), (Resolution::P1080, 30), (Resolution::P720, 60), (Resolution::P720, 30)];
+        let k = scale(ui);
+        self.pc_test_tick(ui.ctx());
+        let advised = match self.pc_test {
+            PcTest::Done { resolution, fps, .. } => Some((resolution, fps)),
+            _ => None,
+        };
+        let name = |(resolution, fps): (Resolution, u32)| {
+            let mut text = tr!("{} a {} fps", "{} at {} fps", resolution.label(), fps);
+            if advised == Some((resolution, fps)) {
+                text.push_str(tr!(" (recomendada)", " (recommended)"));
+            }
+            text
+        };
+        let now = (self.config.resolution, self.config.fps);
+        let shown = match (self.config.canvas.size(), now.0) {
+            (Some((w, h)), _) | (None, Resolution::Custom(w, h)) => tr!("{} a {} fps", "{} at {} fps", format!("{w}×{h}"), now.1),
+            _ => name(now),
+        };
+        let mut chosen = None;
+        labelled(ui, tr!("Calidad", "Quality"), |ui, width| {
+            let test = if matches!(self.pc_test, PcTest::Running(_)) { tr!("Probando…", "Testing…") } else { tr!("Probar mi PC", "Test my PC") };
+            let button = if moment.on { 0.0 } else { text_width(ui, tr!("Probar mi PC", "Test my PC"), egui::TextStyle::Button.resolve(ui.style())) + 34.0 * k };
+            let list = width - button - if moment.on { 0.0 } else { 10.0 * k };
+            ui.add_enabled_ui(!moment.on, |ui| {
+                select(ui, "quality list", list, &shown, |ui| {
+                    for option in COMMON {
+                        if ui.selectable_label(option == now && !self.config.canvas.is_vertical(), name(option)).clicked() {
+                            chosen = Some(option);
+                        }
+                    }
+                })
+            });
+            if !moment.on
+                && ui.add_sized(vec2(button, 44.0 * k), Button::new(test)).on_hover_text(tr!("Mira si tu placa puede armar el video y elige una calidad que ande bien.", "Checks whether your graphics card can encode the video and picks a quality that runs well.")).clicked()
+                && !matches!(self.pc_test, PcTest::Running(_))
+            {
+                self.pc_test = PcTest::Running(Instant::now());
+            }
+        });
+        if let Some((resolution, fps)) = chosen {
+            self.set_quality(ui.ctx(), resolution, fps);
+        }
+        if let PcTest::Running(since) = self.pc_test {
+            ui.add_space(8.0 * k);
+            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0 * k), Sense::hover());
+            let done = (since.elapsed().as_secs_f32() / TEST_FOR.as_secs_f32()).min(0.95);
+            ui.painter().rect_filled(rect, 3.0 * k, RAISED);
+            ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(rect.width() * done, rect.height())), 3.0 * k, ACCENT);
+        } else if !moment.on
+            && let Some((text, short)) = self.pc_test_result(ui.ctx())
+        {
+            ui.add_space(8.0 * k);
+            ui.add(egui::Label::new(RichText::new(text).size(15.0 * k).color(if short { ACCENT } else { TEXT_SECONDARY })).wrap());
+        }
+    }
+
+    fn set_quality(&mut self, ctx: &egui::Context, resolution: Resolution, fps: u32) {
+        (self.config.resolution, self.config.fps) = (resolution, fps);
+        if self.config.canvas.is_vertical() {
+            self.config.canvas = crate::scene::CanvasMode::default();
+            let (mode, layout) = (self.config.canvas, self.config.vertical_layout);
+            self.config.scenes.iter_mut().for_each(|scene| scene.apply_canvas(mode, layout));
+            self.load_scene_into_legacy();
+            self.restart_preview(ctx);
+        }
+    }
+
+    /// Termina la prueba cuando ya se sabe qué codificadores hay, y pone la calidad que recomienda.
+    fn pc_test_tick(&mut self, ctx: &egui::Context) {
+        let PcTest::Running(since) = self.pc_test else { return };
+        ctx.request_repaint_after(Duration::from_millis(33));
+        let Some(catalog) = encoder_catalog(ctx).filter(|_| since.elapsed() >= TEST_FOR) else { return };
+        let hardware = catalog.encoders(VideoCodec::H264, self.config.gpu_adapter).iter().any(|e| e.hardware);
+        let targets = self.config.stream.destinations().len().max(1);
+        let advice = crate::perf::recommend_quality(hardware, settings_ui::upload_kbps(ctx), targets);
+        self.config.stream.video_bitrate_kbps = advice.bitrate_kbps;
+        self.set_quality(ctx, advice.resolution, advice.fps);
+        self.pc_test = PcTest::Done { resolution: advice.resolution, fps: advice.fps, hardware };
+    }
+
+    /// Lo que se ve de la prueba, y si algo no alcanza.
+    fn pc_test_result(&self, ctx: &egui::Context) -> Option<(String, bool)> {
+        let PcTest::Done { hardware, .. } = self.pc_test else { return None };
+        let to: Vec<&str> = self.config.stream.destinations().into_iter().map(Destination::name).collect();
+        if let Some(upload) = settings_ui::upload_kbps(ctx) {
+            let check = crate::perf::check_upload_sufficient(upload, self.config.stream.video_bitrate_kbps, to.len());
+            let mbps = f64::from(upload) / 1000.0;
+            let text = if to.is_empty() {
+                tr!("Subida: {} Mbps.", "Upload: {} Mbps.", mbps)
+            } else if check.enough {
+                tr!("Subida: {} Mbps. Alcanza para {}.", "Upload: {} Mbps. Enough for {}.", mbps, to.join(tr!(" y ", " and ")))
+            } else if to.len() > 1 && crate::perf::check_upload_sufficient(upload, self.config.stream.video_bitrate_kbps, 1).enough {
+                tr!("Subida: {} Mbps. Alcanza para una sola plataforma.", "Upload: {} Mbps. Enough for just one platform.", mbps)
+            } else {
+                tr!("Subida: {} Mbps. No alcanza para {}.", "Upload: {} Mbps. Not enough for {}.", mbps, to.join(tr!(" ni ", " or ")))
+            };
+            return Some((text, !to.is_empty() && !check.enough));
+        }
+        Some(if hardware {
+            (tr!("Tu placa de video arma el video: esa calidad debería andar bien.", "Your graphics card encodes the video: that quality should run well.").to_owned(), false)
+        } else {
+            (tr!("No hay una placa que arme el video, así que lo hace el procesador.", "No graphics card can encode the video, so the CPU does it.").to_owned(), true)
+        })
+    }
+}
+
+/// «121 GB»: sin decimales cuando sobra, para que entre en un renglón.
+pub(super) fn disk_text(free: u64) -> String {
+    if free >= 10 * GIB { format!("{} GB", free / GIB) } else { format_bytes(free) }
+}

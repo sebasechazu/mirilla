@@ -1,25 +1,272 @@
-//! Reusable UI widgets shared by the main window, docks, settings and (next) the floating bar.
+//! Los controles que comparten la pantalla grande, los Ajustes y las ventanas: botones con ícono,
+//! casillas, listas, campos y controles deslizantes, como los de la maqueta.
+//!
+//! Todos miden lo que diga `scale`: 44 de alto en el tamaño de la maqueta.
 
-use eframe::egui::{self, Align2, Button, Color32, ComboBox, CornerRadius, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
+use eframe::egui::{self, Align2, Color32, ComboBox, Rect, Sense, Shape, Stroke, StrokeKind, pos2, vec2};
 
+use super::icons::{Icon, paint_icon};
+use super::theme::*;
 use crate::config::MAX_VOLUME;
 use crate::i18n::tr;
-use super::theme::*;
 
-pub(super) const VOLUME_HANDLE_RADIUS: f32 = 7.0;
+/// Un botón cuadrado con un ícono; `framed`, con borde, como los «+».
+pub(super) fn icon_button(ui: &mut egui::Ui, icon: Icon, framed: bool, enabled: bool, tip: &str) -> egui::Response {
+    icon_button_sized(ui, icon, framed, enabled, tip, 1.0)
+}
+
+/// `icon_button`, `size` veces más chico o más grande.
+pub(super) fn icon_button_sized(ui: &mut egui::Ui, icon: Icon, framed: bool, enabled: bool, tip: &str, size: f32) -> egui::Response {
+    let k = scale(ui) * size;
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(44.0 * k), sense);
+    let rect = crisp(rect);
+    let on = enabled && ui.is_enabled();
+    if on && (response.hovered() || response.is_pointer_button_down_on()) {
+        ui.painter().rect_filled(rect, 12.0 * k, RAISED);
+    }
+    if framed {
+        ui.painter().rect_stroke(rect, 12.0 * k, Stroke::new(1.0, BORDER), StrokeKind::Inside);
+    }
+    let color = if on { TEXT } else { CARD.lerp_to_gamma(TEXT, 0.35) };
+    paint_icon(ui.painter(), icon, rect.center(), k, color);
+    paint_focus(ui, &response, 12.0 * k);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, tip));
+    response.on_hover_text(tip)
+}
+
+/// Un botón redondeado como los de la maqueta que quedan apretados: amarillo cuando `on`.
+pub(super) fn pill_button(ui: &mut egui::Ui, text: &str, on: bool, size: egui::Vec2) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    paint_pill(ui, crisp(rect), &response, text, on);
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), on, text));
+    response
+}
+
+/// Dibuja una pastilla con su texto en el medio.
+pub(super) fn paint_pill(ui: &egui::Ui, rect: Rect, response: &egui::Response, text: &str, on: bool) {
+    let k = scale(ui);
+    let radius = rect.height() / 2.0;
+    let (font, color) = if on { (bold_font(16.0 * k), INK) } else { (egui::FontId::proportional(16.0 * k), TEXT) };
+    if on {
+        ui.painter().rect_filled(rect, radius, ACCENT);
+    } else {
+        let fill = if response.hovered() { RAISED } else { Color32::TRANSPARENT };
+        ui.painter().rect(rect, radius, fill, Stroke::new(1.0, BORDER), StrokeKind::Inside);
+    }
+    paint_focus(ui, response, radius);
+    let galley = line(ui.painter(), text, font, color, rect.width() - 24.0 * k);
+    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, color);
+}
+
+/// Un menú de `width` de ancho (de la maqueta) que se abre con `button`.
+pub(super) fn drop_menu<R>(ui: &egui::Ui, button: &egui::Response, width: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> Option<R> {
+    let k = scale(ui);
+    let shown = egui::Popup::menu(button).width(width * k).show(|ui| {
+        menu_look(ui, k * 0.86);
+        add(ui)
+    });
+    shown.map(|shown| shown.inner)
+}
+
+/// Una opción de un menú que abre otro.
+pub(super) fn submenu<R>(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> Option<R> {
+    let k = scale(ui);
+    ui.menu_button(text, |ui| {
+        menu_look(ui, k);
+        add(ui)
+    })
+    .inner
+}
+
+/// Una ventana chica encima de la pantalla grande, que se puede mover: su título, su «×» y lo que
+/// ponga `add`. Devuelve si sigue abierta.
+pub(super) fn tool_window(ctx: &egui::Context, id: &str, title: &str, width: f32, add: impl FnOnce(&mut egui::Ui)) -> bool {
+    let mut open = true;
+    // Como la pantalla grande, un poco más apretada. `width` es de la maqueta.
+    let k = (super::main_ui::main_scale(ctx.content_rect().size()) * 0.86).clamp(0.7, 1.0);
+    let width = width * k;
+    egui::Window::new(title)
+        .id(egui::Id::unique(("mirilla window", id)))
+        .title_bar(false)
+        .resizable(false)
+        .default_height(ctx.content_rect().height() * 0.9)
+        .frame(dialog_frame(0))
+        .default_pos(ctx.content_rect().center() - vec2(width / 2.0, ctx.content_rect().height() * 0.42))
+        .show(ctx, |ui| {
+            dress(ui, k);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.set_width(width);
+            let (bar, _) = ui.allocate_exact_size(vec2(width, 58.0 * k), Sense::hover());
+            let close = Rect::from_center_size(pos2(bar.right() - 32.0 * k, bar.center().y), egui::Vec2::splat(44.0 * k));
+            let name = line(ui.painter(), title, bold_font(20.0 * k), TEXT, width - 84.0 * k);
+            ui.painter().galley(pos2(bar.left() + 18.0 * k, bar.center().y - name.size().y / 2.0), name, TEXT);
+            ui.painter().hline(bar.x_range(), bar.bottom().round() - 0.5, Stroke::new(1.0, LINE));
+            open = !ui.scope_builder(egui::UiBuilder::new().max_rect(close), |ui| icon_button(ui, Icon::Close, false, true, tr!("Cerrar", "Close")).clicked()).inner;
+            egui::ScrollArea::vertical().max_height(ctx.content_rect().height() * 0.78).show(ui, |ui| {
+                egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 10)).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0 * k;
+                    ui.set_width(ui.available_width());
+                    add(ui);
+                });
+            });
+        });
+    open
+}
+
+/// Una casilla con su texto: amarilla con una tilde oscura cuando está marcada.
+pub(super) fn check(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Response {
+    let k = scale(ui);
+    let enabled = ui.is_enabled();
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let room = (ui.available_width() - 30.0 * k).max(0.0);
+    // Un texto que no entra sigue en otra línea en lugar de cortarse.
+    let galley = ui.painter().layout(text.to_owned(), font, TEXT, if text_width(ui, text, egui::TextStyle::Body.resolve(ui.style())) > room { room } else { f32::INFINITY });
+    let gap = if text.is_empty() { 0.0 } else { 8.0 * k };
+    let (rect, mut response) = ui.allocate_exact_size(vec2(22.0 * k + gap + galley.size().x, (44.0 * k).max(galley.size().y)), Sense::click());
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    let side = (22.0 * k).round();
+    let square = crisp(Rect::from_min_size(pos2(rect.left(), rect.center().y - side / 2.0), vec2(side, side)));
+    let lit = enabled && response.hovered();
+    if *on {
+        ui.painter().rect_filled(square, 3.0 * k, if lit { ACCENT.gamma_multiply(0.9) } else { ACCENT });
+        let p = |x: f32, y: f32| square.min + vec2(x, y) * (side / 22.0);
+        ui.painter().add(Shape::line(vec![p(4.5, 11.5), p(9.0, 16.0), p(17.5, 6.0)], Stroke::new(3.0 * k, INK)));
+    } else {
+        ui.painter().rect(square, 3.0 * k, RAIL, Stroke::new(1.0, if lit { ACCENT } else { RAIL_BORDER }), StrokeKind::Inside);
+    }
+    ui.painter().galley(pos2(square.right() + gap, rect.center().y - galley.size().y / 2.0), galley, TEXT);
+    paint_focus(ui, &response, 4.0 * k);
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, *on, text));
+    response
+}
+
+/// Los colores de un campo o una lista, para lo que se dibuje adentro de `add`.
+pub(super) fn field_look<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.scope(|ui| {
+        let corner = egui::CornerRadius::same(whole(10.0 * scale(ui)));
+        let w = &mut ui.visuals_mut().widgets;
+        for (w, stroke) in [(&mut w.inactive, BORDER), (&mut w.hovered, TEXT_SECONDARY), (&mut w.active, ACCENT), (&mut w.open, ACCENT)] {
+            w.bg_fill = FIELD;
+            w.weak_bg_fill = FIELD;
+            w.bg_stroke = Stroke::new(1.0, stroke);
+            w.corner_radius = corner;
+        }
+        add(ui)
+    })
+    .inner
+}
+
+/// Una lista para elegir, de `width` de ancho, con las opciones que ponga `options`.
+pub(super) fn select<R>(ui: &mut egui::Ui, id: &str, width: f32, shown: &str, options: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<Option<R>> {
+    let k = scale(ui);
+    field_look(ui, |ui| {
+        ui.spacing_mut().icon_width = 12.0 * k;
+        ComboBox::from_id_salt(id)
+            .width(width)
+            .truncate()
+            .selected_text(shown)
+            .icon(|ui, rect, _, _| {
+                let c = rect.center();
+                let s = rect.width() * 0.42;
+                let points = vec![c + vec2(-s, -s * 0.5), c + vec2(0.0, s * 0.5), c + vec2(s, -s * 0.5)];
+                ui.painter().add(Shape::line(points, Stroke::new((rect.width() * 0.16).max(1.5), TEXT)));
+            })
+            .show_ui(ui, |ui| {
+                menu_look(ui, k * 0.86);
+                options(ui)
+            })
+    })
+}
+
+/// Un número en su campo.
+pub(super) fn number<N: egui::emath::Numeric>(ui: &mut egui::Ui, value: &mut N, range: std::ops::RangeInclusive<N>, speed: f64) -> egui::Response {
+    decimals(ui, value, range, speed, 0, 110.0)
+}
+
+/// `number`, con hasta `places` decimales y de `width` de ancho en la maqueta.
+pub(super) fn decimals<N: egui::emath::Numeric>(ui: &mut egui::Ui, value: &mut N, range: std::ops::RangeInclusive<N>, speed: f64, places: usize, width: f32) -> egui::Response {
+    let k = scale(ui);
+    field_look(ui, |ui| {
+        ui.spacing_mut().interact_size = vec2(width * k, 44.0 * k);
+        let shown = move |n: f64, _: std::ops::RangeInclusive<usize>| {
+            let text = format!("{n:.places$}");
+            if places == 0 { text } else { text.trim_end_matches('0').trim_end_matches('.').to_owned() }
+        };
+        ui.add_sized(vec2(width * k, 44.0 * k), egui::DragValue::new(value).range(range).speed(speed).max_decimals(places).custom_formatter(shown))
+    })
+}
+
+/// Un texto en su campo, de `width` de ancho.
+pub(super) fn text_field(ui: &mut egui::Ui, text: &mut String, width: f32, hint: &str, with: impl FnOnce(egui::TextEdit<'_>) -> egui::TextEdit<'_>) -> egui::Response {
+    let k = scale(ui);
+    field_look(ui, |ui| {
+        let edit = egui::TextEdit::singleline(text)
+            .hint_text(hint)
+            .margin(egui::Margin::symmetric(whole(12.0 * k) as i8, 0))
+            .min_size(vec2(width - 2.0, 44.0 * k))
+            .desired_width(width - 2.0)
+            .align(Align2::LEFT_CENTER);
+        // egui dibuja el borde por afuera del ancho que se le pide.
+        ui.add_sized(vec2(width - 2.0, 44.0 * k), with(edit))
+    })
+}
+
+/// El riel de un control deslizante, lleno hasta `x`, con su manija.
+fn paint_rail(ui: &egui::Ui, rect: Rect, x: f32, muted: bool, lit: bool) {
+    let k = scale(ui);
+    let painter = ui.painter();
+    let rail = crisp(Rect::from_center_size(rect.center(), vec2(rect.width(), 8.0 * k)));
+    let radius = rail.height() / 2.0;
+    let color = if muted || !ui.is_enabled() { TEXT_FAINT } else { ACCENT };
+    painter.rect(rail, radius, RAIL, Stroke::new(1.0, RAIL_BORDER), StrokeKind::Inside);
+    painter.rect_filled(Rect::from_min_max(rail.min, pos2(x.max(rail.left() + radius * 2.0), rail.max.y)), radius, color);
+    let c = pos2(x, rail.center().y);
+    if lit {
+        painter.circle_filled(c, 12.0 * k, color.gamma_multiply(0.35));
+    }
+    painter.circle_filled(c, handle_radius(ui), color);
+}
+
+/// El radio de la manija de un control deslizante.
+pub(super) fn handle_radius(ui: &egui::Ui) -> f32 {
+    8.0 * scale(ui)
+}
+
+/// Cómo se mueve un control deslizante.
+struct Track {
+    range: std::ops::RangeInclusive<f32>,
+    /// Cuánto avanza con cada flecha.
+    step: f32,
+    /// A dónde vuelve con un doble clic, marcado en el riel.
+    home: Option<f32>,
+}
 
 /// A mixer volume slider `width` wide: 100 % in the middle, up to +12 dB for a quiet source, with
-/// a mark at 100 %. Drawn here rather than with egui's slider, which jumps to any click: this one
-/// moves only when dragged by its handle, so a stray click changes nothing, and a double click
-/// goes back to 100 %. Only the handle lights up, under the pointer or dragged; the cursor stays
-/// the same. With focus (Tab) the arrow keys step it. Whether it changed.
-pub(super) fn volume_slider(ui: &mut egui::Ui, volume: &mut f32, muted: bool, width: f32) -> bool {
-    const STEP: f32 = 0.05;
-    let old = *volume;
-    let (rect, mut response) = ui.allocate_exact_size(vec2(width, ui.spacing().interact_size.y), egui::Sense::click_and_drag());
-    let radius = VOLUME_HANDLE_RADIUS;
+/// a mark at 100 %, where a double click goes back to. Whether it changed.
+pub(super) fn volume_slider(ui: &mut egui::Ui, volume: &mut f32, muted: bool, width: f32, name: &str) -> bool {
+    drag_slider(ui, volume, &Track { range: 0.0..=MAX_VOLUME, step: 0.05, home: Some(1.0) }, muted, width, name)
+}
+
+/// Un control deslizante de `range`, de `width` de ancho; si cambió.
+pub(super) fn slider(ui: &mut egui::Ui, value: &mut f32, range: std::ops::RangeInclusive<f32>, width: f32, name: &str) -> bool {
+    let step = (range.end() - range.start()) / 50.0;
+    drag_slider(ui, value, &Track { range, step, home: None }, false, width, name)
+}
+
+/// Drawn here rather than with egui's slider, which jumps to any click: this one moves only when
+/// dragged by its handle, so a stray click changes nothing. Only the handle lights up, under the
+/// pointer or dragged. With focus (Tab) the arrow keys step it.
+fn drag_slider(ui: &mut egui::Ui, value: &mut f32, how: &Track, muted: bool, width: f32, name: &str) -> bool {
+    let old = *value;
+    let (low, high) = (*how.range.start(), *how.range.end());
+    let (rect, mut response) = ui.allocate_exact_size(vec2(width, ui.spacing().interact_size.y), Sense::click_and_drag());
+    let radius = handle_radius(ui);
     let track = rect.left() + radius..=rect.right() - radius;
-    let handle_x = |v: f32| egui::remap_clamp(v, 0.0..=MAX_VOLUME, track.clone());
+    let handle_x = |v: f32| egui::remap_clamp(v, how.range.clone(), track.clone());
 
     // Where the handle was taken, from its center, kept for the drag; none if taken beside it.
     let grab_id = response.id.with("grab");
@@ -29,249 +276,60 @@ pub(super) fn volume_slider(ui: &mut egui::Ui, volume: &mut f32, muted: bool, wi
     }
     let grab = ui.data(|d| d.get_temp::<Option<f32>>(grab_id)).flatten().filter(|_| response.dragged());
     if let (Some(offset), Some(p)) = (grab, response.interact_pointer_pos()) {
-        *volume = egui::remap_clamp(p.x - offset, track.clone(), 0.0..=MAX_VOLUME);
+        *value = egui::remap_clamp(p.x - offset, track.clone(), how.range.clone());
     }
     if response.drag_stopped() {
         ui.data_mut(|d| d.remove::<Option<f32>>(grab_id));
     }
-    if response.double_clicked() {
-        *volume = 1.0;
+    if let Some(home) = how.home.filter(|_| response.double_clicked()) {
+        *value = home;
     }
     if response.has_focus() {
-        // The arrows step the volume instead of moving the focus.
+        // The arrows step the value instead of moving the focus.
         let filter = egui::EventFilter { horizontal_arrows: true, ..Default::default() };
         ui.memory_mut(|m| m.set_focus_lock_filter(response.id, filter));
         let steps = ui.input(|i| i.num_presses(egui::Key::ArrowRight) as f32 - i.num_presses(egui::Key::ArrowLeft) as f32);
         if steps != 0.0 {
-            // On whole steps, so that 100 % stays exactly 100 %.
-            *volume = ((*volume / STEP).round() + steps).clamp(0.0, MAX_VOLUME / STEP) * STEP;
+            // On whole steps, so that a volume of 100 % stays exactly 100 %.
+            *value = (((*value / how.step).round() + steps) * how.step).clamp(low, high);
         }
     }
-    if *volume != old {
+    if *value != old {
         response.mark_changed();
     }
-    response.widget_info(|| egui::WidgetInfo::slider(true, f64::from(*volume), ""));
+    response.widget_info(|| egui::WidgetInfo::slider(ui.is_enabled(), f64::from(*value), name));
 
-    let x = handle_x(*volume);
+    let x = handle_x(*value);
     let on_handle = response.hover_pos().is_some_and(|p| (p.x - x).abs() <= radius + 2.0);
     if ui.is_rect_visible(rect) {
-        let painter = ui.painter();
-        let corner = ui.visuals().widgets.inactive.corner_radius;
-        let y = rect.center().y;
-        // The mark first, so it shows above and below the rail and the handle covers it.
-        painter.line_segment([pos2(rect.center().x, y - radius), pos2(rect.center().x, y + radius)], Stroke::new(1.0, HAIRLINE_STRONG));
-        let rail_radius = ui.spacing().slider_rail_height / 2.0;
-        let rail = Rect::from_min_max(pos2(rect.left(), y - rail_radius), pos2(rect.right(), y + rail_radius));
-        painter.rect_filled(rail, corner, BASE);
-        painter.rect_stroke(rail, corner, Stroke::new(1.0, HAIRLINE), egui::StrokeKind::Outside);
-        painter.rect_filled(Rect::from_min_max(rail.min, pos2(x, rail.max.y)), corner, if muted { TEXT_FAINT } else { ACCENT });
-        let lit = grab.is_some() || on_handle || response.has_focus();
-        let (fill, stroke, grow) = if lit { (TEXT, Stroke::new(1.5, ACCENT_BRIGHT), 1.0) } else { (TEXT, Stroke::new(1.0, BASE), 0.0) };
-        painter.circle(pos2(x, y), radius + grow, fill, stroke);
+        // La marca asoma arriba y abajo del riel; la manija la tapa.
+        if let Some(home) = how.home {
+            let y = rect.center().y;
+            ui.painter().vline(handle_x(home), y - radius..=y + radius, Stroke::new(1.0, BORDER));
+        }
+        paint_rail(ui, rect, x, muted, grab.is_some() || on_handle || response.has_focus());
     }
-    *volume != old
+    *value != old
 }
 
-
-/// A page in the Settings sidebar: the open one on the overlay tone with the accent bar.
-pub(super) fn settings_nav_item(ui: &mut egui::Ui, name: &str, selected: bool) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(130.0, 28.0), Sense::click());
-    if selected {
-        ui.painter().rect_filled(rect, 2, SELECTED);
-        paint_row(ui, Rect::from_min_size(rect.min, vec2(3.0, rect.height())), true, false);
-    } else if response.hovered() {
-        ui.painter().rect_filled(rect, 2, RAISED);
+/// El nivel de un canal, en una línea fina debajo de su volumen: verde, amarillo cuando está fuerte
+/// y rojo cuando satura. En silencio no se ve nada.
+pub(super) fn meter(ui: &egui::Ui, rect: Rect, db: [f32; 2], muted: bool) {
+    let level = db[0].max(db[1]);
+    if level <= -60.0 {
+        return;
     }
-    let color = if selected { TEXT } else { TEXT_SECONDARY };
-    let galley = ui.painter().layout_no_wrap(name.to_owned(), egui::TextStyle::Button.resolve(ui.style()), color);
-    ui.painter().galley(pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0), galley, color);
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, selected, name));
-    response
-}
-
-/// A row of the Sources list that cannot be selected (an application's audio): it only answers
-/// right-clicks.
-pub(super) fn list_row(ui: &mut egui::Ui, text: &str) -> egui::Response {
-    let response = select_row(ui, text, false, 26.0, TEXT);
-    response.on_hover_text(format!("{text}\n{}", tr!("Clic derecho para ver sus opciones", "Right-click for its options")))
-}
-
-/// Stereo volume meter, read like an instrument: two bars with dimmed colour zones, peak hold,
-/// reference marks at -20 and -9 dB and a 0 dB line, and the dB scale under them.
-pub(super) fn meter(ui: &mut egui::Ui, db: [f32; 2], peak_db: [f32; 2], muted: bool) {
-    let width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(vec2(width, 20.0), Sense::hover());
-    let bars_top = rect.top();
-    let bar_h = 4.0;
-    let gap = 1.0;
-    let bars_bottom = bars_top + bar_h * 2.0 + gap;
-    let painter = ui.painter();
-    let x_of = |db: f32| rect.left() + width * ((db + 60.0) / 60.0).clamp(0.0, 1.0);
-    let zones = if muted {
-        [(-60.0, -20.0, RAISED, TEXT_FAINT), (-20.0, -9.0, RAISED, TEXT_FAINT), (-9.0, 0.0, RAISED, TEXT_FAINT)]
-    } else {
-        [(-60.0, -20.0, GREEN_DIM, GREEN), (-20.0, -9.0, AMBER_WASH, AMBER), (-9.0, 0.0, RED_WASH, RED)]
-    };
-    for ch in 0..2 {
-        let y0 = bars_top + ch as f32 * (bar_h + gap);
-        let bar = Rect::from_min_size(pos2(rect.left(), y0), vec2(width, bar_h));
-        let level = x_of(db[ch]);
-        for (from, to, dim, lit) in zones {
-            // A pixel between zones, as on a hardware meter's segments.
-            let zone = Rect::from_x_y_ranges(x_of(from)..=x_of(to) - 1.0, bar.y_range());
-            painter.rect_filled(zone, 1, dim);
-            if level > zone.left() {
-                painter.rect_filled(Rect::from_x_y_ranges(zone.left()..=level.min(zone.right()), bar.y_range()), 1, lit);
-            }
-        }
-        if !muted && peak_db[ch] > -60.0 {
-            let px = x_of(peak_db[ch]).clamp(bar.left() + 1.0, bar.right() - 1.0);
-            let peak_color = if peak_db[ch] >= -9.0 {
-                RED
-            } else if peak_db[ch] >= -20.0 {
-                AMBER
-            } else {
-                GREEN
-            };
-            painter.line_segment([pos2(px, bar.top()), pos2(px, bar.bottom())], Stroke::new(2.0, peak_color));
-        }
-    }
-    // The zones' edges run through both bars and the scale; 0 dB is the brightest.
-    for (mark, color) in [(-20.0, HAIRLINE_STRONG), (-9.0, HAIRLINE_STRONG), (0.0, TEXT_SECONDARY)] {
-        let x = x_of(mark) - if mark == 0.0 { 0.5 } else { 0.0 };
-        painter.line_segment([pos2(x, bars_top - 1.0), pos2(x, bars_bottom + 3.0)], Stroke::new(1.0, color));
-    }
-    for tick in [-60, -50, -40, -30, -20, -10, 0] {
-        let x = x_of(tick as f32);
-        painter.line_segment([pos2(x, bars_bottom + 1.0), pos2(x, bars_bottom + 3.0)], Stroke::new(1.0, TEXT_FAINT));
-        let align = match tick {
-            -60 => Align2::LEFT_TOP,
-            0 => Align2::RIGHT_TOP,
-            _ => Align2::CENTER_TOP,
-        };
-        painter.text(pos2(x, bars_bottom + 3.0), align, tick.to_string(), FontId::monospace(8.5), TEXT_SECONDARY);
-    }
-}
-
-#[derive(Clone, Copy)]
-pub(super) enum Icon {
-    Record,
-    Pause,
-    Play,
-    Save,
-}
-
-/// Draws an icon centred on `c`; drawn with shapes because the bundled fonts lack these glyphs.
-pub(super) fn paint_icon(painter: &egui::Painter, icon: Icon, c: egui::Pos2, s: f32, color: Color32) {
-    match icon {
-        Icon::Record => {
-            painter.circle_filled(c, s * 0.8, color);
-        }
-        Icon::Pause => {
-            let bar = vec2(s * 0.55, s * 1.8);
-            painter.rect_filled(Rect::from_center_size(c - vec2(s * 0.45, 0.0), bar), 1.0, color);
-            painter.rect_filled(Rect::from_center_size(c + vec2(s * 0.45, 0.0), bar), 1.0, color);
-        }
-        Icon::Play => {
-            let pts = vec![c + vec2(-s * 0.7, -s), c + vec2(-s * 0.7, s), c + vec2(s, 0.0)];
-            painter.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
-        }
-        Icon::Save => {
-            // A downward arrow onto a tray.
-            let stroke = Stroke::new(1.6, color);
-            painter.line_segment([c + vec2(0.0, -s), c + vec2(0.0, s * 0.35)], stroke);
-            let head = vec![c + vec2(-s * 0.55, -s * 0.05), c + vec2(s * 0.55, -s * 0.05), c + vec2(0.0, s * 0.55)];
-            painter.add(egui::Shape::convex_polygon(head, color, Stroke::NONE));
-            painter.line_segment([c + vec2(-s, s), c + vec2(s, s)], stroke);
+    let x_of = |db: f32| rect.left() + rect.width() * ((db + 60.0) / 60.0).clamp(0.0, 1.0);
+    let radius = rect.height() / 2.0;
+    for (from, to, color) in [(-60.0, -20.0, GREEN), (-20.0, -9.0, ACCENT), (-9.0, 0.0, LIVE)] {
+        if level > from {
+            let part = Rect::from_x_y_ranges(x_of(from)..=x_of(level.min(to)), rect.y_range());
+            ui.painter().rect_filled(part, radius, if muted { TEXT_FAINT } else { color });
         }
     }
 }
 
-/// Square button with a drawn icon (the pause button next to tr!("Detener Grabación", "Stop Recording")).
-pub(super) fn icon_button(ui: &mut egui::Ui, icon: Icon, size: f32, enabled: bool, checked: bool) -> egui::Response {
-    let button = Button::new("").min_size(vec2(size, size));
-    let response = if checked { toned(ui, Tone::Primary, |ui| ui.add_enabled(enabled, button)) } else { ui.add_enabled(enabled, button) };
-    let color = match (enabled, checked) {
-        (false, _) => TEXT_FAINT,
-        (true, true) => ON_FILL,
-        (true, false) => TEXT,
-    };
-    paint_icon(ui.painter(), icon, response.rect.center(), 6.0, color);
-    response
-}
-
-/// A dot before a button's centred text, saying what runs (red: recording, teal: the replay
-/// buffer); left out when the text leaves it no room.
-pub(super) fn status_dot(ui: &egui::Ui, button: &egui::Response, text: &str, color: Color32) {
-    let text_width = button_width(ui, text) - 2.0 * ui.spacing().button_padding.x;
-    let room = (button.rect.width() - text_width) / 2.0;
-    if room >= 22.0 {
-        let c = pos2(button.rect.center().x - text_width / 2.0 - 10.0, button.rect.center().y);
-        ui.painter().circle_filled(c, 3.5, color);
-    }
-}
-
-/// Speaker button that turns red with a cross when muted.
-pub(super) fn mute_button(ui: &mut egui::Ui, muted: bool) -> egui::Response {
-    let button = Button::new("").min_size(vec2(28.0, 22.0)).corner_radius(CornerRadius::same(4));
-    // Muted stays red whatever the pointer does: it is a state, not a hover.
-    let response = ui.add(if muted { button.fill(RED_WASH).stroke(Stroke::new(1.0, TALLY_RED_PRESSED)) } else { button });
-    let c = response.rect.center() - vec2(2.5, 0.0);
-    let color = if muted { RED } else { TEXT };
-    let painter = ui.painter();
-
-    // Rounded speaker base + tapered cone.
-    painter.rect_filled(Rect::from_min_max(c + vec2(-6.5, -2.8), c + vec2(-2.8, 2.8)), CornerRadius::same(1), color);
-    let cone = vec![
-        c + vec2(-3.2, -2.8),
-        c + vec2(1.4, -6.2),
-        c + vec2(2.0, -5.8),
-        c + vec2(2.0, 5.8),
-        c + vec2(1.4, 6.2),
-        c + vec2(-3.2, 2.8),
-    ];
-    painter.add(egui::Shape::convex_polygon(cone, color, Stroke::NONE));
-
-    if muted {
-        let stroke = Stroke::new(1.8, color);
-        painter.line_segment([c + vec2(5.0, -3.0), c + vec2(10.5, 3.0)], stroke);
-        painter.line_segment([c + vec2(10.5, -3.0), c + vec2(5.0, 3.0)], stroke);
-    } else {
-        let stroke = Stroke::new(1.5, color);
-        let arc_origin = c + vec2(2.2, 0.0);
-        for (radius, max_angle) in [(3.6f32, 0.72f32), (6.6f32, 0.82f32)] {
-            const STEPS: usize = 12;
-            let pts: Vec<egui::Pos2> = (0..=STEPS)
-                .map(|i| {
-                    let t = i as f32 / STEPS as f32;
-                    let a = -max_angle + 2.0 * max_angle * t;
-                    arc_origin + vec2(a.cos() * radius, a.sin() * radius)
-                })
-                .collect();
-            painter.add(egui::Shape::line(pts, stroke));
-        }
-    }
-    response
-}
-
-/// A timer and its icon in the status bar; `None` while nothing runs.
-pub(super) fn status_icon(ui: &mut egui::Ui, icon: Icon, color: Option<Color32>, text: &str) {
-    ui.label(telemetry(text.to_owned(), if color.is_some() { TEXT } else { TEXT_FAINT }));
-    let (rect, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
-    paint_icon(ui.painter(), icon, rect.center(), 5.0, color.unwrap_or(TEXT_FAINT));
-}
-
-/// A figure that changes (a time, a rate, a percentage): monospaced, so its digits stay put.
-pub(super) fn telemetry(text: impl Into<String>, color: Color32) -> RichText {
-    RichText::new(text.into()).monospace().color(color)
-}
-
-/// The dot between two figures of the status bar.
-pub(super) fn separator_dot(ui: &mut egui::Ui) {
-    let (rect, _) = ui.allocate_exact_size(vec2(3.0, 10.0), Sense::hover());
-    ui.painter().circle_filled(rect.center(), 1.2, TEXT_FAINT);
-}
-
+/// Una lista de valores, de `width` de ancho.
 pub(super) fn combo<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
     id: &str,
@@ -280,7 +338,7 @@ pub(super) fn combo<T: Copy + PartialEq>(
     label: impl Fn(T) -> String,
     width: f32,
 ) {
-    ComboBox::from_id_salt(id).width(fit(ui, width, 0.0)).selected_text(label(*value)).show_ui(ui, |ui| {
+    select(ui, id, fit(ui, width, 0.0), &label(*value), |ui| {
         for &option in options {
             ui.selectable_value(value, option, label(option));
         }

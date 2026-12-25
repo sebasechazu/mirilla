@@ -41,6 +41,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Test
         run: cargo test --locked
+        env:
+          # Las pruebas de src/app/captura.rs dejan ahí cómo se ve cada pantalla.
+          MIRILLA_SHOTS: ${{ github.workspace }}\capturas
+          CARGO_PROFILE_TEST_OPT_LEVEL: 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mirilla-capturas
+          path: capturas/*.png
+          if-no-files-found: error
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Install cargo-deny

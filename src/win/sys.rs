@@ -108,20 +108,75 @@ pub fn exclusive_fullscreen_running(_own_window: Option<isize>) -> bool {
     matches!(unsafe { SHQueryUserNotificationState() }, Ok(QUNS_RUNNING_D3D_FULL_SCREEN))
 }
 
-/// Window's top edge in physical desktop pixels, for comparing with [`monitor_vertical_bounds`].
-pub fn window_top_px(window: isize) -> Option<i32> {
-    use windows::Win32::Foundation::RECT;
-    use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
-    let mut rect = RECT::default();
-    unsafe { GetWindowRect(HWND(window as *mut _), &mut rect) }.ok().map(|()| rect.top)
+/// La pantalla en la que está la ventana (o el punto `at`), sin la barra de tareas, en píxeles:
+/// izquierda, arriba, derecha y abajo.
+pub fn monitor_area(window: isize, at: Option<[i32; 2]>) -> Option<[i32; 4]> {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, MonitorFromWindow};
+    let monitor = match at {
+        Some([x, y]) => unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST) },
+        None => unsafe { MonitorFromWindow(HWND(window as *mut _), MONITOR_DEFAULTTONEAREST) },
+    };
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let work = unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool().then_some(info.rcWork)?;
+    Some([work.left, work.top, work.right, work.bottom])
 }
 
-/// Top and bottom coordinates (in physical pixels) of the monitor holding `window`.
-pub fn monitor_vertical_bounds(window: isize) -> Option<(i32, i32)> {
-    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
-    let monitor = unsafe { MonitorFromWindow(HWND(window as *mut _), MONITOR_DEFAULTTONEAREST) };
-    let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
-    unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool().then_some((info.rcWork.top, info.rcWork.bottom))
+/// Dónde está el puntero, en píxeles del escritorio.
+pub fn pointer() -> Option<[i32; 2]> {
+    let mut at = Default::default();
+    unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut at) }.ok()?;
+    Some([at.x, at.y])
+}
+
+/// Lleva la ventanita a `[x, y, ancho, alto]` (píxeles) y le deja solo sus partes, cada una con las
+/// esquinas redondeadas: lo que queda afuera no es de Mirilla, y los clics ahí le llegan al juego.
+pub fn place_overlay(window: isize, [x, y, w, h]: [i32; 4], parts: &[[i32; 4]], radius: i32) {
+    use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, RGN_OR, SetWindowRgn};
+    use windows::Win32::UI::WindowsAndMessaging::{HWND_TOPMOST, SWP_NOACTIVATE, SetWindowPos};
+    let hwnd = HWND(window as *mut _);
+    unsafe {
+        let shape = CreateRectRgn(0, 0, 0, 0);
+        for &[left, top, right, bottom] in parts {
+            // El borde de abajo y el de la derecha no entran en la región.
+            let part = CreateRoundRectRgn(left, top, right + 1, bottom + 1, radius * 2, radius * 2);
+            CombineRgn(Some(shape), Some(shape), Some(part), RGN_OR);
+            let _ = DeleteObject(part.into());
+        }
+        // Windows se queda con la región: no hay que borrarla.
+        SetWindowRgn(hwnd, Some(shape), true);
+        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, w, h, SWP_NOACTIVATE);
+    }
+}
+
+/// Dónde está la ventana y cuánto mide: `[x, y, ancho, alto]`, en píxeles.
+pub fn window_rect(window: isize) -> Option<[i32; 4]> {
+    let mut r = windows::Win32::Foundation::RECT::default();
+    unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowRect(HWND(window as *mut _), &mut r) }.ok()?;
+    Some([r.left, r.top, r.right - r.left, r.bottom - r.top])
+}
+
+/// Deshace `place_overlay`: la ventana vuelve a ser entera.
+pub fn whole_window(window: isize) {
+    let _ = unsafe { windows::Win32::Graphics::Gdi::SetWindowRgn(HWND(window as *mut _), None, true) };
+}
+
+/// Pinta la barra del título con los colores de Mirilla (Windows 11; en el 10, solo la oscurece).
+pub fn color_title_bar(window: isize, background: [u8; 3], text: [u8; 3]) {
+    use windows::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+    let hwnd = HWND(window as *mut _);
+    let color = |[r, g, b]: [u8; 3]| u32::from_le_bytes([r, g, b, 0]);
+    for (what, value) in [(DWMWA_USE_IMMERSIVE_DARK_MODE, 1), (DWMWA_CAPTION_COLOR, color(background)), (DWMWA_TEXT_COLOR, color(text))] {
+        let _ = unsafe { DwmSetWindowAttribute(hwnd, what, (&raw const value).cast(), size_of::<u32>() as u32) };
+    }
+}
+
+/// Si Windows muestra animaciones: en Accesibilidad se las puede apagar.
+pub fn animations_enabled() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW};
+    let mut on = windows::core::BOOL(1);
+    let asked = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut on).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
+    asked.is_err() || on.as_bool()
 }
 
 /// Raises or restores the process priority class when `high_priority_recording` is enabled.
