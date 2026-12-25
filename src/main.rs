@@ -7,6 +7,7 @@ mod audio;
 mod camera;
 mod capture;
 mod config;
+mod diag;
 mod dsp;
 mod media;
 mod mp4;
