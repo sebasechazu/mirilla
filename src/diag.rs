@@ -71,11 +71,11 @@ pub struct SessionSummary {
 
 impl SessionSummary {
     pub fn avg_cpu(&self) -> Option<f32> {
-        (self.cpu_samples > 0).then(|| (self.cpu_sum / self.cpu_samples as f64) as f32)
+        (self.cpu_samples > 0).then_some((self.cpu_sum / self.cpu_samples as f64) as f32)
     }
 
     pub fn avg_ram_mb(&self) -> Option<f64> {
-        (self.ram_samples > 0).then(|| self.ram_mb_sum / self.ram_samples as f64)
+        (self.ram_samples > 0).then_some(self.ram_mb_sum / self.ram_samples as f64)
     }
 
     pub fn record_sample(&mut self, cpu_percent: f32, ram_bytes: Option<u64>) {
