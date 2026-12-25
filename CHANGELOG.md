@@ -6,15 +6,26 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 
 ## Sin publicar
 
-Mirilla todavía no tiene versiones propias. El programa es el de RustKam 1.1.0, sin cambios.
+Mirilla todavía no tiene versión publicada. Falta completar la validación real en Windows y firmar el ejecutable y el instalador (ver `docs/etapa-7-checklist.md`).
 
 ### Agregado
 
 - Maqueta de la ventanita flotante, en <https://sebasechazu.github.io/mirilla/>.
+- **Etapa 0:** investigación documentada en `docs/etapa-0-investigacion.md`.
+- **Etapa 2:** identidad propia (`Mirilla`, `mirilla.exe`, `%APPDATA%\mirilla`, ícono de ojo, colores `#0f3b40` / `#ffd35c` / `#e5484d`, instalador con `UpgradeCode` propio y chequeo de Windows 10 2004+ / build 19041).
+- **Etapa 3:** los dos momentos (Preparar y ventanita flotante), la tirita con zonas independientes para Controles y Chat, `WS_EX_NOACTIVATE` para no robar foco, verificación real de `SetWindowDisplayAffinity`, detección de pantalla completa exclusiva, bloqueo de Agrandar/Ajustes si no se logra ocultar la ventana y atajos `Ctrl+Alt+T/M/F/V/C` y `Ctrl+Shift+1/2/3`.
+- **Etapa 4:** las seis páginas de Ajustes con lo técnico plegado en «Avanzado», selector de codificador compartido en Transmisión y Grabación, y bloqueo selectivo solo de Transmisión, Grabación y Video durante la sesión.
+- **Etapa 5:** chat de solo lectura y las 4 alertas nativas de Twitch (seguidor, suscripción/regalada, raid y bits) por EventSub `wss://` (`schannel` + `tungstenite`) con inicio de sesión OAuth Device Code y tokens cifrados con DPAPI.
+- **Etapa 6:** vista previa apagada en la ventanita, redibujado tranquilo (`1 s`), módulo `src/perf.rs` (calidad recomendada, chequeo de subida con 20 % de margen, calidad adaptable y detección de CPU), prioridad alta al grabar (opcional) y aviso en Preparar cuando se codifica por procesador.
 
 ### Cambiado
 
 - El README, los documentos y las plantillas del repositorio son de Mirilla.
+- Reestructuración interna (**Etapa 2.5**): se extrajeron `src/app/settings_ui.rs` y `src/app/widgets.rs` desde `src/app.rs`.
+
+### Quitados
+
+- **Etapa 1:** código y dependencias de Linux, TikTok LIVE, celular como fuente (RTMP local, `scrcpy`, UxPlay, QR), Kick, Facebook Live, servidor personalizado, fuentes de navegador, buscador de tipografías, mejora de resolución, desenfoque de movimiento, perfiles, iniciar repetición al abrir, grabar con ajustes de transmisión, opción de apagar «ocultarse de la captura» e idiomas distintos de español e inglés.
 
 ---
 

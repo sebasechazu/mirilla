@@ -48,34 +48,28 @@ transmisión. Va a tener:
 
 ## En qué estado está
 
-El proyecto recién arranca. El código de hoy es el de [RustKam](https://github.com/IbnkbarProject/RustKam)
-1.1.0, el programa en el que se basa, y todavía no tiene cambios. Por eso, al abrirlo, la ventana,
-el ícono y el ejecutable siguen diciendo RustKam.
+Mirilla ya tiene implementadas las **Etapas 0 a 6** del [plan](PRODUCT.md#plan-por-etapas) y compila y pasa todas las pruebas en Windows vía CI. Todavía **no hay versión publicada**: falta validar con juegos reales, anti-trampas y firmar el ejecutable y el instalador ([checklist](docs/etapa-7-checklist.md)).
 
 | | Estado |
 | --- | --- |
-| Grabar la pantalla, una ventana o la cámara | Heredado |
-| Transmitir por RTMP o RTMPS, también a varios destinos | Heredado |
-| Escenas, mezclador de audio, repetición instantánea y atajos globales | Heredado |
-| Codificar con la placa de video (H.264, HEVC y AV1) | Heredado |
-| Ocultar la ventana principal de la captura mientras grabás o transmitís | Heredado |
-| Nombre, ícono e instalador propios en el programa | Planeado |
-| Sacar TikTok LIVE y el celular como fuente | Planeado: hoy siguen en el código |
-| Sacar el código de Linux (solo Windows) | Planeado: hoy sigue en el código |
-| Sacar el buscador de tipografías y la mejora de resolución después de grabar | Planeado: hoy siguen en el código |
-| Transmitir solo a Twitch y YouTube, sin Kick, Facebook Live ni servidor personalizado | Planeado: hoy siguen en el código |
-| Sacar las fuentes de navegador y dibujar las alertas de Twitch | Planeado |
-| Dejar solo español e inglés | Planeado: hoy tiene 12 idiomas |
-| La pantalla para preparar y la ventanita flotante | Planeado: por ahora son una maqueta |
-
-Todavía no hay versiones para descargar.
+| Grabar la pantalla, una ventana o la cámara | Hecho |
+| Transmitir a Twitch y YouTube (también a varios destinos) | Hecho |
+| Escenas, mezclador de audio, repetición instantánea y atajos globales | Hecho |
+| Codificar con la placa de video (H.264, HEVC y AV1) | Hecho |
+| Nombre, ícono, colores e instalador propios de Mirilla | Hecho |
+| Chequeo de Windows 10 versión 2004+ (build 19041) o Windows 11 | Hecho |
+| Solo Windows, sin Linux, TikTok LIVE, celular, Kick, Facebook, personalizado, navegador, buscador de tipografías, upscale, desenfoque, perfiles ni otros idiomas | Hecho |
+| Pantalla de preparar y ventanita flotante (tirita con controles y chat) | Hecho (falta prueba con juegos reales) |
+| Ajustes reorganizados en 6 páginas con «Avanzado» plegado y codificador compartido | Hecho |
+| Chat y 4 alertas de Twitch por EventSub `wss://` (Device Code) | Hecho (falta prueba con Client ID real) |
+| Vista previa apagada en ventanita, prioridad al grabar, aviso CPU y calidad adaptable | Hecho (falta medir en juegos reales) |
+| Pruebas con juegos/anti-trampas y firma del instalador | Pendiente ([Etapa 7](docs/etapa-7-checklist.md)) |
 
 ## Requisitos
 
-- Windows 10 versión 2004 o más nuevo, o Windows 11, de 64 bits.
+- Windows 10 versión 2004 (compilación 19041) o más nuevo, o Windows 11, de 64 bits.
 - Se recomienda una placa con codificador por hardware (NVIDIA NVENC, Intel Quick Sync o AMD AMF).
   Sin eso, el programa codifica con el procesador y usa mucha más CPU.
-- Microsoft Edge, para las fuentes de navegador, hasta que se saquen.
 
 ## Compilarlo
 
