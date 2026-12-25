@@ -19,6 +19,16 @@ Mirilla apunta a mantenerse simple y liviana, solo para Windows y en español e 
 plataformas externas fuera de Twitch y YouTube, fuentes de navegador, celular como fuente ni
 perfiles complejos.
 
+## Ramas y versiones
+
+- `main` es la versión estable. Cada push publica una versión nueva en
+  [Releases](https://github.com/sebasechazu/mirilla/releases), salvo que solo cambie documentación.
+- Lo que está en prueba va en una rama aparte, con su pull request. La CI deja ahí el instalador y el portable para
+  probarlos, en el artefacto `mirilla-windows-x64`. Se une a `main` cuando ya se probó.
+- El número sale solo: si la versión de `Cargo.toml` ya se publicó, sube el último número (0.1.0, 0.1.1, 0.1.2…). Para pasar
+  a la 0.2.0, cambiala en `Cargo.toml` y `Cargo.lock`.
+- Las notas son la sección de esa versión en `CHANGELOG.md`. Si no hay, GitHub las arma con los cambios.
+
 ## Mandar un cambio
 
 - Un solo tema por pull request. Contá qué cambia, por qué, cómo lo probaste y qué no pudiste probar.

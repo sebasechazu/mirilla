@@ -2,9 +2,9 @@
 
 ## Avisar de una vulnerabilidad
 
-No cuentes los detalles en un issue público. Abrí un
-[issue](https://github.com/sebasechazu/mirilla/issues/new) que diga solo que encontraste un problema
-de seguridad y pedí un contacto privado. Los detalles van después, por ese medio.
+No cuentes los detalles en un issue público. Mandalos con
+[este formulario privado](https://github.com/sebasechazu/mirilla/security/advisories/new), que solo ve quien mantiene el
+proyecto.
 
 Ahí contá el commit que usaste, tu versión de Windows, los pasos y qué podría lograr un atacante. El
 proyecto se mantiene en ratos libres, así que no hay un plazo prometido para la respuesta.

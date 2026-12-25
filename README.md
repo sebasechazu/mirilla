@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#descargar"><b>Descargar</b></a> ·
+  <a href="https://github.com/sebasechazu/mirilla/releases/latest"><b>Descargar para Windows</b></a> ·
   <a href="https://sebasechazu.github.io/mirilla/">Sitio web</a> ·
   <a href="CHANGELOG.md">Novedades</a> ·
   <a href="https://github.com/sebasechazu/mirilla/issues">Avisar de un error</a>
@@ -34,9 +34,13 @@ silenciar el micrófono.
 
 ## Descargar
 
-La primera versión, la 0.1.0 de prueba, está por salir en [Releases](https://github.com/sebasechazu/mirilla/releases). Va a haber un
-instalador, que no pide permisos de administrador, y un `.zip` portable. Mientras tanto, podés
-[compilarla](#compilarla).
+En la **[última versión](https://github.com/sebasechazu/mirilla/releases/latest)** hay dos archivos para elegir:
+
+- **Instalador** (`.msi`, recomendado): se instala para tu usuario, sin permisos de administrador.
+- **Portable** (`.zip`): lo descomprimís y abrís `mirilla.exe`.
+
+Todavía no está firmada, así que Windows puede mostrar «Windows protegió su PC». Para abrirla, tocá **Más información** y
+después **Ejecutar de todas formas**.
 
 **Necesitás** Windows 10 versión 2004 o más nuevo, o Windows 11, de 64 bits. Conviene tener una placa de video que codifique
 (NVIDIA, AMD o Intel, también las integradas). Sin eso el video lo arma el procesador, y el juego puede andar más lento.

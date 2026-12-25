@@ -7,7 +7,7 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 
 ## [0.1.0] - 2026-12-25
 
-Primera versión pública de Mirilla, de prueba. Es para Windows de 64 bits: Windows 10 versión 2004 o más nuevo, o Windows 11.
+Primera versión pública de Mirilla. Es para Windows de 64 bits: Windows 10 versión 2004 o más nuevo, o Windows 11.
 
 ### Qué trae
 
@@ -24,8 +24,7 @@ Primera versión pública de Mirilla, de prueba. Es para Windows de 64 bits: Win
 
 - **Windows puede avisar al abrirla**, porque los archivos todavía no están firmados. Si aparece «Windows protegió su PC», tocá **Más información** y después **Ejecutar de todas formas**. Bajala solo de esta página.
 - **No se probó con juegos que tengan anti-trampas.** No sabemos cómo reaccionan a una ventana que se oculta de la captura.
-- **El chat y las alertas de Twitch no se probaron con una cuenta real.** Piden crear antes un ID de cliente propio, gratis, en Twitch ([cómo](https://github.com/sebasechazu/mirilla#el-chat-de-twitch)).
+- **El chat y las alertas de Twitch pueden no conectar, y no se probaron con una cuenta real.** El arreglo está en prueba. Piden crear antes un ID de cliente propio, gratis, en Twitch ([cómo](https://github.com/sebasechazu/mirilla#el-chat-de-twitch)).
 - La ventanita se ve sobre juegos en «ventana sin bordes», no en pantalla completa exclusiva.
-- «Buscar versiones nuevas» todavía no encuentra las versiones de prueba, como esta.
 
 [0.1.0]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.0
