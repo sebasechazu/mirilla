@@ -297,6 +297,86 @@ pub(super) fn settings_page(
             grid("video").show(ui, |ui| {
                 output_ui::video_rows(ui, c, source);
             });
+            ui.add_space(10.0);
+            group_title(ui, tr!("Calidad recomendada (Probar mi PC)", "Recommended Quality (Test My PC)"));
+            let catalog = output_ui::encoder_catalog(ui.ctx());
+            let upload_id = egui::Id::unique("mirilla_test_upload_kbps");
+            let mut upload_kbps = ui.data(|d| d.get_temp::<u32>(upload_id).unwrap_or(0));
+            let targets = 1 + c.stream.extra_targets.iter().filter(|t| t.enabled).count();
+            inset_frame().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                match catalog {
+                    None => {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label(tr!("Detectando placa de video y codificadores…", "Detecting GPU and encoders…"));
+                        });
+                    }
+                    Some(cat) => {
+                        let has_hw = cat
+                            .encoders(crate::config::VideoCodec::H264, c.gpu_adapter)
+                            .iter()
+                            .any(|e| e.hardware);
+                        let hw_msg = if has_hw {
+                            RichText::new(tr!("Codificador por hardware detectado (GPU).", "Hardware encoder detected (GPU).")).small().color(GREEN)
+                        } else {
+                            RichText::new(tr!("Sin codificador por hardware: se recomienda 720p a 30 fps.", "No hardware encoder: 720p at 30 fps is recommended.")).small().color(AMBER)
+                        };
+                        ui.label(hw_msg);
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            ui.label(tr!("Tu subida (opcional):", "Your upload (optional):"));
+                            ui.add(egui::DragValue::new(&mut upload_kbps).range(0..=100_000).speed(100).suffix(" kbps"));
+                            if upload_kbps == 0 {
+                                ui.label(RichText::new(tr!("(0 = sin límite)", "(0 = omit)")).small().color(TEXT_FAINT));
+                            }
+                        });
+                        ui.data_mut(|d| d.insert_temp(upload_id, upload_kbps));
+                        let measured = (upload_kbps > 0).then_some(upload_kbps);
+                        if let Some(up) = measured {
+                            let check = crate::perf::check_upload_sufficient(up, c.stream.video_bitrate_kbps, targets);
+                            let (msg, color) = if check.enough {
+                                (
+                                    tr!(
+                                        "Tu subida ({} kbps) alcanza para {} destino(s) (mínimo {} kbps con margen).",
+                                        "Your upload ({} kbps) is enough for {} target(s) (minimum {} kbps with headroom).",
+                                        check.measured_kbps,
+                                        targets,
+                                        check.required_kbps
+                                    ),
+                                    GREEN,
+                                )
+                            } else {
+                                (
+                                    tr!(
+                                        "Tu subida ({} kbps) puede quedarse corta para {} destino(s) (se recomiendan {} kbps).",
+                                        "Your upload ({} kbps) may be too low for {} target(s) ({} kbps recommended).",
+                                        check.measured_kbps,
+                                        targets,
+                                        check.required_kbps
+                                    ),
+                                    AMBER,
+                                )
+                            };
+                            ui.label(RichText::new(msg).small().color(color));
+                        }
+                        let rec = crate::perf::recommend_quality(has_hw, measured, targets);
+                        ui.add_space(4.0);
+                        let apply_label = tr!(
+                            "Aplicar recomendada: {} · {} fps · {} kbps",
+                            "Apply recommended: {} · {} fps · {} kbps",
+                            rec.resolution.label(),
+                            rec.fps,
+                            rec.bitrate_kbps
+                        );
+                        if ui.button(apply_label).clicked() {
+                            c.resolution = rec.resolution;
+                            c.fps = rec.fps;
+                            c.stream.video_bitrate_kbps = rec.bitrate_kbps;
+                        }
+                    }
+                }
+            });
             ui.add_space(8.0);
             egui::CollapsingHeader::new(tr!("Avanzado", "Advanced"))
                 .id_salt("video_advanced")

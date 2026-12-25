@@ -215,13 +215,23 @@ impl App {
         if self.picking_region {
             return Composition::capture_only(canvas, None, false, None);
         }
+        let active = self.is_session_active();
+        let live_alert = if active {
+            self.twitch_state.current_alert(Instant::now()).map(crate::twitch::AlertKind::title_and_body)
+        } else {
+            Some((
+                tr!("Nuevo seguidor", "New follower"),
+                tr!("ejemplo_viewer te empezó a seguir", "example_viewer just followed you").to_owned(),
+            ))
+        };
+        let alert_ref = live_alert.as_ref().map(|(t, b)| (*t, b.as_str()));
         let (config, ui) = (&self.config, &mut self.scene_ui);
         let scene = config.scene();
         ui.overlays.poll_files(&scene.items, Instant::now());
         let all: HashSet<u64> = config.scenes.iter().flat_map(|s| &s.items).map(|i| i.id).collect();
         ui.overlays.retain(&all);
         let overlays = &mut ui.overlays;
-        scene.composition(canvas, |item| overlays.bitmap(item, canvas.1))
+        scene.composition(canvas, |item| overlays.bitmap(item, canvas.1, alert_ref))
     }
 
     /// Tells the session what to draw when the scene changed (an item moved, a text file changed…).
@@ -246,6 +256,12 @@ impl App {
         }
         if self.config.scene().items.iter().any(|i| matches!(&i.kind, LayerKind::Text(t) if matches!(t.source, TextSource::File(_)))) {
             ctx.request_repaint_after(TEXT_FILE_POLL);
+        }
+        if self.is_session_active()
+            && !self.twitch_state.alerts.is_empty()
+            && self.config.scene().items.iter().any(|i| matches!(&i.kind, LayerKind::Alerts))
+        {
+            ctx.request_repaint_after(std::time::Duration::from_millis(500));
         }
     }
 
@@ -573,6 +589,7 @@ impl App {
                 TextSource::Static(text) => text.lines().next().unwrap_or_default().to_owned(),
                 TextSource::File(path) => path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
             },
+            LayerKind::Alerts => String::new(),
         };
         if detail.is_empty() { kind.to_owned() } else { format!("{kind}  ·  {detail}") }
     }
@@ -667,7 +684,7 @@ impl App {
             #[cfg_attr(not(windows), allow(unused_mut))]
             let mut app_choice: Option<String> = None;
             #[cfg_attr(not(windows), allow(unused_mut))]
-            let mut new_layer = None;
+            let mut new_layer: Option<u8> = None;
             let add = tool_menu(ui, Tool::Plus, |ui| {
                 let mut chosen = None;
                 #[cfg(windows)]
@@ -698,17 +715,18 @@ impl App {
                         }
                     }
                 });
-                // Images and texts are drawn by the compositor, on Windows.
-                #[cfg(windows)]
-                {
-                    if ui.button(tr!("Imagen", "Image")).clicked() {
-                        new_layer = Some(true);
-                        ui.close();
-                    }
-                    if ui.button(tr!("Texto", "Text")).clicked() {
-                        new_layer = Some(false);
-                        ui.close();
-                    }
+                // Images, texts and native Twitch alerts are drawn by the compositor.
+                if ui.button(tr!("Imagen", "Image")).clicked() {
+                    new_layer = Some(1);
+                    ui.close();
+                }
+                if ui.button(tr!("Texto", "Text")).clicked() {
+                    new_layer = Some(2);
+                    ui.close();
+                }
+                if ui.button(tr!("Alertas de Twitch", "Twitch Alerts")).clicked() {
+                    new_layer = Some(3);
+                    ui.close();
                 }
                 #[cfg(windows)]
                 ui.menu_button(tr!("Captura de audio de aplicación", "Application Audio Capture"), |ui| {
@@ -750,7 +768,7 @@ impl App {
                 ui.close();
             }
             match new_layer {
-                Some(true) => {
+                Some(1) => {
                     let file = rfd::FileDialog::new().add_filter(tr!("Imágenes (PNG, JPG, WebP, BMP)", "Images (PNG, JPG, WebP, BMP)"), crate::overlay::IMAGE_EXTENSIONS).pick_file();
                     if let Some(path) = file
                         && let Some(id) = self.add_item(LayerKind::Image(ImageItem { path }), Transform::at(0.05, 0.05, 0.3, 0.3))
@@ -758,13 +776,18 @@ impl App {
                         self.scene_ui.properties = Some(id);
                     }
                 }
-                Some(false) => {
+                Some(2) => {
                     let text = TextItem { source: TextSource::Static(tr!("Texto", "Text").to_owned()), ..TextItem::default() };
                     if let Some(id) = self.add_item(LayerKind::Text(text), Transform::at(0.05, 0.05, 0.3, 0.1)) {
                         self.scene_ui.properties = Some(id);
                     }
                 }
-                None => {}
+                Some(3) => {
+                    if let Some(id) = self.add_item(LayerKind::Alerts, Transform::at(0.32, 0.06, 0.36, 0.12)) {
+                        self.scene_ui.properties = Some(id);
+                    }
+                }
+                _ => {}
             }
             let selected = self.scene_ui.selected.filter(|&id| self.config.scene().find(id).is_some());
             if tool_button(ui, Tool::Minus, selected.is_some()).on_hover_text(tr!("Quitar fuente", "Remove source")).clicked()
@@ -850,7 +873,7 @@ impl App {
                 let fill = w.fill.unwrap_or_default();
                 w.fill = Some(arranged(fill, how, content, (cw, ch)));
             }
-            LayerKind::Text(_) => {
+            LayerKind::Text(_) | LayerKind::Alerts => {
                 // Drawn at its own size: only where it is changes.
                 let (tw, th) = layer.map_or((0.0, 0.0), |l| (l.rect.w / cw, l.rect.h / ch));
                 let (x, y) = match how {
@@ -930,7 +953,7 @@ impl App {
                             });
                             ui.end_row();
                         }
-                        if !matches!(item.kind, LayerKind::Webcam(_) | LayerKind::Text(_)) {
+                        if !matches!(item.kind, LayerKind::Webcam(_) | LayerKind::Text(_) | LayerKind::Alerts) {
                             ui.label(tr!("Tamaño", "Size"));
                             ui.horizontal(|ui| {
                                 percent_in(ui, &mut item.transform.w, SIZE_RANGE);
@@ -988,6 +1011,14 @@ impl App {
                                 ui.end_row();
                             }
                             LayerKind::Text(t) => text_fields(ui, t),
+                            LayerKind::Alerts => {
+                                ui.label(tr!("Alertas", "Alerts"));
+                                ui.label(RichText::new(tr!(
+                                    "Muestra seguidores, suscripciones, bits y raids de Twitch directamente en el video, sin fuentes de navegador.",
+                                    "Displays Twitch follows, subscriptions, bits and raids directly on stream without browser sources."
+                                )).small().color(TEXT_SECONDARY));
+                                ui.end_row();
+                            }
                         }
                         if !item.locked {
                             ui.label(tr!("Transformar", "Transform"));
@@ -1161,6 +1192,10 @@ impl App {
                     t.font_size = (font_size * to.h / from.h.max(1.0)).clamp(6.0, 512.0);
                 }
                 let (x, y) = if resize.is_some() { (to.x / cw, to.y / ch) } else { (transform.x + moved.x / cw, transform.y + moved.y / ch) };
+                item.transform = Transform { x, y, ..transform }.clamped();
+            }
+            LayerKind::Alerts => {
+                let (x, y) = (transform.x + moved.x / cw, transform.y + moved.y / ch);
                 item.transform = Transform { x, y, ..transform }.clamped();
             }
             _ => item.transform = moved_box(transform, resize, moved, (cw, ch), keep_aspect),

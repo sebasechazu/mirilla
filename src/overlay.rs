@@ -492,9 +492,9 @@ impl OverlayCache {
         changed
     }
 
-    /// The picture of an image or text item on a canvas `canvas_height` pixels high, made now if
-    /// what it shows changed.
-    pub fn bitmap(&mut self, item: &SceneItem, canvas_height: u32) -> Option<Arc<Bitmap>> {
+    /// The picture of an image, text or Twitch alerts item on a canvas `canvas_height` pixels high,
+    /// made now if what it shows changed.
+    pub fn bitmap(&mut self, item: &SceneItem, canvas_height: u32, active_alert: Option<(&str, &str)>) -> Option<Arc<Bitmap>> {
         let (key, make): (String, Box<dyn FnOnce() -> Result<Bitmap, String>>) = match &item.kind {
             LayerKind::Image(image) => {
                 let path = image.path.clone();
@@ -513,10 +513,28 @@ impl OverlayCache {
                         }
                     }
                 };
-                // With the fonts' generation: a font arriving (downloaded, imported) or leaving
-                // changes how the same name draws.
                 let key = format!("text:{look:?}:{content:?}");
                 (key, Box::new(move || draw_text(&content?, &look)))
+            }
+            LayerKind::Alerts => {
+                let (title, body) = active_alert?;
+                let k = canvas_height as f32 / REFERENCE_HEIGHT;
+                let look = TextLook {
+                    size: (30.0 * k).clamp(12.0, 128.0),
+                    font_family: face_name(""),
+                    bold: true,
+                    italic: false,
+                    color: [244, 248, 245, 255],
+                    outline: (1.5 * k).clamp(0.0, 6.0),
+                    outline_color: [9, 35, 38, 255],
+                    shadow: true,
+                    background: Some([15, 59, 64, 238]),
+                    padding: (18.0 * k).clamp(6.0, 80.0),
+                    align: crate::scene::TextAlign::Center,
+                };
+                let content = format!("★ {title}\n{body}");
+                let key = format!("alert:{canvas_height}:{content}");
+                (key, Box::new(move || draw_text(&content, &look)))
             }
             _ => return None,
         };
@@ -829,29 +847,29 @@ mod tests {
             transform: Default::default(),
             kind: LayerKind::Text(TextItem { source: TextSource::Static("Live".into()), ..TextItem::default() }),
         };
-        let a = cache.bitmap(&item, 1080).unwrap();
-        let b = cache.bitmap(&item, 1080).unwrap();
+        let a = cache.bitmap(&item, 1080, None).unwrap();
+        let b = cache.bitmap(&item, 1080, None).unwrap();
         assert_eq!(a.id, b.id, "kept");
-        let small = cache.bitmap(&item, 720).unwrap();
+        let small = cache.bitmap(&item, 720, None).unwrap();
         assert!(small.id != a.id && small.height < a.height, "made at the canvas' size");
         if let LayerKind::Text(t) = &mut item.kind {
             t.source = TextSource::Static("Live now".into());
         }
-        assert!(cache.bitmap(&item, 720).unwrap().width > small.width);
+        assert!(cache.bitmap(&item, 720, None).unwrap().width > small.width);
         // Another font, italic, or a font arriving: drawn again.
-        let now = cache.bitmap(&item, 720).unwrap();
+        let now = cache.bitmap(&item, 720, None).unwrap();
         if let LayerKind::Text(t) = &mut item.kind {
             t.font_family = "Consolas".into();
         }
-        let consolas = cache.bitmap(&item, 720).unwrap();
+        let consolas = cache.bitmap(&item, 720, None).unwrap();
         assert_ne!(consolas.id, now.id);
         if let LayerKind::Text(t) = &mut item.kind {
             t.italic = true;
         }
-        let italic = cache.bitmap(&item, 720).unwrap();
+        let italic = cache.bitmap(&item, 720, None).unwrap();
         assert_ne!(italic.id, consolas.id);
         let missing = SceneItem { id: 10, kind: LayerKind::Image(crate::scene::ImageItem { path: "no such file.png".into() }), ..item };
-        assert!(cache.bitmap(&missing, 720).is_none());
+        assert!(cache.bitmap(&missing, 720, None).is_none());
         assert!(cache.error(10).is_some());
     }
 }
