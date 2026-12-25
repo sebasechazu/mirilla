@@ -2086,14 +2086,20 @@ impl App {
         self.last_stream_drops = current_drops;
         let now = Instant::now();
         let next_kbps = if new_drops { ab.on_congestion(now) } else { ab.on_stable(now) };
-        if let Some(kbps) = next_kbps
-            && let Some(session) = self.active_session()
-            && let Some(enc) = session.shared.encoder.lock().unwrap().as_ref()
-        {
-            enc.set_bitrate(kbps.saturating_mul(1000));
-            self.diag.log(format!("Bitrate adaptable -> {kbps} kbps"));
-            if let Some(s) = &mut self.diag.session {
-                s.record_adaptive_change(kbps);
+        if let Some(kbps) = next_kbps {
+            let applied = if let Some(session) = self.active_session()
+                && let Some(enc) = session.shared.encoder.lock().unwrap().as_ref()
+            {
+                enc.set_bitrate(kbps.saturating_mul(1000));
+                true
+            } else {
+                false
+            };
+            if applied {
+                self.diag.log(format!("Bitrate adaptable -> {kbps} kbps"));
+                if let Some(s) = &mut self.diag.session {
+                    s.record_adaptive_change(kbps);
+                }
             }
         }
     }
@@ -2135,12 +2141,12 @@ impl App {
             s.encoded_frames = encoded;
             s.lagged_frames = lagged;
             s.dropped_frames = dropped;
-            s.last_output_fps = fps;
+            s.last_output_fps = fps.map(|f| f as f32);
             if let Some(name) = enc_name {
                 s.is_software_encoder = crate::perf::is_software_encoder(&name);
                 s.encoder = Some(name);
             }
-            s.record_sample(cpu, mem);
+            s.record_sample(cpu as f32, mem);
         }
     }
 
