@@ -25,7 +25,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Resolve version
@@ -38,14 +38,14 @@ jobs:
           rustup toolchain install stable --profile minimal --component clippy
           rustup default stable
           rustc -V
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Test
         run: cargo test --locked
         env:
           # Las pruebas de src/app/captura.rs dejan ahí cómo se ve cada pantalla.
           MIRILLA_SHOTS: ${{ github.workspace }}\capturas
           CARGO_PROFILE_TEST_OPT_LEVEL: 1
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mirilla-capturas
           path: capturas/*.png
@@ -53,7 +53,9 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Install cargo-deny
-        uses: taiki-e/install-action@cargo-deny
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
+        with:
+          tool: cargo-deny
       - name: Check dependencies and licenses
         run: cargo deny check
       - name: Release build
@@ -87,7 +89,7 @@ jobs:
           Remove-Item $upgradeMsi -Force -ErrorAction SilentlyContinue
           Compress-Archive -Path 'dist\mirilla.exe','dist\LICENSE','dist\THIRD-PARTY-LICENSES.html' -DestinationPath "release\mirilla-$ver-portable-windows-x64.zip" -Force
           Copy-Item 'target\release\mirilla.exe' 'release\mirilla.exe' -Force
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mirilla-windows-x64
           path: |
