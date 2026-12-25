@@ -15,7 +15,7 @@ use super::settings_ui::advanced_id;
 use super::*;
 use crate::config::Destination;
 use crate::scene::{CaptureItem, IdSource, LayerKind, Scene, TextItem, TextSource, Transform, WebcamItem};
-use crate::twitch::{AlertKind, ChatMessage};
+use crate::twitch::{AlertKind, ChatMessage, SignIn};
 
 /// Una imagen en memoria, con el color ya multiplicado por su opacidad, como lo mezcla egui.
 struct Picture {
@@ -311,6 +311,32 @@ fn captura_de_los_ajustes() {
             find(&texts, "Ajustes");
         }
     }
+    // Conectar el chat de Twitch, paso por paso, y en vivo.
+    stage.ctx.data_mut(|d| d.insert_temp(advanced_id(SettingsPage::Stream), false));
+    let mut twitch = |app: &mut App, name: &str, wanted: &[&str]| {
+        app.settings = Some(SettingsDialog { draft: app.config.clone(), page: SettingsPage::Stream, capturing: None, shown_keys: [false; 2], source: None });
+        let texts = big(&mut stage, app, PAGE, &format!("ajustes-twitch-{name}"));
+        let mut right = 0.0;
+        for text in wanted {
+            let rect = find(&texts, text);
+            assert!(rect.max.x < PAGE.x - 140.0 && rect.max.y < PAGE.y - 60.0, "«{text}» fits: {rect:?}");
+            // Los del renglón van en este orden, sin taparse.
+            assert!(rect.min.x > right, "«{text}» covers what is before it: {rect:?}");
+            right = rect.max.x;
+        }
+        texts
+    };
+    twitch(&mut app, "conectar", &["Chat y alertas", "Conectar"]);
+    app.twitch_state.sign_in = SignIn::Asking;
+    twitch(&mut app, "pidiendo", &["Chat y alertas", "Conectando…"]);
+    app.twitch_state.sign_in = SignIn::Waiting { code: "WWWWMMMM".into(), page: String::new() };
+    let waiting = twitch(&mut app, "codigo", &["Chat y alertas", "WWWWMMMM", "Copiar", "Cancelar"]);
+    find(&waiting, "Abrir la página de Twitch otra vez");
+    app.twitch_state.sign_in = SignIn::Failed("Se venció el código. Pedí otro.".into());
+    let failed = twitch(&mut app, "error", &["Chat y alertas", "Reintentar"]);
+    find(&failed, "Se venció el código. Pedí otro.");
+    (app.config.twitch.login, app.config.twitch.user_id, app.config.twitch.access_token) = ("lucho_mdz".into(), "1".into(), "a".into());
+    twitch(&mut app, "conectado", &["Chat y alertas", "Conectado como lucho_mdz", "Desconectar"]);
     app.settings = None;
     app.audio_filters = Some(ChannelId::Mic);
     big(&mut stage, &mut app, PAGE, "ventana-filtros");
@@ -363,6 +389,7 @@ fn captura_de_la_ventanita() {
         say("agus.dev", "Buenísimo cómo se ve"),
     ]
     .into();
+    let nobody = std::collections::VecDeque::new();
     let names: Vec<String> = ["Jugando", "Charla"].map(String::from).into();
     let alert = AlertKind::Follow { user: "meli_juega".into() };
     let mut view = BarView {
@@ -380,6 +407,7 @@ fn captura_de_la_ventanita() {
         active_scene: 0,
         chat_messages: &messages,
         chat_hint: "",
+        chat_missing: false,
         current_alert: None,
     };
     let mut state = OverlayState::new([1.0, 0.0]);
@@ -400,6 +428,11 @@ fn captura_de_la_ventanita() {
     view.notice = Some("Placa al límite: limitá el juego a 60 fps".into());
     view.current_alert = Some(&alert);
     bar(&mut stage, &mut state, &view, "ventanita-escenas-y-aviso");
+    // Sin cuenta conectada, el chat ofrece conectarla.
+    (view.chat_messages, view.chat_hint, view.chat_missing, view.current_alert) = (&nobody, "El chat de Twitch no está conectado", true, None);
+    (state.scenes_open, state.controls_open) = (false, false);
+    bar(&mut stage, &mut state, &view, "ventanita-chat-sin-conectar");
+    (view.chat_messages, view.chat_missing, state.controls_open) = (&messages, false, true);
     (state.scenes_open, state.chat_open, state.asking_to_end) = (false, false, true);
     bar(&mut stage, &mut state, &view, "ventanita-terminar");
     state.place = [0.0, 1.0];

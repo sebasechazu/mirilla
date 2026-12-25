@@ -61,6 +61,18 @@ Lo que sigue se leyó en la documentación oficial el 24/12/2026. No se probó n
 | Límite | [Por usuario](https://dev.twitch.tv/docs/eventsub/manage-subscriptions/): que la use más gente no lo gasta | [10.000 unidades por día](https://developers.google.com/youtube/v3/determine_quota_cost) para todo el programa, a 5 por pedido |
 | Clave secreta | [No hace falta](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/) en un programa registrado como público | Google avisa que un programa de escritorio [no puede guardar secretos](https://developers.google.com/youtube/data/live/guides/auth/installed-apps) |
 
+#### La cuenta de Twitch
+
+- Mirilla está registrada en Twitch como aplicación pública, y su ID va en el programa (`CLIENT_ID` en `src/twitch.rs`).
+  Quien publique su propia versión tiene que [registrar la suya](https://dev.twitch.tv/console/apps) y cambiarlo. Para
+  probar otro sin compilar está **Ajustes › Transmisión › Avanzado › ID propio de Twitch**.
+- Al tocar **Conectar** se abre Twitch en el navegador, y Mirilla muestra un código para comparar. No ve la contraseña.
+- El permiso se renueva solo. Si Twitch lo da por terminado (se quitó desde la cuenta, o pasaron 30 días sin usarla),
+  Mirilla avisa y ofrece conectar de nuevo.
+- Si la conexión se corta, vuelve a intentar cada vez más espaciado, hasta una vez por minuto.
+- Se puede conectar también en vivo. La página de Twitch sí la ve el público si se transmite la pantalla entera, y
+  Mirilla lo avisa.
+
 #### Para cuánta gente alcanza YouTube
 
 Es una estimación: supone que cada pedido y cada reapertura cuestan 5 unidades. La documentación no aclara

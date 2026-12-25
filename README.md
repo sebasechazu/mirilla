@@ -97,13 +97,9 @@ Andan con el juego adelante y se cambian en **Ajustes › Atajos**.
 
 ## El chat de Twitch
 
-Por ahora hace falta un ID de cliente propio, que es gratis y se crea una sola vez:
-
-1. En la [consola de Twitch](https://dev.twitch.tv/console/apps), registrá una aplicación con un nombre que nadie haya usado,
-   `http://localhost` como dirección de redirección y tipo de cliente **Público**. Twitch pide tener activada la
-   verificación en dos pasos.
-2. Copiá el **ID de cliente** y pegalo en **Ajustes › Transmisión › Chat y alertas**.
-3. Tocá **Conectar** y escribí en Twitch el código que te muestra Mirilla.
+1. En **Ajustes › Transmisión › Chat y alertas**, tocá **Conectar**. Se abre Twitch en tu navegador.
+2. Entrá con tu cuenta, fijate que el código sea el que muestra Mirilla y aceptá.
+3. En Ajustes queda «Conectado como» y tu usuario. Los mensajes y las alertas aparecen cuando transmitís a Twitch.
 
 El chat es solo para leer. El de YouTube todavía no está, aunque sí podés transmitir ahí.
 

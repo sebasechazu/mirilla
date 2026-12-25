@@ -16,7 +16,7 @@ Primera versión pública de Mirilla. Es para Windows de 64 bits: Windows 10 ver
 - **Grabar** en MP4 con la placa de video (H.264, HEVC o AV1), con pausa, repetición instantánea y fotos.
 - **Escenas y fuentes:** pantalla, ventana o juego, cámara, imagen, texto y alertas de Twitch.
 - **Audio** de la PC, del micrófono y de programas sueltos, con filtros y varias pistas.
-- **Chat y alertas de Twitch**, solo para leer.
+- **Chat y alertas de Twitch**, solo para leer. Se conectan con un botón, desde Ajustes o desde el chat de la ventanita.
 - **Atajos de teclado** que andan con el juego adelante.
 - En español e inglés, con instalador o portable.
 
@@ -24,7 +24,7 @@ Primera versión pública de Mirilla. Es para Windows de 64 bits: Windows 10 ver
 
 - **Windows puede avisar al abrirla**, porque los archivos todavía no están firmados. Si aparece «Windows protegió su PC», tocá **Más información** y después **Ejecutar de todas formas**. Bajala solo de esta página.
 - **No se probó con juegos que tengan anti-trampas.** No sabemos cómo reaccionan a una ventana que se oculta de la captura.
-- **El chat y las alertas de Twitch pueden no conectar, y no se probaron con una cuenta real.** El arreglo está en prueba. Piden crear antes un ID de cliente propio, gratis, en Twitch ([cómo](https://github.com/sebasechazu/mirilla#el-chat-de-twitch)).
+- **El chat y las alertas de Twitch no se probaron con una cuenta real.**
 - La ventanita se ve sobre juegos en «ventana sin bordes», no en pantalla completa exclusiva.
 
 [0.1.0]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.0
