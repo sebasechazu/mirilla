@@ -653,7 +653,7 @@ struct Reader {
 
 impl Reader {
     fn run(mut self) {
-        let mut moved = None;
+        let mut moved: Option<(Box<Socket>, Duration)> = None;
         while !self.link.stopped() {
             let end = match moved.take() {
                 Some((ws, silence)) => self.listen(*ws, Some(silence)),
