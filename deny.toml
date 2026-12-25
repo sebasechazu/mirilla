@@ -25,6 +25,7 @@ allow = [
     "OFL-1.1",          # egui's bundled fonts
     "Ubuntu-font-1.0",  # egui's bundled fonts
     "Unicode-3.0",      # unicode-ident
+    "Unlicense",
     "Zlib",
 ]
 confidence-threshold = 0.9

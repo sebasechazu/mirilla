@@ -40,4 +40,4 @@ body:
     id: more
     attributes:
       label: Algo más
-      description: Capturas, una grabación corta o si pasa lo mismo en Mirilla 1.1.0. No pegues claves de transmisión.
+      description: Capturas, una grabación corta o cualquier detalle extra. No pegues claves de transmisión ni tokens.
