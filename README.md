@@ -105,8 +105,9 @@ El chat es solo para leer. El de YouTube todavía no está, aunque sí podés tr
 
 ## Qué falta probar
 
-- **Juegos con anti-trampas.** No sabemos cómo reaccionan a una ventana que se oculta de la captura.
-- **El chat y las alertas de Twitch** con una cuenta real.
+- **Más juegos con anti-trampas.** Con Valorant (Vanguard) anduvo sin problemas en una partida transmitida. De los demás no sabemos
+  cómo reaccionan a una ventana que se oculta de la captura.
+- **Las alertas de Twitch** con una cuenta real. El chat ya se probó y anda.
 - **El rendimiento** en PCs modestas y con placas de las tres marcas.
 
 Si la usás en alguno de esos casos, [contanos cómo te fue](https://github.com/sebasechazu/mirilla/issues). El informe de
