@@ -15,9 +15,9 @@ Para algo más grande que un arreglo chico, abrí primero un issue y contá qué
 nadie trabaja en algo que después no se puede sumar. Lo que ya está planificado está
 en [cambios.md](cambios.md).
 
-Hay partes que se van a sacar: TikTok LIVE, Kick, Facebook Live, el servidor personalizado, el celular como
-fuente, el buscador de tipografías, la mejora de resolución y los idiomas que no
-son español ni inglés. No conviene mandar mejoras para ellas.
+Mirilla apunta a mantenerse simple y liviana, solo para Windows y en español e inglés. No se suman
+plataformas externas fuera de Twitch y YouTube, fuentes de navegador, celular como fuente ni
+perfiles complejos.
 
 ## Mandar un cambio
 
@@ -33,8 +33,7 @@ son español ni inglés. No conviene mandar mejoras para ellas.
   comprobar una persona (captura, codificación, interfaz), contá qué probaste a mano.
 - Si toca la grabación o la transmisión, decí cuánto cuesta: CPU, memoria y tamaño del ejecutable,
   antes y después.
-- Los textos de la interfaz pasan por `tr!`, en español e inglés, y llevan traducción en cada tabla
-  de `src/i18n/`. Una prueba revisa que no falte ninguna.
+- Los textos de la interfaz pasan por `tr!("español", "english")` (definido en `src/i18n.rs`).
 - Lo que se note al usar el programa lleva una línea en [CHANGELOG.md](CHANGELOG.md), en
   *Sin publicar*.
 - La maqueta interactiva (`docs/maqueta.html`) muestra cómo se ve y cómo se usa Mirilla, y `docs/index.html` es la landing del proyecto. Lo que explica o documenta va en
@@ -46,4 +45,5 @@ son español ni inglés. No conviene mandar mejoras para ellas.
 Se acepta código escrito con ayuda de una IA, con las mismas condiciones: que lo hayas leído,
 compilado y probado, y que lo digas en el pull request.
 
-Al colaborar aceptás que tu aporte quede bajo la [licencia MIT](LICENSE).
+Al colaborar aceptás nuestro [Código de conducta](CODE_OF_CONDUCT.md) y que tu aporte quede bajo la
+[licencia MIT](LICENSE).
