@@ -379,7 +379,7 @@ footer {
     <div class="wrap hero-inner">
       <div class="badge">
         <span class="dot" aria-hidden="true"></span>
-        <span>Código abierto en Rust · Solo Windows 10/11 (x64)</span>
+        <span>Código abierto · Versión 0.1.0, de prueba · Windows 10 y 11</span>
       </div>
       <h1>Grabá y transmití tus juegos con <span>un solo monitor</span></h1>
       <p class="lead">
@@ -387,18 +387,16 @@ footer {
         y tu público no. Sin Electron, liviana y pensada para PCs modestas.
       </p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="https://github.com/sebasechazu/mirilla/releases">Ver descargas en GitHub</a>
-        <a class="btn btn-accent" href="maqueta.html">Probar maqueta interactiva</a>
+        <a class="btn btn-primary" href="https://github.com/sebasechazu/mirilla/releases/download/v0.1.0/mirilla-0.1.0-windows-x64.msi">Descargar para Windows</a>
+        <a class="btn btn-accent" href="maqueta.html">Probarla en el navegador</a>
         <a class="btn btn-ghost" href="https://github.com/sebasechazu/mirilla">Código fuente</a>
       </div>
 
       <figure class="shot-frame">
-        <a href="maqueta.html" aria-label="Abrir la maqueta interactiva de Mirilla">
-          <img src="images/mirilla-maqueta.jpg" width="860" alt="Vista de la ventanita flotante de Mirilla con el estado de grabación, controles y chat sobre un videojuego">
-        </a>
+        <img src="images/mirilla-pantalla-grande.png" width="1116" height="700" alt="La pantalla grande de Mirilla: vista previa del juego con la cámara, escenas, fuentes, audio y el botón para empezar a transmitir">
       </figure>
       <p class="shot-caption">
-        Vista de referencia de la ventanita flotante sobre el juego. La captura del juego pertenece a
+        Interfaz de Mirilla con datos de ejemplo. La imagen del juego es de
         <a href="https://github.com/sebasechazu/mirilla/blob/main/docs/CREDITOS.md">Veloren</a> (GPL-3.0).
       </p>
     </div>
@@ -460,7 +458,8 @@ footer {
           <p>
             Transmití a Twitch y YouTube (incluso en simultáneo). El chat y las alertas de Twitch
             (seguidores, subs, bits y raids) se conectan directo por EventSub WebSocket, sin
-            fuentes de navegador.
+            fuentes de navegador. El chat pide un
+            <a href="https://github.com/sebasechazu/mirilla#el-chat-de-twitch">ID de cliente gratis</a>.
           </p>
         </article>
         <article class="feature">
@@ -511,6 +510,7 @@ footer {
             <li><strong>Windows 10 versión 2004</strong> (compilación 19041) o superior, o <strong>Windows 11</strong>, de 64 bits.</li>
             <li>Placa de video con codificador por hardware (NVENC, Quick Sync o AMF) recomendada para no cargar el procesador.</li>
             <li>Para ver la ventanita encima del juego, jugá en modo <strong>«ventana sin bordes»</strong> (Mirilla avisa si detecta pantalla completa exclusiva).</li>
+            <li>Es una <strong>versión de prueba sin firmar</strong>: si Windows avisa al abrirla, tocá «Más información» y «Ejecutar de todas formas». Falta <a href="https://github.com/sebasechazu/mirilla#qué-falta-probar">probarla con juegos que tengan anti-trampas</a>.</li>
           </ul>
         </article>
         <article class="card">
@@ -531,7 +531,7 @@ footer {
 <footer>
   <div class="wrap footer-grid">
     <div>
-      <strong>Mirilla</strong> · Licencia MIT · Basada en
+      <strong>Mirilla</strong> · Licencia MIT · Parte del código viene de
       <a href="https://github.com/IbnkbarProject/RustKam">RustKam</a> y
       <a href="https://github.com/25Dark25/ObsLite">Obs Lite</a>.
     </div>

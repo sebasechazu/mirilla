@@ -6,76 +6,140 @@
 
 <p align="center">
   <b>Grabá y transmití tus juegos con un solo monitor.</b><br>
-  Los controles y el chat en una ventanita que ves vos y tu público no.
+  Los controles y el chat quedan en una ventanita que ves vos y tu público no.
 </p>
 
 <p align="center">
-  <a href="https://sebasechazu.github.io/mirilla/"><img src="docs/images/mirilla-maqueta.jpg" width="860" alt="Maqueta: la ventanita de Mirilla con la grabación, los controles y el chat, sobre un videojuego"></a>
+  <a href="https://github.com/sebasechazu/mirilla/releases/download/v0.1.0/mirilla-0.1.0-windows-x64.msi"><b>Descargar para Windows</b></a> ·
+  <a href="https://sebasechazu.github.io/mirilla/">Sitio web</a> ·
+  <a href="CHANGELOG.md">Novedades</a> ·
+  <a href="https://github.com/sebasechazu/mirilla/issues">Avisar de un error</a>
 </p>
 
 <p align="center">
-  <sub>Maqueta interactiva de referencia. La imagen del juego es de <a href="docs/CREDITOS.md">Veloren</a>.</sub>
+  <a href="https://github.com/sebasechazu/mirilla/actions/workflows/ci.yml"><img src="https://github.com/sebasechazu/mirilla/actions/workflows/ci.yml/badge.svg?branch=main" alt="Estado de las pruebas"></a>
 </p>
 
 <p align="center">
-  <a href="https://sebasechazu.github.io/mirilla/"><b>Sitio web</b></a> ·
-  <a href="https://sebasechazu.github.io/mirilla/maqueta.html"><b>Probar la maqueta interactiva</b></a>
+  <img src="docs/images/mirilla-pantalla-grande.png" width="860" alt="La pantalla grande de Mirilla: vista previa del juego con la cámara, escenas, fuentes, audio y el botón para empezar a transmitir">
 </p>
 
----
+<p align="center">
+  <sub>Interfaz de Mirilla con datos de ejemplo. La imagen del juego es de <a href="docs/CREDITOS.md">Veloren</a>.</sub>
+</p>
 
-## La idea
+Mirilla es un programa libre y gratuito para Windows que graba la pantalla y transmite a Twitch y YouTube. Está pensado
+para quien juega con un solo monitor: no hace falta salir del juego para saber si estás grabando, leer el chat o
+silenciar el micrófono.
 
-Con un solo monitor, el juego ocupa toda la pantalla. Para saber si estás grabando o leer el chat
-tenés que salir del juego, o ponerlos encima y que los vea todo el mundo.
+## Descargar
 
-Mirilla es para que la baje cualquiera. Va a tener dos momentos:
-
-1. **Preparar:** una pantalla grande con vista previa, para acomodar el juego, la cámara y las demás
-   fuentes, y elegir cómo transmitís.
-2. **En vivo o grabando:** al empezar, esa pantalla se achica sola y queda la ventanita. Un botón la agranda
-   de nuevo sin cortar nada, y al terminar vuelve sola.
-
-Va a mostrar una ventanita flotante sobre el juego que no sale en la grabación ni en la
-transmisión. Va a tener:
-
-- **Estado:** si estás grabando o en vivo, hace cuánto, y si se pierden cuadros.
-- **Lugar:** encima del juego, si está en «ventana sin bordes». Si no se va a ver, Mirilla te avisa.
-- **Controles:** terminar, pausar, silenciar el micrófono, sacar una foto, cambiar de escena y volver a la
-  pantalla grande.
-- **Chat:** los últimos mensajes de Twitch, solo para leer. El de YouTube llega más
-  adelante. Si lo colapsás, una campanita muestra cuántos mensajes nuevos entraron.
-- **Tamaño:** es una tirita de una línea. Al tocar el tiempo se abren los controles, y al tocar la campanita, el chat.
-
-## En qué estado está
-
-Mirilla ya tiene implementadas las **Etapas 0 a 6** del [plan](PRODUCT.md#plan-por-etapas) y compila y pasa todas las pruebas en Windows vía CI. Todavía **no hay versión publicada**: falta validar con juegos reales, anti-trampas y firmar el ejecutable y el instalador ([checklist](docs/etapa-7-checklist.md)).
-
-| | Estado |
+| | |
 | --- | --- |
-| Grabar la pantalla, una ventana o la cámara | Hecho |
-| Transmitir a Twitch y YouTube (también a varios destinos) | Hecho |
-| Escenas, mezclador de audio, repetición instantánea y atajos globales | Hecho |
-| Codificar con la placa de video (H.264, HEVC y AV1) | Hecho |
-| Nombre, ícono, colores e instalador propios de Mirilla | Hecho |
-| Chequeo de Windows 10 versión 2004+ (build 19041) o Windows 11 | Hecho |
-| Solo Windows, sin Linux, TikTok LIVE, celular, Kick, Facebook, personalizado, navegador, buscador de tipografías, upscale, desenfoque, perfiles ni otros idiomas | Hecho |
-| Pantalla de preparar y ventanita flotante (tirita con controles y chat) | Hecho (falta prueba con juegos reales) |
-| Ajustes reorganizados en 6 páginas con «Avanzado» plegado y codificador compartido | Hecho |
-| Chat y 4 alertas de Twitch por EventSub `wss://` (Device Code) | Hecho (falta prueba con Client ID real) |
-| Vista previa apagada en ventanita, prioridad al grabar, aviso CPU y calidad adaptable | Hecho (falta medir en juegos reales) |
-| Pruebas con juegos/anti-trampas y firma del instalador | Pendiente ([Etapa 7](docs/etapa-7-checklist.md)) |
+| **[Instalador](https://github.com/sebasechazu/mirilla/releases/download/v0.1.0/mirilla-0.1.0-windows-x64.msi)** (recomendado) | Se instala solo para tu usuario, sin permisos de administrador |
+| **[Portable](https://github.com/sebasechazu/mirilla/releases/download/v0.1.0/mirilla-0.1.0-portable-windows-x64.zip)** | Un `.zip`: lo descomprimís y abrís `mirilla.exe` |
 
-## Requisitos
+Todas las versiones, con sus notas y sus SHA-256, están en [Releases](https://github.com/sebasechazu/mirilla/releases).
 
-- Windows 10 versión 2004 (compilación 19041) o más nuevo, o Windows 11, de 64 bits.
-- Se recomienda una placa con codificador por hardware (NVIDIA NVENC, Intel Quick Sync o AMD AMF).
-  Sin eso, el programa codifica con el procesador y usa mucha más CPU.
+La 0.1.0 es una **versión de prueba** y todavía no está firmada, así que Windows puede mostrar «Windows protegió su PC».
+Para abrirla, tocá **Más información** y después **Ejecutar de todas formas**.
 
-## Compilarlo
+**Necesitás** Windows 10 versión 2004 o más nuevo, o Windows 11, de 64 bits. Conviene tener una placa de video que codifique
+(NVIDIA, AMD o Intel, también las integradas). Sin eso el video lo arma el procesador, y el juego puede andar más lento.
 
-Necesitás [Rust](https://rustup.rs/) 1.95 o más nuevo y las Build Tools de Visual Studio, con la
-opción *Desarrollo para el escritorio con C++*.
+## Qué hace
+
+- **Transmite** a Twitch y YouTube, a los dos a la vez si querés. Se reconecta si se corta, y baja la calidad un rato si la
+  conexión no alcanza.
+- **Graba** en MP4 con H.264, HEVC o AV1, hasta 120 fps. Si se corta la luz, al volver a abrirla repara la última grabación.
+- **Repetición instantánea:** guarda los últimos segundos de lo que acaba de pasar.
+- **Escenas y fuentes:** pantalla, ventana o juego, cámara (con fondo verde), imágenes, texto y alertas de Twitch.
+- **Audio:** la PC, el micrófono y hasta 8 programas por separado, con reducción de ruido, compresor y varias pistas.
+- **Chat y alertas de Twitch** en la ventanita, sin abrir un navegador.
+- **Probar mi PC:** mira tu placa y la subida que le digas, y te recomienda una calidad.
+
+Está en español e inglés.
+
+## Cómo funciona
+
+<img src="docs/images/mirilla-ventanita.png" width="300" align="right" alt="La ventanita de Mirilla: la tirita con el tiempo y la campanita, los controles y el chat">
+
+**1. Preparás.** En la pantalla grande acomodás el juego, la cámara y el audio, y elegís a dónde transmitir.
+
+**2. Jugás.** Al empezar, esa pantalla se achica sola a una tirita sobre el juego:
+
+- Tocás el **tiempo** y se abren los controles: terminar, pausar, micrófono, foto, escena y agrandar.
+- Tocás la **campanita** y se abre el chat. Cerrado, te cuenta los mensajes nuevos.
+- Los clics no le sacan el foco al juego, y si algo anda mal aparece una señal al lado del tiempo.
+
+Al terminar, vuelve la pantalla grande.
+
+**Por qué tu público no la ve:** Mirilla le pide a Windows que deje esa ventana afuera de cualquier captura. Si Windows
+no puede, te avisa antes de empezar.
+
+**Poné el juego en «ventana sin bordes».** En pantalla completa exclusiva, el juego tapa todo lo demás y la ventanita no
+se ve.
+
+<br clear="right">
+
+## Atajos de teclado
+
+Andan con el juego adelante y se cambian en **Ajustes › Atajos**.
+
+| Tecla | Qué hace |
+| --- | --- |
+| `Ctrl+Alt+R` | Empezar o terminar de grabar |
+| `Ctrl+Alt+P` | Pausar o seguir |
+| `Ctrl+Alt+T` | Empezar o terminar de transmitir |
+| `Ctrl+Alt+V` | Agrandar o volver a la ventanita |
+| `Ctrl+Alt+C` | Abrir o cerrar el chat |
+| `Ctrl+Alt+M` | Silenciar el micrófono |
+| `Ctrl+Alt+F` | Sacar una foto |
+| `Ctrl+Shift+1`, `2`, `3` | Cambiar de escena |
+
+## El chat de Twitch
+
+Por ahora hace falta un ID de cliente propio, que es gratis y se crea una sola vez:
+
+1. En la [consola de Twitch](https://dev.twitch.tv/console/apps), registrá una aplicación con un nombre que nadie haya usado,
+   `http://localhost` como dirección de redirección y tipo de cliente **Público**. Twitch pide tener activada la
+   verificación en dos pasos.
+2. Copiá el **ID de cliente** y pegalo en **Ajustes › Transmisión › Chat y alertas**.
+3. Tocá **Conectar** y escribí en Twitch el código que te muestra Mirilla.
+
+El chat es solo para leer. El de YouTube todavía no está, aunque sí podés transmitir ahí.
+
+## Qué falta probar
+
+- **Juegos con anti-trampas.** No sabemos cómo reaccionan a una ventana que se oculta de la captura.
+- **El chat y las alertas de Twitch** con una cuenta real.
+- **El rendimiento** en PCs modestas y con placas de las tres marcas.
+
+Si la usás en alguno de esos casos, [contanos cómo te fue](https://github.com/sebasechazu/mirilla/issues). El informe de
+**⋯ › Diagnóstico** ayuda mucho.
+
+## Tus datos
+
+Mirilla se conecta solo a donde transmitís, a Twitch si activás el chat, y a GitHub si buscás versiones nuevas. No junta
+estadísticas de uso. Las claves de transmisión se guardan cifradas en tu PC. Más detalles en [SECURITY.md](SECURITY.md).
+
+## Por dentro
+
+Está escrita en [Rust](https://www.rust-lang.org/), con la interfaz en [egui](https://github.com/emilk/egui). Usa lo que
+Windows ya trae, sin navegador adentro ni FFmpeg:
+
+| Parte | Con qué |
+| --- | --- |
+| Captura de pantalla | Windows Graphics Capture y Desktop Duplication |
+| Armado de la imagen | Direct3D 11 |
+| Codificación | Media Foundation, con NVENC, AMF o Quick Sync |
+| Audio | WASAPI |
+| Transmisión | RTMP y RTMPS propios |
+
+### Compilarla
+
+Necesitás [Rust](https://rustup.rs/) 1.95 o más nuevo y las Build Tools de Visual Studio, con la opción *Desarrollo para el
+escritorio con C++*.
 
 ```sh
 git clone https://github.com/sebasechazu/mirilla.git
@@ -83,35 +147,17 @@ cd mirilla
 cargo build --release
 ```
 
-El ejecutable queda en `target\release\mirilla.exe`.
-
-- La configuración se guarda en `%APPDATA%\mirilla\settings.json` (o en un `settings.json` al lado
-  del ejecutable si usás la versión portable).
-- **Archivo › Buscar actualizaciones** consulta las versiones publicadas de Mirilla en este
-  repositorio (y viene apagado al iniciar).
-
-Para correr las pruebas:
-
-```sh
-cargo test --locked
-cargo clippy --locked --all-targets -- -D warnings
-```
+El ejecutable queda en `target\release\mirilla.exe`. Las pruebas se corren con `cargo test --locked`.
 
 ## Colaborar
 
-Los errores y las ideas van en los [issues](https://github.com/sebasechazu/mirilla/issues). Antes de
-mandar un cambio, leé [CONTRIBUTING.md](CONTRIBUTING.md). Lo que se va planificando
-está en [cambios.md](cambios.md).
+Los errores y las ideas van en los [issues](https://github.com/sebasechazu/mirilla/issues). Antes de mandar un cambio, leé
+[CONTRIBUTING.md](CONTRIBUTING.md). Lo que está planificado está en [cambios.md](cambios.md).
 
 ## Créditos y licencia
 
-Mirilla se basa en [RustKam](https://github.com/IbnkbarProject/RustKam), de IbnkbarProject, que a su
-vez se basa en [Obs Lite](https://github.com/25Dark25/ObsLite), de Darkk. La captura, la
-codificación, el audio y la interfaz de hoy son trabajo de esos proyectos. Gracias a los dos.
+Mirilla tiene licencia [MIT](LICENSE). Parte de su código viene de [RustKam](https://github.com/IbnkbarProject/RustKam), de
+IbnkbarProject, que a su vez parte de [Obs Lite](https://github.com/25Dark25/ObsLite), de Darkk. Gracias a los dos. Es un
+proyecto independiente, sin relación con ellos ni con OBS Project.
 
-Mirilla es un proyecto independiente. No está afiliado a RustKam, a Obs Lite ni a OBS Project, y
-ninguno de ellos lo respalda.
-
-El código tiene licencia [MIT](LICENSE), con los avisos de autor originales. La imagen del juego
-usada en la maqueta tiene [su propia licencia](docs/CREDITOS.md). Las bibliotecas que usa el programa
-conservan las suyas.
+Las imágenes con el juego tienen [su propia licencia](docs/CREDITOS.md).

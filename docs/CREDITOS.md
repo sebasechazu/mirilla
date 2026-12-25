@@ -1,4 +1,4 @@
-# Créditos de la maqueta
+# Créditos de las imágenes
 
 `images/veloren-hunt-for-treasures.jpg` es la captura «Hunt for Treasures» del kit de prensa de
 Veloren, de los colaboradores de Veloren.
@@ -7,10 +7,11 @@ Veloren, de los colaboradores de Veloren.
 - Licencia: GPL-3.0, la del repositorio de origen. El texto está en `licencias/GPL-3.0.txt`.
 - Cambios (24/12/2026): se achicó de 1920×1080 a 1600×900 y se volvió a comprimir.
 
-`images/mirilla-maqueta.jpg`, la imagen del README, es una captura de la maqueta e incluye esa misma
-imagen, así que también queda bajo GPL-3.0.
+`images/mirilla-pantalla-grande.png`, la imagen del README y del sitio, y `images/mirilla-maqueta.jpg`, una captura de la
+maqueta, incluyen esa misma imagen, así que también quedan bajo GPL-3.0.
 
-Los mensajes y los números del chat son de ejemplo, y la cámara es un dibujo. Veloren no tiene relación con
+`images/mirilla-pantalla-grande.png` e `images/mirilla-ventanita.png` las dibuja el propio programa con datos de ejemplo
+(`src/app/captura.rs`): no son de una transmisión real. Los mensajes y los números son inventados, y la cámara es un dibujo. Veloren no tiene relación con
 Mirilla.
 
-La licencia MIT del resto del repositorio no se aplica a esas dos imágenes.
+La licencia MIT del resto del repositorio no se aplica a esas tres imágenes.

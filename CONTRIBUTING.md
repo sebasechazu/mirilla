@@ -22,7 +22,7 @@ perfiles complejos.
 ## Mandar un cambio
 
 - Un solo tema por pull request. Contá qué cambia, por qué, cómo lo probaste y qué no pudiste probar.
-- Compilá y probá como dice el [README](README.md#compilarlo). Antes de subirlo, corré:
+- Compilá y probá como dice el [README](README.md#compilarla). Antes de subirlo, corré:
 
   ```sh
   cargo test --locked
