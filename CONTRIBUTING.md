@@ -37,7 +37,7 @@ son español ni inglés. No conviene mandar mejoras para ellas.
   de `src/i18n/`. Una prueba revisa que no falte ninguna.
 - Lo que se note al usar el programa lleva una línea en [CHANGELOG.md](CHANGELOG.md), en
   *Sin publicar*.
-- La maqueta (`docs/index.html`) muestra cómo se ve y cómo se usa Mirilla. Lo que explica o documenta va en
+- La maqueta interactiva (`docs/maqueta.html`) muestra cómo se ve y cómo se usa Mirilla, y `docs/index.html` es la landing del proyecto. Lo que explica o documenta va en
   [PRODUCT.md](PRODUCT.md) y [cambios.md](cambios.md).
 - El código no usa rustfmt: no reformatees lo que no cambiás.
 - Una dependencia nueva necesita un buen motivo, y su licencia tiene que estar aceptada en

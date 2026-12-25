@@ -18,7 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://sebasechazu.github.io/mirilla/"><b>Ver la maqueta</b></a>
+  <a href="https://sebasechazu.github.io/mirilla/"><b>Sitio web</b></a> ·
+  <a href="https://sebasechazu.github.io/mirilla/maqueta.html"><b>Probar la maqueta interactiva</b></a>
 </p>
 
 ---
