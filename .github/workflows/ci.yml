@@ -18,13 +18,21 @@ env:
 
 jobs:
   test:
-    name: test (windows)
+    name: test & build (windows)
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Resolve version
+        id: meta
+        run: |
+          $ver = (Select-String -Path 'Cargo.toml' -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
       - name: Install Rust
         run: |
           rustup toolchain install stable --profile minimal --component clippy
@@ -37,8 +45,40 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Release build
         run: cargo build --locked --release
+      - name: Check C runtime independence
+        run: .\installer\check-runtime.ps1 -Exe target\release\mirilla.exe
+      - name: Stage files and build MSI + portable ZIP
+        run: |
+          $ver = '${{ steps.meta.outputs.version }}'
+          New-Item -ItemType Directory -Force -Path dist, release | Out-Null
+          Copy-Item 'target\release\mirilla.exe' 'dist\mirilla.exe' -Force
+          Copy-Item 'LICENSE' 'dist\LICENSE' -Force
+          $lic = [System.Net.WebUtility]::HtmlEncode((Get-Content 'LICENSE' -Raw))
+          @"
+          <!doctype html>
+          <html lang="en"><head><meta charset="utf-8"><title>Mirilla Third-Party Licenses</title></head>
+          <body><h1>Mirilla License Notice</h1><pre>$lic</pre>
+          <p>Full dependency metadata is recorded in Cargo.lock at https://github.com/sebasechazu/mirilla.</p>
+          </body></html>
+          "@ | Set-Content -Path 'dist\THIRD-PARTY-LICENSES.html' -Encoding utf8
+          dotnet tool install --global wix --version 6.0.2
+          $tools = Join-Path $env:USERPROFILE '.dotnet\tools'
+          $env:PATH = "$tools;$env:PATH"
+          wix extension add --global WixToolset.UI.wixext/6.0.2
+          $binDir = (Resolve-Path 'dist').Path
+          $msi = Join-Path (Resolve-Path 'release').Path "mirilla-$ver-windows-x64.msi"
+          $upgradeMsi = Join-Path $env:TEMP 'mirilla-upgrade-test.msi'
+          & '.\installer\build.ps1' -BinDir $binDir -Out $msi -Version $ver
+          & '.\installer\build.ps1' -BinDir $binDir -Out $upgradeMsi -Version '99.0.0'
+          & '.\installer\test.ps1' -Msi $msi -UpgradeMsi $upgradeMsi
+          Remove-Item $upgradeMsi -Force -ErrorAction SilentlyContinue
+          Compress-Archive -Path 'dist\mirilla.exe','dist\LICENSE','dist\THIRD-PARTY-LICENSES.html' -DestinationPath "release\mirilla-$ver-portable-windows-x64.zip" -Force
+          Copy-Item 'target\release\mirilla.exe' 'release\mirilla.exe' -Force
       - uses: actions/upload-artifact@v4
         with:
           name: mirilla-windows-x64
-          path: target/release/mirilla.exe
+          path: |
+            release/mirilla.exe
+            release/*.msi
+            release/*.zip
           if-no-files-found: error
