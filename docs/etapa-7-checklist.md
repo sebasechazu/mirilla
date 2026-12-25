@@ -13,6 +13,8 @@ Esta lista reúne lo que **hay que verificar manualmente en Windows** antes de c
 
 - [ ] Con un juego en **ventana sin bordes**: la tirita se ve encima y no sale en la grabación ni en la transmisión.
 - [ ] Tocar la tirita, abrir Controles o Chat **no saca al juego de foco** (`WS_EX_NOACTIVATE`).
+- [ ] La ventanita se ve como en la maqueta: esquinas redondeadas, sin barra de título y sin un recuadro alrededor.
+- [ ] Al empezar, la pantalla grande se convierte en la tirita; al agrandar o terminar, vuelve al tamaño y lugar que tenía.
 - [ ] Arrastrar la tirita la mueve y **no** abre ni cierra Controles/Chat.
 - [ ] Al bajar la tirita a la mitad inferior de la pantalla, los paneles se abren hacia arriba.
 - [ ] Con un juego en **pantalla completa exclusiva**: Mirilla muestra el aviso en la pantalla de Preparar.

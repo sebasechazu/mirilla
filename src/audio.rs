@@ -117,9 +117,9 @@ impl MonitorMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Off => tr!("Monitor desactivado", "Monitor Off"),
-            Self::MonitorOnly => tr!("Solo monitor (sin salida)", "Monitor Only (mute output)"),
-            Self::MonitorAndOutput => tr!("Monitor y salida", "Monitor and Output"),
+            Self::Off => tr!("No", "No"),
+            Self::MonitorOnly => tr!("Solo yo", "Only me"),
+            Self::MonitorAndOutput => tr!("Yo y el público", "Me and the viewers"),
         }
     }
 

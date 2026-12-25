@@ -63,8 +63,8 @@ fn main() -> eframe::Result {
     let viewport = eframe::egui::ViewportBuilder::default()
         .with_title("Mirilla")
         .with_icon(icon)
-        .with_inner_size(place.map_or([1180.0, 800.0], |w| w.size))
-        .with_min_inner_size([900.0, 620.0])
+        .with_inner_size(place.map_or([1201.0, 753.0], |w| w.size))
+        .with_min_inner_size(app::MIN_WINDOW)
         .with_maximized(place.is_some_and(|w| w.maximized));
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     let result = eframe::run_native("mirilla", options, Box::new(|cc| Ok(Box::new(app::App::new(cc, config)))));

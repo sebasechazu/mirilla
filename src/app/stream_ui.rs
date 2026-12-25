@@ -4,8 +4,9 @@
 
 use std::collections::HashMap;
 
+use super::widgets::tool_window;
 use super::*;
-use crate::config::{DELAY_RANGE, ExtraStreamTarget, MAX_EXTRA_TARGETS};
+use crate::config::ExtraStreamTarget;
 use crate::rtmp::StreamStatus;
 
 /// The id of the main target among the stream targets (`media::Outputs`).
@@ -79,8 +80,8 @@ fn clock_text(secs: u64) -> String {
 fn state_look(state: &StreamConnectionState) -> (Color32, String) {
     match state {
         StreamConnectionState::Live => (GREEN, "LIVE".to_owned()),
-        StreamConnectionState::Connecting => (AMBER, tr!("Conectando…", "Connecting…").to_owned()),
-        StreamConnectionState::Reconnecting(n) => (AMBER, format!("{} (#{n})", tr!("Reconectando…", "Reconnecting…"))),
+        StreamConnectionState::Connecting => (ACCENT, tr!("Conectando…", "Connecting…").to_owned()),
+        StreamConnectionState::Reconnecting(n) => (ACCENT, format!("{} (#{n})", tr!("Reconectando…", "Reconnecting…"))),
         StreamConnectionState::Failed(_) => (RED, tr!("Error de transmisión", "Stream error").to_owned()),
         StreamConnectionState::Stopped => (TEXT_FAINT, tr!("Detenido", "Stopped").to_owned()),
     }
@@ -235,33 +236,6 @@ impl App {
         tr!("Vaciando el retraso de la transmisión ({} s)…", "Flushing stream delay ({} s)…", remaining.ceil() as u64)
     }
 
-    /// In the status bar after the main target: the other targets, and the delay.
-    pub(super) fn multistream_indicator(&self, ui: &mut egui::Ui) {
-        let RecState::Active { session, extras, .. } = &self.rec else { return };
-        if !extras.is_empty() {
-            let states: Vec<Option<StreamConnectionState>> = extras.iter().map(|t| t.client.as_ref().map(|c| c.status().state)).collect();
-            let live = states.iter().filter(|s| matches!(s, Some(StreamConnectionState::Live))).count();
-            let color = if states.iter().any(|s| s.as_ref().is_none_or(|s| matches!(s, StreamConnectionState::Failed(_)))) {
-                RED
-            } else if live < states.len() {
-                AMBER
-            } else {
-                GREEN
-            };
-            let text = format!("+{live}/{}", states.len());
-            let label = ui.add(egui::Label::new(RichText::new(text).small().color(color)).sense(Sense::click()));
-            if label.on_hover_text(tr!("Destinos adicionales en directo (clic para ver las estadísticas)", "Extra targets live (click to show the stats)")).clicked() {
-                // Opened from the status bar: the window shows each target and its buttons.
-                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("open stats"), true));
-            }
-        }
-        if self.stream_ui.flushing {
-            ui.label(RichText::new(self.flush_text()).small().color(AMBER));
-        } else if let Some(delay) = session.shared.outputs.lock().unwrap().delay_status() {
-            ui.label(RichText::new(tr!("Retraso {} s", "Delay {} s", delay.target_secs)).small().color(TEXT_SECONDARY));
-        }
-    }
-
     /// The targets shown in the Stats window: the main one, then the extra ones.
     fn target_rows(&self) -> Vec<TargetRow> {
         let RecState::Active { stream: Some(client), extras, .. } = &self.rec else { return Vec::new() };
@@ -282,52 +256,40 @@ impl App {
         StatsBaseline { encoded, lagged, targets }
     }
 
-    /// The floating Stats window (View › Stats, or a click on the status bar's figures).
+    /// The floating Stats window (the ⋯ menu, or a click on the figures under the preview).
     pub(super) fn stats_window(&mut self, ctx: &egui::Context) {
-        if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("open stats"))).is_some() {
-            self.stream_ui.stats_open = true;
-        }
         if !self.stream_ui.stats_open {
             return;
         }
-        let mut open = true;
         let mut reset = false;
         let mut retry = None;
         let mut stop = None;
         let rows = self.target_rows();
         let base = self.stream_ui.baseline.clone();
-        egui::Window::new(tr!("Estadísticas", "Stats"))
-            .id(egui::Id::unique("stats window"))
-            .open(&mut open)
-            .collapsible(true)
-            .resizable(false)
-            .default_width(420.0)
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical().max_height(ctx.content_rect().height() * 0.75).show(ui, |ui| {
-                    self.stats_system(ui);
-                    ui.add_space(6.0);
-                    self.stats_video(ui, &base);
-                    ui.add_space(6.0);
-                    group_title(ui, tr!("Destinos de transmisión", "Streaming Targets"));
-                    if rows.is_empty() {
-                        ui.label(RichText::new(tr!("Sin transmisión", "Not streaming")).color(TEXT_SECONDARY));
+        let open = tool_window(ctx, "stats", tr!("Estadísticas", "Stats"), 460.0, |ui| {
+            self.stats_system(ui);
+            ui.add_space(6.0);
+            self.stats_video(ui, &base);
+            ui.add_space(6.0);
+            group_title(ui, tr!("A dónde transmitís", "Where you stream"));
+            if rows.is_empty() {
+                ui.label(RichText::new(tr!("Sin transmisión", "Not streaming")).color(TEXT_SECONDARY));
+            }
+            for row in &rows {
+                if let Some(action) = self.stats_target(ui, row, &base) {
+                    match action {
+                        true => retry = Some(row.id),
+                        false => stop = Some(row.id),
                     }
-                    for row in &rows {
-                        if let Some(action) = self.stats_target(ui, row, &base) {
-                            match action {
-                                true => retry = Some(row.id),
-                                false => stop = Some(row.id),
-                            }
-                        }
-                    }
-                    ui.add_space(6.0);
-                    self.stats_recording(ui);
-                    ui.add_space(8.0);
-                    if ui.button(tr!("Restablecer estadísticas", "Reset Stats")).clicked() {
-                        reset = true;
-                    }
-                });
-            });
+                }
+            }
+            ui.add_space(6.0);
+            self.stats_recording(ui);
+            ui.add_space(8.0);
+            if ui.button(tr!("Empezar a contar de nuevo", "Reset")).clicked() {
+                reset = true;
+            }
+        });
         self.stream_ui.stats_open = open;
         if reset {
             self.stream_ui.baseline = self.current_counters();
@@ -366,7 +328,7 @@ impl App {
     }
 
     fn stats_video(&self, ui: &mut egui::Ui, base: &StatsBaseline) {
-        group_title(ui, tr!("Vídeo y codificación", "Video & Encoding"));
+        group_title(ui, tr!("Video", "Video"));
         egui::Grid::new("stats video").num_columns(2).spacing([16.0, 4.0]).show(ui, |ui| {
             let session = self.active_session();
             let target_fps = match &self.rec {
@@ -389,12 +351,12 @@ impl App {
             ui.end_row();
             let (encoded, lagged) = session.and_then(|s| s.shared.encoder.lock().unwrap().as_ref().map(|e| e.stats())).unwrap_or((0, 0));
             let (encoded, lagged) = (counter_delta(encoded, base.encoded), counter_delta(lagged, base.lagged));
-            ui.label(tr!("Fotogramas codificados", "Encoded Frames"));
+            ui.label(tr!("Cuadros armados", "Encoded frames"));
             ui.label(encoded.to_string());
             ui.end_row();
-            ui.label(tr!("Fotogramas omitidos (retraso de codificación)", "Skipped Frames (encoding lag)"));
+            ui.label(tr!("Cuadros perdidos por la PC", "Frames lost by the PC"));
             let pct = share(lagged, encoded + lagged);
-            ui.label(RichText::new(format!("{lagged} ({pct:.1} %)")).color(if lagged > 0 { AMBER } else { TEXT }));
+            ui.label(RichText::new(format!("{lagged} ({pct:.1} %)")).color(if lagged > 0 { ACCENT } else { TEXT }));
             ui.end_row();
         });
     }
@@ -438,7 +400,7 @@ impl App {
             let live = status.live_since.map_or(0, |t| t.elapsed().as_secs());
             ui.label(
                 RichText::new(tr!(
-                    "{} · {} kb/s · fotogramas perdidos (red) {} ({:.1} %)",
+                    "{} · {} kb/s · cuadros perdidos por la conexión: {} ({:.1} %)",
                     "{} · {} kb/s · network dropped frames {} ({:.1} %)",
                     clock_text(live),
                     status.bitrate_kbps,
@@ -446,7 +408,7 @@ impl App {
                     share(dropped, sent + dropped)
                 ))
                 .small()
-                .color(if dropped > 0 { AMBER } else { TEXT_SECONDARY }),
+                .color(if dropped > 0 { ACCENT } else { TEXT_SECONDARY }),
             );
         });
         // The delay is the same for every target: shown once, under the main one.
@@ -458,7 +420,7 @@ impl App {
             } else {
                 tr!("Retraso de la transmisión: {} s (en búfer {:.1} s)", "Stream delay: {} s ({:.1} s buffered)", delay.target_secs, delay.buffered_secs)
             };
-            ui.label(RichText::new(text).small().color(if delay.flushing { AMBER } else { TEXT_SECONDARY }));
+            ui.label(RichText::new(text).small().color(if delay.flushing { ACCENT } else { TEXT_SECONDARY }));
         }
         ui.add_space(3.0);
         action
@@ -475,7 +437,7 @@ impl App {
                         (outputs.recorded(), outputs.file_paused(), outputs.audio_tracks())
                     };
                     let state = if paused { tr!("En pausa", "Paused") } else { tr!("Grabando", "Recording") };
-                    ui.label(RichText::new(format!("{state} · {}", clock_text(recorded.as_secs()))).color(if paused { AMBER } else { RED }));
+                    ui.label(RichText::new(format!("{state} · {}", clock_text(recorded.as_secs()))).color(if paused { ACCENT } else { RED }));
                     ui.end_row();
                     ui.label(tr!("Pistas de audio", "Audio Tracks"));
                     ui.label(tracks.to_string());
@@ -485,9 +447,9 @@ impl App {
                 }
             }
             ui.end_row();
-            ui.label(tr!("Búfer de repetición", "Replay Buffer"));
+            ui.label(tr!("Repetición instantánea", "Instant replay"));
             if self.is_replaying() {
-                ui.label(RichText::new(tr!("Activo ({} s)", "Active ({} s)", self.config.replay_seconds)).color(ACCENT_BRIGHT));
+                ui.label(RichText::new(tr!("Prendida ({} s)", "On ({} s)", self.config.replay_seconds)).color(ACCENT));
             } else {
                 ui.label(RichText::new(tr!("Detenido", "Stopped")).color(TEXT_SECONDARY));
             }
@@ -496,74 +458,10 @@ impl App {
     }
 }
 
-/// The stream delay's row in Settings › Stream › Live Encoding.
-pub(super) fn delay_settings(ui: &mut egui::Ui, stream: &mut StreamConfig) {
-    ui.label(tr!("Retraso de la transmisión", "Stream Delay"));
-    ui.horizontal(|ui| {
-        ui.checkbox(&mut stream.delay_enabled, tr!("Activar", "Enable"));
-        ui.add_enabled(stream.delay_enabled, egui::DragValue::new(&mut stream.delay_secs).range(DELAY_RANGE).suffix(" s"));
-    })
-    .response
-    .on_hover_text(tr!(
-        "Los espectadores ven la transmisión con este retraso (contra el stream sniping). Al detenerla se envía lo que queda.",
-        "Viewers see the stream this much later (against stream sniping). Stopping sends what is left."
-    ));
-    ui.end_row();
-}
-
-/// Settings › Stream › Multistream: the other servers sent the same stream at the same time.
-pub(super) fn multistream_settings(ui: &mut egui::Ui, stream: &mut StreamConfig, show_keys: bool) {
-    group_title(ui, tr!("Multistream (destinos adicionales)", "Multistream (extra targets)"));
-    ui.label(
-        RichText::new(tr!(
-            "Una sola codificación enviada a la vez a cada destino activado. Si uno falla, los demás siguen.",
-            "One encode sent at once to every enabled target. If one fails, the others go on."
-        ))
-        .small()
-        .color(TEXT_SECONDARY),
-    );
-    let services: Vec<StreamService> = StreamService::ALL.into_iter().collect();
-    let mut remove = None;
-    for (n, target) in stream.extra_targets.iter_mut().enumerate() {
-        ui.add_space(4.0);
-        inset_frame().show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut target.enabled, "");
-                ui.add(egui::TextEdit::singleline(&mut target.name).hint_text(tr!("Nombre", "Name")).desired_width(110.0));
-                let mut selected = target.service;
-                combo(ui, &format!("extra service {n}"), &mut selected, &services, |s| s.label().into(), 190.0);
-                if selected != target.service {
-                    target.service = selected;
-                    target.server = selected.default_server().unwrap_or("").to_owned();
-                }
-                if ui.button("×").on_hover_text(tr!("Quitar destino", "Remove target")).clicked() {
-                    remove = Some(n);
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut target.server).hint_text("rtmps://... or rtmp://...").desired_width(200.0));
-                ui.add(egui::TextEdit::singleline(&mut target.key).password(!show_keys).hint_text(tr!("Clave de transmisión", "Stream Key")).desired_width(ui.available_width()));
-            });
-        });
-    }
-    if let Some(n) = remove {
-        stream.extra_targets.remove(n);
-    }
-    ui.add_space(4.0);
-    let full = stream.extra_targets.len() >= MAX_EXTRA_TARGETS;
-    let add = ui.add_enabled(!full, Button::new(tr!("+ Añadir destino", "+ Add Target")));
-    if full {
-        add.on_disabled_hover_text(tr!("Máximo {} destinos adicionales.", "At most {} extra targets.", MAX_EXTRA_TARGETS));
-    } else if add.clicked() {
-        stream.add_extra_target();
-    }
-}
-
 /// Why a target was not started: the session's video is HEVC or AV1, which FLV cannot carry.
 pub(super) fn not_streamable() -> String {
     tr!(
-        "El video de esta sesión no es H.264, que un stream necesita: detén la grabación y el búfer de repetición y vuelve a emitir.",
+        "El video de esta sesión no es H.264, que un stream necesita: terminá la grabación y la repetición y volvé a empezar.",
         "This session's video is not H.264, which a stream needs: stop the recording and the replay buffer, then go live again."
     )
     .to_owned()

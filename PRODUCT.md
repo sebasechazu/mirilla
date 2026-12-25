@@ -35,8 +35,7 @@ El diseño de la ventanita está cerrado: es el de la [maqueta](https://sebasech
 - **Colores:** verde azulado oscuro `#0f3b40`, amarillo `#ffd35c` y rojo `#e5484d` para lo que se graba o está en vivo.
 - **Nombres:** el ejecutable, el instalador y la carpeta de datos se llaman Mirilla, separados de los de RustKam.
 
-Por ahora el ícono y los colores están en la maqueta y el README. El programa sigue con los de RustKam, y con
-sus nombres.
+El programa se dibuja como la maqueta. Cómo está hecho, y cómo compararlos, en [DESIGN.md](DESIGN.md).
 
 ## El chat
 

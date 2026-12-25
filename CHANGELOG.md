@@ -12,7 +12,7 @@ Mirilla todavía no tiene versión publicada. Falta completar la validación rea
 
 - Landing page del proyecto en <https://sebasechazu.github.io/mirilla/> y maqueta interactiva conservada en `maqueta.html`.
 - Capa nativa **Alertas de Twitch** (`Fuentes › + › Alertas de Twitch`) renderizada directamente sobre el lienzo del stream, con vista previa en Preparar y sin fuentes de navegador.
-- Sección **Calidad recomendada (Probar mi PC)** en *Ajustes › Vídeo* con detección de codificador por hardware, chequeo de subida con 20 % de margen y botón de aplicación en un clic.
+- **Calidad recomendada (Probar mi PC)** en la pantalla grande, con detección de codificador por hardware, chequeo de subida con 20 % de margen y botón de aplicación en un clic.
 - **Etapa 0:** investigación documentada en `docs/etapa-0-investigacion.md`.
 - **Etapa 2:** identidad propia (`Mirilla`, `mirilla.exe`, `%APPDATA%\mirilla`, ícono de ojo, colores `#0f3b40` / `#ffd35c` / `#e5484d`, instalador con `UpgradeCode` propio y chequeo de Windows 10 2004+ / build 19041).
 - **Etapa 3:** los dos momentos (Preparar y ventanita flotante), la tirita con zonas independientes para Controles y Chat, `WS_EX_NOACTIVATE` para no robar foco, verificación real de `SetWindowDisplayAffinity`, detección de pantalla completa exclusiva, bloqueo de Agrandar/Ajustes si no se logra ocultar la ventana y atajos `Ctrl+Alt+T/M/F/V/C` y `Ctrl+Shift+1/2/3`.
@@ -22,6 +22,12 @@ Mirilla todavía no tiene versión publicada. Falta completar la validación rea
 
 ### Cambiado
 
+- **La interfaz es la de la maqueta:** la pantalla grande, la ventanita y los Ajustes se rehicieron con su distribución,
+  íconos, letra (Segoe UI), botones, esquinas y espacios. Ya no están los paneles, el menú ni la barra de estado de RustKam.
+- Lo que la maqueta no muestra sigue en el botón «⋯» de la pantalla grande: foto, repetición, estadísticas, diagnóstico y exportar.
+- Los Ajustes se guardan al cerrarlos, sin Aceptar ni Cancelar.
+- La ventanita recuerda dónde se la dejó y sus paneles se abren hacia donde hay lugar.
+- El ícono del programa tiene los bordes parejos.
 - El README, los documentos y las plantillas del repositorio son de Mirilla.
 - Reestructuración interna (**Etapa 2.5**): se extrajeron `src/app/settings_ui.rs` y `src/app/widgets.rs` desde `src/app.rs`.
 

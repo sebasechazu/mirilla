@@ -1,235 +1,114 @@
 ---
 name: Mirilla
-description: Paleta y guía visual actual de Mirilla (verde azulado oscuro #0f3b40, amarillo #ffd35c y rojo #e5484d).
+description: Guía visual de Mirilla. Los valores salen de docs/maqueta.html y están en src/app/theme.rs.
 colors:
-  void: "#092326"
-  base: "#0C2F33"
-  surface: "#0F3B40"
-  raised: "#15494F"
-  overlay: "#1C565D"
-  selected: "#1F5960"
-  hairline: "#266269"
-  hairline-strong: "#357A82"
+  field: "#0F3B40"
+  card: "#0B2226"
+  menu: "#14363B"
+  raised: "#1D454B"
+  lit: "#28606A"
+  line: "#2F5A60"
+  border: "#4F7D7F"
+  rail: "#3B3B3B"
+  rail-border: "#858585"
   text: "#F4F8F5"
-  text-secondary: "#B8CCCC"
+  text-secondary: "#B9D0CC"
   text-faint: "#7E9C9E"
-  primary-fill: "#1E6A72"
-  primary-hover: "#277F88"
-  primary-pressed: "#16555C"
-  on-fill: "#FFFFFF"
+  ink: "#1B2A22"
   accent: "#FFD35C"
-  accent-bright: "#FFDE7D"
-  accent-wash: "#3D4B2F"
-  tally-red: "#E5484D"
-  tally-red-hover: "#EF5A5F"
-  tally-red-pressed: "#C7363B"
-  tally-red-bright: "#ED5E68"
-  tally-red-wash: "#47262B"
-  caution-amber: "#E5B021"
-  caution-amber-wash: "#463A1D"
-  meter-green: "#43B581"
-  meter-green-dim: "#243D31"
-  meter-amber-dim: "#463A1D"
-  meter-red-dim: "#47262B"
+  live: "#E5484D"
+  error: "#FF8A8D"
+  ok: "#5FCF9B"
+  twitch: "#C9B6FF"
 typography:
-  heading:
-    fontFamily: "Ubuntu-Light (egui proportional default), system CJK fallback"
-    fontSize: "16px"
-    fontWeight: 400
-    lineHeight: 1.25
-  title:
-    fontFamily: "Ubuntu-Light (egui proportional default), system CJK fallback"
-    fontSize: "12.5px"
-    fontWeight: 400
-    lineHeight: 1.2
-    letterSpacing: "0.02em"
-  body:
-    fontFamily: "Ubuntu-Light (egui proportional default), system CJK fallback"
-    fontSize: "12.5px"
-    fontWeight: 400
-    lineHeight: 1.3
-  label:
-    fontFamily: "Ubuntu-Light (egui proportional default), system CJK fallback"
-    fontSize: "10.5px"
-    fontWeight: 400
-    lineHeight: 1.2
-  telemetry:
-    fontFamily: "Hack (egui monospace default)"
-    fontSize: "11.5px"
-    fontWeight: 400
-    lineHeight: 1.2
+  title: { fontFamily: "Segoe UI Bold", fontSize: "20px" }
+  heading: { fontFamily: "Segoe UI Bold", fontSize: "18px" }
+  body: { fontFamily: "Segoe UI", fontSize: "17px" }
+  button: { fontFamily: "Segoe UI", fontSize: "16px" }
+  note: { fontFamily: "Segoe UI", fontSize: "15px" }
 rounded:
-  none: "0px"
-  xs: "2px"
-  sm: "4px"
-  md: "6px"
-  pill: "9px"
+  field: "10px"
+  button: "12px"
+  card: "16px"
+  pill: "22px"
 spacing:
-  hair: "2px"
-  xs: "4px"
-  sm: "6px"
-  md: "8px"
-  lg: "12px"
-  xl: "16px"
-components:
-  button-primary:
-    backgroundColor: "{colors.primary-fill}"
-    textColor: "{colors.on-fill}"
-    rounded: "{rounded.sm}"
-    height: "34px"
-  button-primary-live:
-    backgroundColor: "{colors.tally-red}"
-    textColor: "{colors.on-fill}"
-    rounded: "{rounded.sm}"
-    height: "34px"
-  button-secondary:
-    backgroundColor: "{colors.raised}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.sm}"
-    height: "28px"
-  button-utility:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.text-secondary}"
-    rounded: "{rounded.sm}"
-    height: "24px"
-  dock-header:
-    backgroundColor: "{colors.raised}"
-    textColor: "{colors.text-secondary}"
-    typography: "{typography.title}"
-    height: "24px"
-    padding: "0px 8px"
-  list-row:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.xs}"
-    height: "26px"
-  list-row-selected:
-    backgroundColor: "{colors.selected}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.xs}"
-    height: "26px"
-  tally-pill-live:
-    backgroundColor: "{colors.tally-red}"
-    textColor: "{colors.text}"
-    typography: "{typography.telemetry}"
-    rounded: "{rounded.pill}"
-    height: "18px"
-  tally-pill-standby:
-    backgroundColor: "{colors.raised}"
-    textColor: "{colors.text-secondary}"
-    typography: "{typography.telemetry}"
-    rounded: "{rounded.pill}"
-    height: "18px"
-  input-field:
-    backgroundColor: "{colors.base}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.sm}"
-    height: "24px"
-  settings-nav-item-active:
-    backgroundColor: "{colors.selected}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.xs}"
-    height: "28px"
+  control: "44px"
+  gap: "8px"
 ---
 
 # Diseño de la interfaz
 
-Esto describe la interfaz que el programa tiene hoy, heredada de RustKam. No es la identidad visual de
-Mirilla: el ícono y los colores propios ya están elegidos ([PRODUCT.md](PRODUCT.md#identidad)) y falta
-pasarlos al programa. La ventanita flotante tampoco está acá:
-por ahora solo existe como [maqueta](https://sebasechazu.github.io/mirilla/).
+El programa se tiene que ver como la [maqueta](https://sebasechazu.github.io/mirilla/maqueta.html), que es la
+referencia: si algo no coincide, se corrige el programa, no la maqueta. Qué hace cada pantalla está en
+[PRODUCT.md](PRODUCT.md).
 
-Los valores salen de `src/app/theme.rs`. Si este documento y el código no coinciden, vale el código.
+## Dónde está cada cosa
 
-## Idea general
-
-Una sala de control en una sola ventana: superficies gris carbón mate, separadas por líneas de 1 px, para
-que la vista previa y las luces de estado sean lo que más se ve. La distribución es la de OBS: vista previa
-en el centro; Escenas, Fuentes, Mezclador de audio y Controles abajo; barra de estado al pie.
-
-- Un azul para la acción principal y otro, más suave, para lo seleccionado o enfocado.
-- El rojo es para lo que sale al aire, la saturación de audio, el silencio y los errores.
-- Cada estado se lee por forma, texto y color, nunca solo por el color.
-- Los íconos se dibujan con `egui::Painter`, con trazo de 1,5 px.
+| Archivo | Qué dibuja |
+| --- | --- |
+| `src/app/theme.rs` | Colores, letra y medidas |
+| `src/app/icons.rs` | Los íconos y el logo |
+| `src/app/widgets.rs` | Botones, casillas, listas, campos, deslizadores y ventanas chicas |
+| `src/app/main_ui.rs` | La pantalla grande |
+| `src/app/scene_ui.rs` y `audio_ui.rs` | Escenas, fuentes y audio |
+| `src/app/settings_ui.rs` y `output_ui.rs` | Los Ajustes |
+| `src/app/overlay_ui.rs` | La ventanita |
+| `src/app/captura.rs` | Las imágenes de prueba |
 
 ## Colores
 
-**Acción principal**
+- **`field` #0F3B40:** alrededor de la pantalla grande, y adentro de los campos y las listas.
+- **`card` #0B2226:** el fondo de la pantalla grande, la ventanita y los Ajustes.
+- **`accent` #FFD35C:** lo elegido, el foco, los avisos y el borde de cada ventana. Arriba lleva texto `ink`.
+- **`live` #E5484D:** empezar a transmitir, y lo que se graba o está en vivo.
+- **`error` #FF8A8D:** los errores escritos sobre el fondo oscuro.
+- **`raised` y `lit`:** la fila elegida, los botones de la ventanita y lo que está bajo el puntero.
+- **`text-faint`:** solo lo apagado, nunca algo que haya que leer.
 
-- `primary-fill` #3175C5 (hover #4289DB, presionado #2762A8): Iniciar transmisión, Aceptar.
-- `on-fill` #FFFFFF: texto e íconos sobre el azul principal y el rojo.
+Cada estado se lee por forma, texto y color, nunca solo por el color.
 
-**Selección y foco**
+## Letra
 
-- `slate-blue` #4782D6: barra de la fila elegida, deslizadores, capa elegida, foco. No para texto chico.
-- `slate-blue-bright` #639AF0: textos e insignias chicas (FX, MON, codificador) y enlaces.
-- `slate-blue-wash` #2E3A4D: texto seleccionado y opción elegida en una lista desplegable.
-- `selected` #3B3E48: fondo de la fila elegida, siempre junto con la barra azul.
+Segoe UI, común y negrita, leídas de Windows: no se incluye ninguna tipografía. Si faltan, se usan las que trae
+`egui`. La negrita es otra familia (`theme::bold_font`), porque `egui` no la saca de la común.
 
-**Estado**
+## Medidas
 
-- `tally-red` #C93B46 (hover #DA4A55, presionado #A82E38): LIVE, REC y el borde de la vista previa al aire.
-- `tally-red-bright` #ED5E68: punto de REC, errores y zona de saturación del medidor.
-- `tally-red-wash` #47262B: fondo del botón de silencio activo.
-- `caution-amber` #E5B021 y `caution-amber-wash` #463A1D: reconexión, cuadros perdidos, poco disco, pausa.
-- `meter-green` #43B581 (tenue #243D31): medidor de audio y conexión sana. Nunca en botones.
-
-**Superficies y texto**
-
-- `void` #1E1F22: detrás de la vista previa y entre paneles.
-- `base` #26272C: menú, barra de estado y campos de texto.
-- `surface` #2C2D31: cuerpo de paneles y diálogos.
-- `raised` #33343A: encabezados de panel y botones secundarios.
-- `overlay` #3B3D45: hover.
-- `hairline` #43454E y `hairline-strong` #555863: líneas de 1 px, y las mismas bajo el puntero.
-- `text` #F2F3F5, `text-secondary` #B5BAC1, `text-faint` #80848E: este último, solo para lo no esencial.
-
-## Tipografía
-
-Las que trae `egui`: Ubuntu-Light para los textos y Hack para los números, con las tipografías del sistema
-para chino y japonés. No se incluye ninguna otra.
-
-- **Encabezado:** 16 px, uno por diálogo.
-- **Título y cuerpo:** 12,5 px.
-- **Etiqueta:** 10,5 px, en la barra de estado y las notas.
-- **Números que cambian:** Hack de 11,5 px, con ancho fijo para que no bailen.
-
-## Distribución
-
-- Medidas de 2, 4, 6, 8, 12 y 16 px.
-- Los paneles de abajo miden 256 px de alto. De ancho, 19 %, 24 %, 31 % y 26 %.
-- Tienen que entrar en una ventana de 900×620, en los 12 idiomas y sin cortar textos.
-- Debajo de la vista previa hay una franja de 20 px con tamaño, fps, zoom y estado.
-- La ventana de Ajustes tiene ancho fijo, con las secciones a la izquierda.
-
-## Formas y profundidad
-
-- Los paneles no tienen sombra: se separan por tono y líneas. Solo las ventanas flotantes y los menús llevan
-  una sombra suave.
-- Esquinas: 0 en la vista previa, 2 px en filas, 4 px en botones, campos y paneles, 6 px en diálogos, 9 px
-  en las etiquetas de estado.
-- La fila elegida lleva una barra de 3 px a la izquierda.
+- Los números de la maqueta valen tal cual, en puntos: un control mide 44 de alto.
+- La pantalla grande se achica o agranda entera según la ventana (`main_ui::main_scale`), de 0,7 a 1,25. A 1201×753
+  mide lo mismo que en la maqueta. El mínimo es 900×620.
+- `theme::dress` pasa esas medidas a los controles de `egui`; lo dibujado a mano las lee con `theme::scale`.
+- La ventanita se mide en píxeles enteros, para que los bordes y los íconos salgan nítidos.
 
 ## Componentes
 
-- **Panel:** cuerpo `surface`, borde fino y encabezado `raised` de 24 px.
-- **Fila de lista:** transparente en reposo, `raised` al pasar el puntero, `selected` con barra azul al
-  elegirla. Una capa oculta se ve con texto `text-faint`.
-- **Botones de Controles:** principal de 34 px, secundarios de 28 px y utilitarios de 24 px. El principal
-  pasa a rojo al transmitir. El color se pone con `theme::toned`, no con `Button::fill`.
-- **Etiqueta de estado:** 18 px. En espera, un anillo vacío. Al aire o grabando, roja con punto y tiempo. En
-  pausa o reconectando, ámbar. Nunca parpadea.
-- **Vista previa:** borde rojo de 2 px al aire. La capa elegida lleva contorno azul y 8 manijas.
-- **Canal de audio:** nombre, insignias y dB arriba; medidor estéreo con marcas en −20 y −9 dB; deslizador,
-  silencio y filtros abajo.
-- **Barra de estado:** 24 px. Mensajes a la izquierda; a la derecha, datos en lugares de ancho fijo.
-- **Campos y listas:** fondo `base`, borde fino que pasa a azul con el foco.
+- **Botones:** borde fino y esquinas de 12. El principal es amarillo, o rojo para transmitir y terminar. Los de escena
+  y «Silenciar» son redondeados del todo.
+- **Botones de ícono:** 44×44, sin borde. Los de «+» llevan borde.
+- **Casillas:** amarillas con una tilde oscura.
+- **Deslizadores:** riel gris lleno en amarillo hasta la manija. Se mueven arrastrando la manija.
+- **Fila de fuente:** transparente; la elegida, con fondo `raised`, borde amarillo y negrita.
+- **Vista previa:** la fuente elegida lleva un contorno amarillo punteado y manijas blancas.
+- **Ventanas chicas** (propiedades, filtros, estadísticas): el mismo marco que los Ajustes, más apretadas.
+- **Ajustes:** las seis páginas a la izquierda, y lo técnico plegado en «Avanzado». Se guardan al cerrar.
+- **La ventanita:** la tirita de 44 de alto y, abajo o arriba, los controles y el chat. Cada parte se abre por separado.
 
 ## Reglas para no romperla
 
-- Todo texto nuevo pasa por `tr!` y se traduce en las tablas de `src/i18n/` en el mismo commit.
-- Todo símbolo nuevo tiene que existir en la tipografía: lo revisa la prueba
-  `every_symbol_in_the_window_has_a_glyph`.
-- Los títulos de los paneles no se pasan a mayúsculas: hay pruebas que comparan el texto exacto.
-- Sin degradados, brillos, emojis ni animaciones decorativas.
-- Probar en 900×620 y en 1280×720, con los idiomas más largos (alemán, ruso y polaco) y con chino y japonés.
+- Todo texto nuevo pasa por `tr!`, en español rioplatense y en inglés.
+- Los íconos se dibujan con `egui::Painter`, no con símbolos de una letra. Un símbolo que sí se escriba tiene que
+  existir en la letra: lo revisa `every_symbol_in_the_window_has_a_glyph`.
+- Sin degradados, brillos, emojis ni animaciones decorativas. La campanita es lo único que se mueve, y no lo hace si
+  Windows tiene las animaciones apagadas.
+- Nada se redibuja sin motivo: la ventanita, una vez por segundo.
+
+## Comparar con la maqueta
+
+Las pruebas dibujan las pantallas con datos de ejemplo, sin placa de video, y las guardan como imágenes:
+
+```powershell
+$env:MIRILLA_SHOTS = "$PWD\capturas"
+cargo test captura
+```
+
+En cada pull request, la CI las sube como `mirilla-capturas`.

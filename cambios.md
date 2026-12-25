@@ -24,7 +24,7 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Ícono: [un ojo con la pupila roja de REC](docs/images/mirilla-icono.svg) | Decidido |
 | 24/12/2026 | Colores: verde azulado oscuro `#0f3b40`, amarillo `#ffd35c` y rojo `#e5484d` para lo que se graba o está en vivo | Decidido |
 | 24/12/2026 | Ícono y colores nuevos en la maqueta y el README | Hecho |
-| 24/12/2026 | Falta poner el ícono y los colores en el programa: `assets/icon.png` sigue siendo el de RustKam | Decidido |
+| 24/12/2026 | Poner el ícono y los colores en el programa | Hecho |
 | 24/12/2026 | Ventanita flotante con estado de la grabación, controles y chat, sin cámara | Decidido |
 | 24/12/2026 | La ventanita no sale en la grabación ni en la transmisión | Decidido |
 | 24/12/2026 | Antes de transmitir, una pantalla grande con vista previa para acomodar el juego, la cámara y las demás fuentes, y elegir la configuración | Decidido |
@@ -83,6 +83,11 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 24/12/2026 | Sacar el buscador de tipografías. Las fuentes de texto siguen, con las tipografías instaladas en Windows | Decidido |
 | 24/12/2026 | Sacar la mejora de resolución después de grabar | Decidido |
 | 24/12/2026 | Solo español e inglés, en lugar de 12 idiomas. Los dos ya están escritos en el código | Decidido |
+| 25/12/2026 | El programa se tiene que ver como la maqueta: la distribución, los íconos, la letra y los botones, no solo los colores | Decidido |
+| 25/12/2026 | La pantalla grande, la ventanita y los Ajustes, rehechos como en la maqueta ([cómo](DESIGN.md)) | Hecho |
+| 25/12/2026 | Lo que la maqueta no muestra (foto, repetición, estadísticas, diagnóstico, exportar) queda en un botón «⋯» de la pantalla grande | Hecho |
+| 25/12/2026 | Los Ajustes se guardan al cerrarlos, como en la maqueta, sin Aceptar ni Cancelar | Hecho |
+| 25/12/2026 | Probar en Windows lo que no se ve en las imágenes: la forma de la ventanita, arrastrarla y que el público no la vea | Por definir |
 
 ## Mejoras
 

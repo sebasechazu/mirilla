@@ -1,35 +1,44 @@
-//! The two moments (prepare vs live/recording) and the compact floating bar ("la tirita").
+//! Los dos momentos (preparar, y grabar o transmitir) y la ventanita: la tirita con el tiempo y la
+//! campanita, los controles y el chat, con las medidas de `docs/maqueta.html`.
 //!
-//! When recording or streaming starts, Mirilla collapses into a single-line bar that stays on top
-//! without stealing focus from the game (`WS_EX_NOACTIVATE`) and stays out of screen captures
-//! (`WDA_EXCLUDEFROMCAPTURE`). The left zone toggles Controls; the right zone (only when streaming)
-//! toggles Chat. Dragging moves the bar without counting as a click.
+//! Al empezar, la ventana de Mirilla se achica hasta ser la ventanita: queda encima del juego sin
+//! sacarle el foco (`WS_EX_NOACTIVATE`) y fuera de la captura (`WDA_EXCLUDEFROMCAPTURE`). Cada parte
+//! es una tarjeta suelta; entre una y otra no hay ventana (`sys::place_overlay`), así que ahí los
+//! clics le llegan al juego. La tirita no se mueve cuando se abre o se cierra algo.
 
-use eframe::egui::{self, Align, Button, Color32, CornerRadius, FontId, Layout, Margin, Rect, RichText, Sense, Stroke, Vec2, pos2, vec2};
+use std::time::{Duration, Instant};
 
-use crate::i18n::tr;
+use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, Vec2, pos2, vec2};
+
+use super::icons::{Icon, paint_bell, paint_heart, paint_icon};
+use super::main_ui::clock;
 use super::theme::*;
+use crate::i18n::tr;
 
-/// Height of the single-line bar ("la tirita").
-pub(super) const BAR_HEIGHT: f32 = 34.0;
-/// Width when only the bar is shown while streaming (time + warning + bell).
-const BAR_WIDTH_STREAM: f32 = 216.0;
-/// Width when only the bar is shown while recording only (no chat zone).
-const BAR_WIDTH_REC: f32 = 152.0;
-/// Width when either Controls or Chat is open.
-const PANEL_WIDTH: f32 = 296.0;
-/// Height of the Controls panel.
-const CONTROLS_HEIGHT: f32 = 118.0;
-/// Height of the Chat panel (placeholder until Stage 5 Twitch EventSub).
-const CHAT_HEIGHT: f32 = 210.0;
-/// Vertical gap between the bar and an open panel.
-const PANEL_GAP: f32 = 6.0;
+// Las medidas de la maqueta, en sus píxeles.
+const STRIP: f32 = 44.0;
+const GAP: f32 = 8.0;
+const PANEL: f32 = 420.0;
+const MARGIN: f32 = 32.0;
+/// La zona de los controles sin señales, y lo que suma cada una.
+const TIME_ZONE: f32 = 144.0;
+const SIGN: f32 = 30.0;
+const CHAT_ZONE: f32 = 90.0;
+const CONTROLS: f32 = 142.0;
+const NOTICE: f32 = 40.0;
+const MESSAGE: f32 = 59.0;
+const MESSAGES: usize = 4;
+/// Las escenas que se ven juntas en la lista, y lo que ocupa cada renglón de dos.
+const CELLS: usize = 6;
+const CELL: f32 = 52.0;
+/// Lo que tarda la campanita en quedarse quieta.
+const SWING: Duration = Duration::from_millis(650);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(super) enum OverlayMode {
     #[default]
     Prepare,
-    /// Collapsed compact bar floating over the game.
+    /// La ventanita, encima del juego.
     Bar,
     /// Full window opened during a live/recording session without cutting it.
     ExpandedInSession,
@@ -43,35 +52,46 @@ pub(super) struct PrepareGeometry {
     pub maximized: bool,
 }
 
-/// Active warnings shown next to the timer on the bar.
+/// Lo que anda mal: cada cosa es una señal en la tirita, del lado de los controles.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct OverlayWarnings {
+pub(super) struct Signs {
     pub mic_muted: bool,
     pub paused: bool,
-    pub dropped_frames: bool,
+    /// La placa o el procesador no llegan a armar todos los cuadros.
+    pub load: bool,
+    /// La conexión no llega a mandarlos, o se cortó.
+    pub network: bool,
     pub low_disk: bool,
 }
 
-impl OverlayWarnings {
-    pub(super) fn any(self) -> bool {
-        self.mic_muted || self.paused || self.dropped_frames || self.low_disk
+impl Signs {
+    fn icons(self) -> impl Iterator<Item = Icon> {
+        [
+            (self.mic_muted, Icon::SignMic),
+            (self.paused, Icon::SignPause),
+            (self.load, Icon::SignLoad),
+            (self.network, Icon::SignNetwork),
+            (self.low_disk, Icon::SignDisk),
+        ]
+        .into_iter()
+        .filter(|(on, _)| *on)
+        .map(|(_, icon)| icon)
     }
 
-    pub(super) fn summary(self) -> Vec<&'static str> {
-        let mut out = Vec::new();
-        if self.paused {
-            out.push(tr!("En pausa", "Paused"));
-        }
-        if self.mic_muted {
-            out.push(tr!("Mic silenciado", "Mic muted"));
-        }
-        if self.dropped_frames {
-            out.push(tr!("Cuadros perdidos", "Dropped frames"));
-        }
-        if self.low_disk {
-            out.push(tr!("Poco disco", "Low disk"));
-        }
-        out
+    fn count(self) -> usize {
+        self.icons().count()
+    }
+
+    fn summary(self) -> String {
+        let all = [
+            (self.mic_muted, tr!("micrófono silenciado", "microphone muted")),
+            (self.paused, tr!("grabación en pausa", "recording paused")),
+            (self.load, tr!("placa al límite", "graphics card at its limit")),
+            (self.network, tr!("problemas de conexión", "connection trouble")),
+            (self.low_disk, tr!("poco lugar en el disco", "low disk space")),
+        ];
+        let on: Vec<&str> = all.into_iter().filter(|(on, _)| *on).map(|(_, text)| text).collect();
+        on.join(", ")
     }
 }
 
@@ -91,7 +111,16 @@ pub(super) enum OverlayAction {
 pub(super) struct OverlayState {
     pub controls_open: bool,
     pub chat_open: bool,
+    /// La lista de escenas, adentro de los controles, y qué página de ella.
+    pub scenes_open: bool,
+    pub scenes_page: usize,
+    /// «¿Terminar la transmisión?», adentro de los controles.
+    pub asking_to_end: bool,
     pub unread_chat: u32,
+    /// Windows muestra animaciones.
+    pub animated: bool,
+    /// Cuándo empezó a moverse la campanita.
+    pub swing: Option<Instant>,
     /// True when the user asked to see the full window without ending the session.
     pub expanded_during_session: bool,
     /// Whether Windows allowed hiding the window from screen captures.
@@ -101,59 +130,83 @@ pub(super) struct OverlayState {
     pub fullscreen_warning: bool,
     /// Message shown when expanding/Settings is blocked because the window cannot be hidden.
     pub blocked_notice: Option<String>,
+    /// El aviso que se cerró con la «×»: no vuelve hasta que sea otro.
+    pub closed_notice: Option<String>,
     /// Saved prepare window size/position.
     pub saved_prepare: Option<PrepareGeometry>,
     /// Last mode applied to the OS viewport so commands are only sent on transitions.
     pub applied_mode: OverlayMode,
-    /// Last window size applied while in `Bar` mode.
-    pub applied_bar_size: Option<Vec2>,
-    /// Whether the bar sits in the lower half of the monitor (panels open upwards).
-    pub open_upwards: bool,
-    /// Whether the pointer dragged the bar during the current press (so release does not toggle).
-    pub dragged_this_press: bool,
+    /// La pantalla en la que está la ventanita, en píxeles, y cuántos mide uno de la maqueta.
+    pub monitor: Option<[i32; 4]>,
+    pub unit: f32,
+    /// Dónde está la tirita, de 0 a 1 en cada sentido.
+    pub place: [f32; 2],
+    /// Lo último que se le pidió a Windows.
+    pub applied: Option<Shape>,
+    /// De dónde se la agarró para arrastrarla, desde la esquina de la tirita, en píxeles.
+    pub grab: Option<[i32; 2]>,
+    /// Lo que la prueba de dibujo hace de cuenta que está pasando.
+    #[cfg(test)]
+    pub pretend: Option<super::main_ui::Moment>,
+}
+
+/// Dónde va cada parte de la ventanita, en píxeles. La ventana, en la pantalla; lo demás, en ella.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Shape {
+    pub window: [i32; 4],
+    pub strip: Rect,
+    pub controls: Option<Rect>,
+    pub chat: Option<Rect>,
+    /// Las partes se abren para abajo de la tirita.
+    pub down: bool,
+    pub radius: f32,
+}
+
+impl Shape {
+    pub fn parts(&self) -> impl Iterator<Item = Rect> {
+        [Some(self.strip), self.controls, self.chat].into_iter().flatten()
+    }
 }
 
 impl OverlayState {
-    pub(super) fn new() -> Self {
-        Self { capture_hidden_ok: true, ..Self::default() }
+    pub(super) fn new(place: [f32; 2]) -> Self {
+        Self { capture_hidden_ok: true, animated: true, unit: 1.0, place: place.map(|v| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 }), ..Self::default() }
     }
 
+    fn close_all(&mut self) {
+        (self.controls_open, self.chat_open, self.scenes_open, self.asking_to_end) = (false, false, false, false);
+        (self.unread_chat, self.swing, self.expanded_during_session) = (0, None, false);
+        (self.blocked_notice, self.closed_notice, self.grab) = (None, None, None);
+    }
+
+    /// Always starts as the strip alone.
     pub(super) fn on_session_start(&mut self) {
-        // Always start collapsed to the bar alone.
-        self.controls_open = false;
-        self.chat_open = false;
-        self.unread_chat = 0;
-        self.expanded_during_session = false;
-        self.blocked_notice = None;
+        self.close_all();
     }
 
     pub(super) fn on_session_end(&mut self) {
-        self.controls_open = false;
-        self.chat_open = false;
-        self.unread_chat = 0;
-        self.expanded_during_session = false;
-        self.blocked_notice = None;
+        self.close_all();
     }
 
     pub(super) fn toggle_controls(&mut self) {
         self.controls_open = !self.controls_open;
+        (self.scenes_open, self.asking_to_end) = (false, false);
     }
 
     pub(super) fn toggle_chat(&mut self, streaming: bool) {
-        if !streaming {
-            self.chat_open = false;
-            return;
-        }
-        self.chat_open = !self.chat_open;
+        self.scenes_open = false;
+        self.chat_open = streaming && !self.chat_open;
         if self.chat_open {
             self.unread_chat = 0;
         }
     }
 
-    #[cfg(test)]
-    pub(super) fn push_chat_message(&mut self, streaming: bool) {
-        if streaming && !self.chat_open {
+    /// Llegó un mensaje: con el chat cerrado, suma uno a la campanita y la mueve.
+    pub(super) fn message_arrived(&mut self) {
+        if !self.chat_open {
             self.unread_chat = self.unread_chat.saturating_add(1);
+            // Con las animaciones de Windows apagadas, solo cambia el número.
+            self.swing = self.animated.then(Instant::now);
         }
     }
 
@@ -161,13 +214,9 @@ impl OverlayState {
     /// window from screen captures (so stream keys and settings are never exposed).
     pub(super) fn try_expand(&mut self) -> bool {
         if !self.capture_hidden_ok {
-            self.blocked_notice = Some(
-                tr!(
-                    "Windows no pudo ocultar Mirilla de la captura: la pantalla grande y Ajustes quedan bloqueados hasta terminar.",
-                    "Windows could not hide Mirilla from capture: the full window and Settings stay locked until the session ends."
-                )
-                .to_owned(),
-            );
+            let text = tr!("Windows no puede ocultarla: se abre al terminar", "Windows cannot hide it: it opens when you finish");
+            self.blocked_notice = Some(text.to_owned());
+            (self.closed_notice, self.controls_open) = (None, true);
             return false;
         }
         self.blocked_notice = None;
@@ -189,39 +238,88 @@ impl OverlayState {
         }
     }
 
-    pub(super) fn window_size(&self, streaming: bool) -> Vec2 {
-        let show_chat = streaming && self.chat_open;
-        let show_controls = self.controls_open;
-        if !show_chat && !show_controls {
-            let w = if streaming { BAR_WIDTH_STREAM } else { BAR_WIDTH_REC };
-            return vec2(w, BAR_HEIGHT);
-        }
-        let mut h = BAR_HEIGHT;
-        if show_controls {
-            h += PANEL_GAP + CONTROLS_HEIGHT;
-        }
-        if show_chat {
-            h += PANEL_GAP + CHAT_HEIGHT;
-        }
-        vec2(PANEL_WIDTH, h)
+    /// Cuántos píxeles mide uno de la maqueta en una pantalla de `width` píxeles con la escala
+    /// `scale` de Windows. En las chicas no se achica con ellas: tiene que poder tocarse.
+    pub(super) fn unit_for(width: i32, scale: f32) -> f32 {
+        (width as f32 / scale / 1920.0).clamp(0.762, 1.5) * scale
     }
-}
 
-/// Panels open upwards when the bar's vertical center is in the lower half of the monitor.
-pub(super) fn should_open_upwards(window_top: i32, work_top: i32, work_bottom: i32) -> bool {
-    let mid = (work_top + work_bottom) / 2;
-    window_top >= mid
-}
+    /// Dónde va cada parte, con lo que está abierto ahora.
+    pub(super) fn shape(&self, view: &BarView<'_>) -> Shape {
+        let [left, top, right, bottom] = self.monitor.unwrap_or([0, 0, 1920, 1080]).map(|v| v as f32);
+        let u = self.unit.max(0.1);
+        let px = |v: f32| (v * u).round();
+        let strip_size = vec2(px(TIME_ZONE + SIGN * view.signs.count() as f32 + if view.streaming { CHAT_ZONE } else { 0.0 }), px(STRIP));
+        let margin = px(MARGIN).min(((right - left - px(PANEL)) / 2.0).max(px(12.0)));
+        let free = (vec2(right - left, bottom - top) - strip_size - Vec2::splat(2.0 * margin)).max(Vec2::ZERO);
+        let strip = pos2((left + margin + self.place[0] * free.x).round(), (top + margin + self.place[1] * free.y).round());
+        let down = self.place[1] <= 0.5;
 
-/// Formats session duration as `MM:SS` or `H:MM:SS`.
-pub(super) fn format_elapsed(secs: u64) -> String {
-    let h = secs / 3600;
-    let m = (secs % 3600) / 60;
-    let s = secs % 60;
-    if h > 0 {
-        format!("{h}:{m:02}:{s:02}")
-    } else {
-        format!("{m:02}:{s:02}")
+        let controls = self.controls_open.then(|| px(CONTROLS + self.notice(view).map_or(0.0, |_| NOTICE) + self.list_height(view)));
+        let room = if down { bottom - margin - strip.y - strip_size.y } else { strip.y - top - margin };
+        let taken = px(GAP) + controls.map_or(0.0, |h| h + px(GAP)) + px(12.0);
+        let fit = (((room - taken) / px(MESSAGE)).floor() as usize).clamp(1, MESSAGES);
+        let chat = (view.streaming && self.chat_open).then(|| px(MESSAGE * fit as f32 + 12.0));
+
+        // Cada parte se alinea con el lado más cercano, sin salirse de la pantalla.
+        let wanted = if self.place[0] > 0.5 { strip.x + strip_size.x - px(PANEL) } else { strip.x };
+        let x = wanted.min(right - margin - px(PANEL)).max(left + margin);
+        let mut y = if down { strip.y + strip_size.y } else { strip.y };
+        let mut place = |height: Option<f32>| {
+            height.map(|h| {
+                if !down {
+                    y -= px(GAP) + h;
+                    return Rect::from_min_size(pos2(x, y), vec2(px(PANEL), h));
+                }
+                let rect = Rect::from_min_size(pos2(x, y + px(GAP)), vec2(px(PANEL), h));
+                y = rect.bottom();
+                rect
+            })
+        };
+        let (controls, chat) = (place(controls), place(chat));
+        let strip = Rect::from_min_size(strip, strip_size);
+        let all = [controls, chat].into_iter().flatten().fold(strip, Rect::union);
+        let inside = |r: Rect| r.translate(-all.min.to_vec2());
+        Shape {
+            window: [all.left(), all.top(), all.width(), all.height()].map(|v| v as i32),
+            strip: inside(strip),
+            controls: controls.map(inside),
+            chat: chat.map(inside),
+            down,
+            radius: px(16.0),
+        }
+    }
+
+    /// Lleva la tirita a la esquina `at` de su pantalla (píxeles), sin sacarla de ella.
+    pub(super) fn move_to(&mut self, at: [i32; 2], strip: Vec2) {
+        let [left, top, right, bottom] = self.monitor.unwrap_or([0, 0, 1920, 1080]).map(|v| v as f32);
+        let margin = (MARGIN * self.unit).round();
+        let share = |at: f32, from: f32, to: f32, size: f32| ((at - from - margin) / (to - from - size - 2.0 * margin).max(1.0)).clamp(0.0, 1.0);
+        self.place = [share(at[0] as f32, left, right, strip.x), share(at[1] as f32, top, bottom, strip.y)];
+    }
+
+    /// El aviso que se ve en los controles, si no se lo cerró.
+    fn notice<'a>(&'a self, view: &'a BarView<'_>) -> Option<&'a str> {
+        let notice = self.blocked_notice.as_deref().or(view.notice.as_deref())?;
+        (self.closed_notice.as_deref() != Some(notice) && !self.asking_to_end).then_some(notice)
+    }
+
+    fn list_height(&self, view: &BarView<'_>) -> f32 {
+        if !self.scenes_open || view.scene_names.len() < 2 || self.asking_to_end {
+            return 0.0;
+        }
+        self.cells(view).len().div_ceil(2) as f32 * CELL + 2.0
+    }
+
+    /// Las escenas de la lista. Si no entran todas, pasa de a cinco, y la última celda es «Más…».
+    fn cells(&self, view: &BarView<'_>) -> Vec<Option<usize>> {
+        let count = view.scene_names.len();
+        if count <= CELLS {
+            return (0..count).map(Some).collect();
+        }
+        // La última página se completa con las anteriores.
+        let first = (self.scenes_page * (CELLS - 1)).min(count - CELLS + 1);
+        (first..first + CELLS - 1).map(Some).chain([None]).collect()
     }
 }
 
@@ -231,323 +329,362 @@ pub(super) struct BarView<'a> {
     pub recording: bool,
     pub paused: bool,
     pub mic_muted: bool,
+    /// Lo que va de transmisión o, al solo grabar, de grabación; y lo que va grabado.
     pub elapsed_secs: u64,
-    pub warnings: OverlayWarnings,
+    pub recorded_secs: u64,
+    /// Terminar pregunta antes.
+    pub ask_to_end: bool,
+    pub signs: Signs,
+    /// Lo que hay que saber de lo que anda mal.
+    pub notice: Option<String>,
+    /// «60 fps · 0 perdidos · 121 GB», o «Foto guardada».
+    pub figures: String,
     pub scene_names: &'a [String],
     pub active_scene: usize,
     pub chat_messages: &'a std::collections::VecDeque<crate::twitch::ChatMessage>,
+    /// Por qué todavía no hay mensajes, si se sabe.
+    pub chat_hint: &'a str,
     pub current_alert: Option<&'a crate::twitch::AlertKind>,
 }
 
-/// Draws the floating bar ("la tirita") and any open panel, returning the requested action.
-pub(super) fn draw_overlay(
-    ui: &mut egui::Ui,
-    state: &mut OverlayState,
-    view: &BarView<'_>,
-) -> Option<OverlayAction> {
+/// Dibuja en las medidas de la maqueta, desde la esquina de una parte.
+struct Draw<'a> {
+    ui: &'a egui::Ui,
+    at: egui::Pos2,
+    k: f32,
+}
+
+impl Draw<'_> {
+    fn p(&self, x: f32, y: f32) -> egui::Pos2 {
+        self.at + vec2(x, y) * self.k
+    }
+
+    fn rect(&self, x: f32, y: f32, w: f32, h: f32) -> Rect {
+        Rect::from_min_size(self.p(x, y), vec2(w, h) * self.k)
+    }
+
+    fn fill(&self, rect: Rect, radius: f32, color: Color32) {
+        self.ui.painter().rect_filled(rect, radius * self.k, color);
+    }
+
+    /// Un texto centrado a lo alto en `y`, cortado si pasa de `width`. Hasta dónde llega.
+    fn text(&self, (x, y): (f32, f32), align: Align2, text: &str, font: FontId, color: Color32, width: f32) -> Rect {
+        let galley = line(self.ui.painter(), text, FontId::new(font.size * self.k, font.family), color, width * self.k);
+        let rect = align.anchor_size(self.p(x, y), galley.size());
+        self.ui.painter().galley(rect.min, galley, color);
+        rect
+    }
+
+    /// Un lugar para tocar, con su nombre para los lectores de pantalla.
+    fn touch(&self, id: &str, rect: Rect, name: &str) -> egui::Response {
+        let response = self.ui.interact(rect, egui::Id::unique(("mirilla overlay", id)), Sense::click());
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+        response
+    }
+
+    fn card(&self, rect: Rect) {
+        let edge = rect.shrink(self.k);
+        self.ui.painter().rect(edge, 16.0 * self.k, CARD, Stroke::new(2.0 * self.k, ACCENT), StrokeKind::Middle);
+    }
+}
+
+/// Dibuja la ventanita entera y devuelve lo que se pidió con sus botones. `ppp` es cuántos píxeles
+/// mide un punto.
+pub(super) fn draw_overlay(ui: &mut egui::Ui, state: &mut OverlayState, view: &BarView<'_>, shape: &Shape, ppp: f32) -> Option<OverlayAction> {
     let mut action = None;
-    let panel_frame = egui::Frame::new()
-        .fill(VOID)
-        .inner_margin(Margin::ZERO);
-    egui::CentralPanel::default().frame(panel_frame).show(ui, |ui| {
-        let show_controls = state.controls_open;
-        let show_chat = view.streaming && state.chat_open;
-        let draw_bar = |ui: &mut egui::Ui, state: &mut OverlayState| {
-            draw_strip(ui, state, view);
-        };
-        let draw_panels = |ui: &mut egui::Ui, state: &mut OverlayState, action: &mut Option<OverlayAction>| {
-            if show_controls {
-                draw_controls_panel(ui, state, view, action);
-                if show_chat {
-                    ui.add_space(PANEL_GAP);
-                }
-            }
-            if show_chat {
-                draw_chat_panel(ui, state, view.chat_messages, view.current_alert);
-            }
-        };
-        if state.open_upwards {
-            ui.vertical(|ui| {
-                draw_panels(ui, state, &mut action);
-                if show_controls || show_chat {
-                    ui.add_space(PANEL_GAP);
-                }
-                draw_bar(ui, state);
-            });
-        } else {
-            ui.vertical(|ui| {
-                draw_bar(ui, state);
-                if show_controls || show_chat {
-                    ui.add_space(PANEL_GAP);
-                }
-                draw_panels(ui, state, &mut action);
-            });
+    let k = state.unit / ppp;
+    let points = |r: Rect| Rect::from_min_max(pos2(r.min.x / ppp, r.min.y / ppp), pos2(r.max.x / ppp, r.max.y / ppp));
+    egui::CentralPanel::default().frame(egui::Frame::new().fill(CARD)).show(ui, |ui| {
+        // Se arrastra desde cualquier parte; hasta moverla un poco, cuenta como un toque.
+        let whole = ui.interact(ui.max_rect(), egui::Id::unique("mirilla overlay drag"), Sense::drag());
+        if whole.drag_started() {
+            let from = shape.strip.min;
+            state.grab = ui.input(|i| i.pointer.press_origin()).map(|p| [(p.x * ppp - from.x) as i32, (p.y * ppp - from.y) as i32]);
+        } else if !whole.dragged() {
+            state.grab = None;
+        }
+        draw_strip(ui, state, view, points(shape.strip), shape.down, k);
+        if let Some(rect) = shape.controls {
+            draw_controls(ui, state, view, points(rect), shape.down, k, &mut action);
+        }
+        if let Some(rect) = shape.chat {
+            draw_chat(ui, view, points(rect), k);
         }
     });
     action
 }
 
-fn draw_strip(ui: &mut egui::Ui, state: &mut OverlayState, view: &BarView<'_>) {
-    // Windows' modal StartDrag loop can consume WM_LBUTTONUP before egui sees drag_stopped();
-    // clear the flag whenever no pointer button is held so the next click is never swallowed.
-    if state.dragged_this_press && !ui.input(|i| i.pointer.any_down()) {
-        state.dragged_this_press = false;
-    }
-    let bar_w = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(vec2(bar_w, BAR_HEIGHT), Sense::hover());
-    let p = ui.painter();
-    let radius = CornerRadius::same(8);
-    p.rect_filled(rect, radius, SURFACE);
-    p.rect_stroke(rect, radius, Stroke::new(1.0, HAIRLINE_STRONG), egui::StrokeKind::Inside);
-
-    let split_x = if view.streaming { rect.right() - 64.0 } else { rect.right() };
-    let left_rect = Rect::from_min_max(rect.min, pos2(split_x, rect.max.y));
-    let left = ui.interact(left_rect, egui::Id::unique("mirilla_strip_left"), Sense::click_and_drag());
-    if left.drag_started() {
-        state.dragged_this_press = true;
-        ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
-    }
-    if left.clicked() && !state.dragged_this_press {
+fn draw_strip(ui: &egui::Ui, state: &mut OverlayState, view: &BarView<'_>, rect: Rect, down: bool, k: f32) {
+    let d = Draw { ui, at: rect.min, k };
+    d.card(rect);
+    let zone = TIME_ZONE + SIGN * view.signs.count() as f32;
+    let left = d.touch("controls", d.rect(0.0, 0.0, zone, STRIP), tr!("Controles", "Controls"));
+    if left.clicked() {
         state.toggle_controls();
     }
-    if left.drag_stopped() {
-        state.dragged_this_press = false;
+    let right = view.streaming.then(|| d.touch("chat", d.rect(zone, 0.0, CHAT_ZONE, STRIP), "Chat"));
+    if right.as_ref().is_some_and(egui::Response::clicked) {
+        state.toggle_chat(true);
+    }
+    // Lo abierto queda encendido, con una raya del lado para el que se abre.
+    let lit = |x: f32, width: f32, open: bool, hovered: bool| {
+        if open || hovered {
+            d.fill(d.rect(x + 4.0, 4.0, width - 8.0, 36.0), 12.0, if open { LIT } else { RAISED });
+        }
+        if open {
+            d.fill(d.rect(x + 16.0, if down { 36.0 } else { 5.0 }, width - 32.0, 3.0), 1.5, ACCENT);
+        }
+    };
+    lit(0.0, zone, state.controls_open, left.hovered());
+
+    let resting = !view.streaming && view.paused;
+    ui.painter().circle_filled(d.p(20.0, 22.0), 7.0 * k, if resting { TEXT_SECONDARY } else { LIVE });
+    d.text((36.0, 22.0), Align2::LEFT_CENTER, &clock(view.elapsed_secs), bold_font(20.0), TEXT, 104.0);
+    for (i, icon) in view.signs.icons().enumerate() {
+        paint_icon(ui.painter(), icon, d.p(138.0 + 14.0 + SIGN * i as f32, 22.0), k, ACCENT);
+    }
+    if view.signs != Signs::default() {
+        left.on_hover_text(view.signs.summary());
     }
 
-    // Highlight active left zone.
-    if state.controls_open {
-        let fill_rect = left_rect.shrink(2.0);
-        p.rect_filled(fill_rect, CornerRadius::same(6), SELECTED);
-        p.rect_stroke(fill_rect, CornerRadius::same(6), Stroke::new(1.0, ACCENT), egui::StrokeKind::Inside);
-    } else if left.hovered() {
-        p.rect_filled(left_rect.shrink(2.0), CornerRadius::same(6), RAISED);
-    }
-
-    // Red dot (LIVE/REC) + elapsed time + warning dot.
-    let dot_center = pos2(left_rect.left() + 14.0, left_rect.center().y);
-    let dot_color = if view.paused { AMBER } else { TALLY_RED };
-    p.circle_filled(dot_center, 5.0, dot_color);
-    let time_text = format_elapsed(view.elapsed_secs);
-    let galley = p.layout_no_wrap(time_text, FontId::monospace(13.0), TEXT);
-    p.galley(pos2(dot_center.x + 11.0, left_rect.center().y - galley.size().y / 2.0), galley, TEXT);
-
-    if view.warnings.any() {
-        let warn_x = left_rect.right() - 14.0;
-        let warn_c = pos2(warn_x, left_rect.center().y);
-        let tri = vec![
-            pos2(warn_c.x, warn_c.y - 6.0),
-            pos2(warn_c.x - 6.5, warn_c.y + 5.0),
-            pos2(warn_c.x + 6.5, warn_c.y + 5.0),
-        ];
-        p.add(egui::Shape::convex_polygon(tri, AMBER, Stroke::NONE));
-        let bang = p.layout_no_wrap("!".to_owned(), FontId::proportional(9.5), VOID);
-        p.galley(pos2(warn_c.x - bang.size().x / 2.0, warn_c.y - 3.5), bang, VOID);
-        left.on_hover_text(view.warnings.summary().join(" · "));
-    }
-
-    // Right zone (bell + unread count), only when streaming.
-    if view.streaming {
-        p.line_segment(
-            [pos2(split_x, rect.top() + 6.0), pos2(split_x, rect.bottom() - 6.0)],
-            Stroke::new(1.0, HAIRLINE),
-        );
-        let right_rect = Rect::from_min_max(pos2(split_x, rect.top()), rect.max);
-        let right = ui.interact(right_rect, egui::Id::unique("mirilla_strip_right"), Sense::click_and_drag());
-        if right.drag_started() {
-            state.dragged_this_press = true;
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
-        }
-        if right.clicked() && !state.dragged_this_press {
-            state.toggle_chat(true);
-        }
-        if right.drag_stopped() {
-            state.dragged_this_press = false;
-        }
-        if state.chat_open {
-            let fill_rect = right_rect.shrink(2.0);
-            p.rect_filled(fill_rect, CornerRadius::same(6), SELECTED);
-            p.rect_stroke(fill_rect, CornerRadius::same(6), Stroke::new(1.0, ACCENT), egui::StrokeKind::Inside);
-        } else if right.hovered() {
-            p.rect_filled(right_rect.shrink(2.0), CornerRadius::same(6), RAISED);
-        }
-        let bell_color = if state.chat_open || state.unread_chat > 0 { ACCENT } else { TEXT_SECONDARY };
-        paint_bell(p, pos2(right_rect.left() + 20.0, right_rect.center().y), bell_color);
-        let count_text = if state.unread_chat > 99 { "99+".to_owned() } else { state.unread_chat.to_string() };
-        let count_color = if state.unread_chat > 0 { ACCENT_BRIGHT } else { TEXT_SECONDARY };
-        let cg = p.layout_no_wrap(count_text, FontId::monospace(12.0), count_color);
-        p.galley(pos2(right_rect.left() + 34.0, right_rect.center().y - cg.size().y / 2.0), cg, count_color);
+    let Some(right) = right else { return };
+    lit(zone, CHAT_ZONE, state.chat_open, right.hovered());
+    ui.painter().vline(d.p(zone, 0.0).x, d.p(0.0, 11.0).y..=d.p(0.0, 33.0).y, Stroke::new(2.0 * k, BORDER));
+    let bell = d.p(zone + if state.unread_chat > 0 { 24.0 } else { 45.0 }, 21.0);
+    paint_bell(ui.painter(), bell, k, ACCENT, swing(ui, state));
+    if state.unread_chat > 0 {
+        d.fill(d.rect(zone + 42.0, 10.0, 38.0, 24.0), 12.0, ACCENT);
+        let count = if state.unread_chat > 99 { "99+".to_owned() } else { state.unread_chat.to_string() };
+        d.text((zone + 61.0, 22.0), Align2::CENTER_CENTER, &count, bold_font(16.0), INK, 38.0);
     }
 }
 
-/// Simple painted bell icon (avoids depending on emoji glyphs).
-fn paint_bell(p: &egui::Painter, c: egui::Pos2, color: Color32) {
-    let dome = Rect::from_center_size(pos2(c.x, c.y - 1.0), vec2(9.0, 9.0));
-    p.rect_filled(dome, CornerRadius { nw: 5, ne: 5, sw: 1, se: 1 }, color);
-    p.line_segment([pos2(c.x - 6.0, c.y + 3.5), pos2(c.x + 6.0, c.y + 3.5)], Stroke::new(1.5, color));
-    p.circle_filled(pos2(c.x, c.y + 5.5), 1.6, color);
+/// Cuánto está girada la campanita, en radianes. Se balancea poco más de medio segundo.
+fn swing(ui: &egui::Ui, state: &mut OverlayState) -> f32 {
+    let Some(since) = state.swing else { return 0.0 };
+    let t = since.elapsed().as_secs_f32() / SWING.as_secs_f32();
+    if t >= 1.0 {
+        state.swing = None;
+        return 0.0;
+    }
+    ui.ctx().request_repaint_after(Duration::from_millis(16));
+    (16.0 * (t * std::f32::consts::PI * 5.0).sin() * (1.0 - t)).to_radians()
 }
 
-fn draw_controls_panel(
-    ui: &mut egui::Ui,
-    state: &mut OverlayState,
-    view: &BarView<'_>,
-    action: &mut Option<OverlayAction>,
-) {
-    egui::Frame::new()
-        .fill(SURFACE)
-        .stroke(Stroke::new(1.0, HAIRLINE_STRONG))
-        .corner_radius(CornerRadius::same(8))
-        .inner_margin(Margin::same(8))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            if let Some(notice) = &state.blocked_notice {
-                ui.label(RichText::new(notice).small().color(AMBER));
-                ui.add_space(4.0);
-            } else if view.warnings.any() {
-                ui.label(RichText::new(view.warnings.summary().join(" · ")).small().color(AMBER));
-                ui.add_space(4.0);
+fn draw_controls(ui: &egui::Ui, state: &mut OverlayState, view: &BarView<'_>, rect: Rect, down: bool, k: f32, action: &mut Option<OverlayAction>) {
+    Draw { ui, at: rect.min, k }.card(rect);
+    // La lista crece para el lado contrario a la tirita, así los botones no se mueven.
+    let list = state.list_height(view);
+    let notice = state.notice(view).map(str::to_owned);
+    let base = Draw { ui, at: rect.min + vec2(0.0, if down { 0.0 } else { list * k }), k };
+    if state.asking_to_end {
+        ask_to_end(&base, state, action);
+    } else {
+        buttons(&base, state, view, action);
+    }
+
+    let (dot, text) = if !view.recording {
+        (BORDER, tr!("Sin grabar", "Not recording").to_owned())
+    } else if view.paused {
+        (BORDER, tr!("En pausa", "Paused").to_owned())
+    } else {
+        (LIVE, format!("REC {}", clock(view.recorded_secs)))
+    };
+    ui.painter().circle_filled(base.p(31.0, 121.0), 6.0 * k, dot);
+    let rec = base.text((44.0, 120.5), Align2::LEFT_CENTER, &text, bold_font(16.0), TEXT, 150.0);
+    let room = (base.p(396.0, 0.0).x - rec.right()) / k - 10.0;
+    base.text((396.0, 120.5), Align2::RIGHT_CENTER, &view.figures, FontId::proportional(15.0), TEXT_SECONDARY, room);
+
+    if let Some(text) = &notice {
+        ui.painter().hline(base.p(24.0, 0.0).x..=base.p(396.0, 0.0).x, base.p(0.0, 142.0).y, Stroke::new(2.0 * k, RAISED));
+        base.text((24.0, 162.0), Align2::LEFT_CENTER, text, FontId::proportional(16.0), ACCENT, 336.0);
+        base.touch("notice", base.rect(24.0, 143.0, 336.0, 38.0), text).on_hover_text(text);
+        let close = base.touch("close notice", base.rect(364.0, 143.0, 44.0, 38.0), tr!("Cerrar el aviso", "Close the notice"));
+        if close.hovered() {
+            base.fill(close.rect, 10.0, RAISED);
+        }
+        paint_icon(ui.painter(), Icon::Close, close.rect.center(), k, TEXT);
+        if close.clicked() {
+            state.closed_notice = Some(text.clone());
+        }
+    }
+    if list > 0.0 {
+        let top = if down { CONTROLS - 4.0 + if notice.is_some() { NOTICE } else { 0.0 } } else { 14.0 };
+        scene_list(&Draw { ui, at: rect.min + vec2(0.0, top * k), k }, state, view, action);
+    }
+}
+
+fn buttons(d: &Draw<'_>, state: &mut OverlayState, view: &BarView<'_>, action: &mut Option<OverlayAction>) {
+    let several = view.scene_names.len() > 1;
+    let (pause_icon, pause) = if view.paused { (Icon::Play, tr!("Seguir", "Resume")) } else { (Icon::Pause, tr!("Pausar", "Pause")) };
+    let mic = if view.mic_muted { Icon::MicOff } else { Icon::Mic };
+    let all = [
+        (Icon::Stop, tr!("Terminar", "End")),
+        (pause_icon, pause),
+        (mic, "Mic"),
+        (Icon::Camera, tr!("Foto", "Photo")),
+        (Icon::Scenes, tr!("Escena", "Scene")),
+        (Icon::Expand, tr!("Agrandar", "Expand")),
+    ];
+    // El de escena está solo si hay más de una; los demás se corren para que el ancho no cambie.
+    let (width, step, start) = if several { (61.0, 66.2, 44.5) } else { (68.0, 76.0, 58.0) };
+    let shown = all.into_iter().filter(|(icon, _)| several || *icon != Icon::Scenes);
+    for (i, (icon, name)) in shown.enumerate() {
+        let x = start + step * i as f32;
+        let place = d.rect(x - width / 2.0, 14.0, width, 88.0);
+        let on = !matches!(icon, Icon::Pause | Icon::Play) || view.recording;
+        let button = d.touch(name, place, name);
+        let lit = on && (button.hovered() || (icon == Icon::Scenes && state.scenes_open));
+        d.fill(place, 10.0, if lit { LIT } else { RAISED });
+        let color = if on { TEXT } else { RAISED.lerp_to_gamma(TEXT, 0.35) };
+        paint_icon(d.ui.painter(), icon, d.p(x, 44.0), d.k, color);
+        d.text((x, 82.5), Align2::CENTER_CENTER, name, FontId::proportional(13.0), if on { TEXT } else { color }, width);
+        if !button.clicked() || !on {
+            continue;
+        }
+        match icon {
+            Icon::Stop if view.ask_to_end => (state.asking_to_end, state.scenes_open) = (true, false),
+            Icon::Stop => *action = Some(OverlayAction::Stop),
+            Icon::Pause | Icon::Play => *action = Some(OverlayAction::TogglePause),
+            Icon::Mic | Icon::MicOff => *action = Some(OverlayAction::ToggleMicMute),
+            Icon::Camera => *action = Some(OverlayAction::Screenshot),
+            Icon::Scenes => {
+                state.scenes_open = !state.scenes_open;
+                state.scenes_page = if view.scene_names.len() > CELLS { view.active_scene / (CELLS - 1) } else { 0 };
             }
-            ui.horizontal(|ui| {
-                let stop_text = if view.streaming { tr!("Terminar vivo", "End live") } else { tr!("Terminar", "Stop") };
-                if toned_button(ui, Tone::Live, stop_text, vec2(0.0, 26.0)).clicked() {
-                    *action = Some(OverlayAction::Stop);
-                }
-                if view.recording {
-                    let pause_text = if view.paused { tr!("Seguir", "Resume") } else { tr!("Pausar", "Pause") };
-                    if ui.add_sized([0.0, 26.0], Button::new(pause_text)).clicked() {
-                        *action = Some(OverlayAction::TogglePause);
-                    }
-                }
-                let expand_text = tr!("Agrandar", "Expand");
-                if ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.add_sized([0.0, 26.0], Button::new(expand_text)).clicked()
-                }).inner {
-                    *action = Some(OverlayAction::Expand);
-                }
-            });
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                let mic_text = if view.mic_muted { tr!("Activar mic", "Unmute") } else { tr!("Silenciar mic", "Mute mic") };
-                let mic_btn = Button::new(mic_text);
-                let mic_btn = if view.mic_muted { mic_btn.fill(RED_WASH).stroke(Stroke::new(1.0, RED)) } else { mic_btn };
-                if ui.add_sized([0.0, 26.0], mic_btn).clicked() {
-                    *action = Some(OverlayAction::ToggleMicMute);
-                }
-                if ui.add_sized([0.0, 26.0], Button::new(tr!("Foto", "Photo"))).clicked() {
-                    *action = Some(OverlayAction::Screenshot);
-                }
-                if view.scene_names.len() > 1 {
-                    let current = view.scene_names.get(view.active_scene).map(String::as_str).unwrap_or("—");
-                    ui.menu_button(current, |ui| {
-                        for (i, name) in view.scene_names.iter().enumerate() {
-                            if ui.selectable_label(i == view.active_scene, name).clicked() {
-                                *action = Some(OverlayAction::SwitchScene(i));
-                                ui.close();
-                            }
-                        }
-                    });
-                }
-            });
+            _ => *action = Some(OverlayAction::Expand),
+        }
+    }
+}
+
+/// La pregunta de antes de terminar, en el lugar de los botones.
+fn ask_to_end(d: &Draw<'_>, state: &mut OverlayState, action: &mut Option<OverlayAction>) {
+    d.text((PANEL / 2.0, 34.0), Align2::CENTER_CENTER, tr!("¿Terminar la transmisión?", "End the stream?"), bold_font(19.0), TEXT, 380.0);
+    for (x, name, end) in [(14.0, tr!("Cancelar", "Cancel"), false), (215.0, tr!("Terminar", "End"), true)] {
+        let place = d.rect(x, 58.0, 191.0, 44.0);
+        let button = d.touch(name, place, name);
+        if end {
+            d.fill(place, 12.0, if button.hovered() { LIVE.gamma_multiply(0.85) } else { LIVE });
+        } else {
+            let fill = if button.hovered() { RAISED } else { Color32::TRANSPARENT };
+            d.ui.painter().rect(place, 12.0 * d.k, fill, Stroke::new(d.k, BORDER), StrokeKind::Inside);
+        }
+        d.text((x + 95.5, 80.0), Align2::CENTER_CENTER, name, bold_font(16.0), TEXT, 180.0);
+        if button.clicked() {
+            state.asking_to_end = false;
+            if end {
+                *action = Some(OverlayAction::Stop);
+            }
+        }
+    }
+}
+
+fn scene_list(d: &Draw<'_>, state: &mut OverlayState, view: &BarView<'_>, action: &mut Option<OverlayAction>) {
+    for (i, cell) in state.cells(view).into_iter().enumerate() {
+        let (x, y) = (14.0 + (i % 2) as f32 * 199.0, (i / 2) as f32 * CELL);
+        let name = cell.map_or(tr!("Más…", "More…"), |n| view.scene_names[n].as_str());
+        let on = cell == Some(view.active_scene);
+        let place = d.rect(x, y, 193.0, 46.0);
+        let button = d.touch(&format!("scene {i}"), place, name);
+        d.fill(place, 10.0, if on { ACCENT } else if button.hovered() { LIT } else { RAISED });
+        let (font, color) = if on { (bold_font(17.0), INK) } else { (FontId::proportional(17.0), TEXT) };
+        d.text((x + 96.5, y + 23.0), Align2::CENTER_CENTER, name, font, color, 177.0);
+        if !button.clicked() {
+            continue;
+        }
+        match cell {
+            Some(n) => {
+                *action = Some(OverlayAction::SwitchScene(n));
+                state.scenes_open = false;
+            }
+            None => state.scenes_page = (state.scenes_page + 1) % view.scene_names.len().div_ceil(CELLS - 1),
+        }
+    }
+}
+
+fn draw_chat(ui: &mut egui::Ui, view: &BarView<'_>, rect: Rect, k: f32) {
+    let d = Draw { ui, at: rect.min, k };
+    d.card(rect);
+    let mut top = 14.0;
+    if let Some(alert) = view.current_alert {
+        let (title, body) = alert.title_and_body();
+        d.fill(d.rect(14.0, top, PANEL - 28.0, 52.0), 10.0, RAISED);
+        paint_heart(ui.painter(), d.p(40.0, top + 26.0), 1.5 * k, LIVE);
+        d.text((64.0, top + 16.0), Align2::LEFT_CENTER, title, FontId::proportional(14.0), TEXT_SECONDARY, 330.0);
+        d.text((64.0, top + 35.0), Align2::LEFT_CENTER, &body, bold_font(17.0), TEXT, 330.0);
+        top += 60.0;
+    }
+    let room = Rect::from_min_max(d.p(24.0, top), rect.max - vec2(24.0, 6.0) * k);
+    if view.chat_messages.is_empty() {
+        ui.painter().text(room.center(), Align2::CENTER_CENTER, tr!("Todavía no hay mensajes", "No messages yet"), FontId::proportional(17.0 * k), TEXT_SECONDARY);
+        if room.height() > 70.0 * k {
+            ui.painter().text(room.center() + vec2(0.0, 26.0 * k), Align2::CENTER_CENTER, view.chat_hint, FontId::proportional(14.0 * k), TEXT_FAINT);
+        }
+        return;
+    }
+    let mut child = ui.new_child(egui::UiBuilder::new().id_salt("overlay chat").max_rect(room));
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .stick_to_bottom(true)
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .scroll_source(egui::scroll_area::ScrollSource::MOUSE_WHEEL)
+        .show(&mut child, |ui| {
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            // Los mensajes cortos quedan contra el borde de abajo, como en un chat.
+            for message in view.chat_messages {
+                let (row, _) = ui.allocate_exact_size(vec2(room.width(), 24.0 * k), Sense::hover());
+                let d = Draw { ui, at: row.min, k };
+                let chip = d.rect(0.75, 0.75, 58.5, 20.5);
+                ui.painter().rect_stroke(chip, 6.0 * k, Stroke::new(1.5 * k, TWITCH), StrokeKind::Middle);
+                d.text((30.0, 11.0), Align2::CENTER_CENTER, "Twitch", FontId::proportional(14.0), TWITCH, 58.0);
+                d.text((70.0, 11.0), Align2::LEFT_CENTER, &message.user, bold_font(17.0), TEXT, 300.0);
+                ui.add(egui::Label::new(RichText::new(&message.text).size(18.0 * k).color(TEXT)).wrap().selectable(false));
+                ui.add_space(9.0 * k);
+            }
         });
-}
-
-fn draw_chat_panel(
-    ui: &mut egui::Ui,
-    state: &mut OverlayState,
-    messages: &std::collections::VecDeque<crate::twitch::ChatMessage>,
-    current_alert: Option<&crate::twitch::AlertKind>,
-) {
-    egui::Frame::new()
-        .fill(SURFACE)
-        .stroke(Stroke::new(1.0, HAIRLINE_STRONG))
-        .corner_radius(CornerRadius::same(8))
-        .inner_margin(Margin::same(8))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.set_min_height(CHAT_HEIGHT - 16.0);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(tr!("Chat", "Chat")).strong().color(ACCENT));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.small_button("×").clicked() {
-                        state.chat_open = false;
-                    }
-                });
-            });
-            if let Some(alert) = current_alert {
-                let (title, body) = alert.title_and_body();
-                egui::Frame::new()
-                    .fill(ACCENT_WASH)
-                    .stroke(Stroke::new(1.0, ACCENT))
-                    .corner_radius(CornerRadius::same(6))
-                    .inner_margin(Margin::symmetric(8, 4))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.label(RichText::new(title).small().strong().color(ACCENT));
-                        ui.label(RichText::new(body).small().color(TEXT));
-                    });
-                ui.add_space(4.0);
-            }
-            ui.separator();
-            if messages.is_empty() {
-                ui.add_space(16.0);
-                ui.vertical_centered(|ui| {
-                    ui.label(RichText::new(tr!("Sin mensajes todavía.", "No messages yet.")).color(TEXT_SECONDARY));
-                    ui.add_space(4.0);
-                    ui.label(
-                        RichText::new(tr!(
-                            "Conecta tu cuenta de Twitch en Ajustes › Transmisión.",
-                            "Connect your Twitch account in Settings › Stream."
-                        ))
-                        .small()
-                        .color(TEXT_FAINT),
-                    );
-                });
-            } else {
-                egui::ScrollArea::vertical()
-                    .max_height(CHAT_HEIGHT - 56.0)
-                    .stick_to_bottom(true)
-                    .show(ui, |ui| {
-                        for msg in messages {
-                            let user_color = msg.color.as_deref().and_then(parse_hex_color).unwrap_or(ACCENT_BRIGHT);
-                            ui.horizontal_wrapped(|ui| {
-                                ui.spacing_mut().item_spacing.x = 4.0;
-                                ui.label(RichText::new(format!("{}:", msg.user)).small().strong().color(user_color));
-                                ui.label(RichText::new(&msg.text).small().color(TEXT));
-                            });
-                        }
-                    });
-            }
-        });
-}
-
-fn parse_hex_color(hex: &str) -> Option<Color32> {
-    let h = hex.strip_prefix('#')?;
-    if h.len() != 6 {
-        return None;
-    }
-    let r = u8::from_str_radix(&h[0..2], 16).ok()?;
-    let g = u8::from_str_radix(&h[2..4], 16).ok()?;
-    let b = u8::from_str_radix(&h[4..6], 16).ok()?;
-    Some(Color32::from_rgb(r, g, b))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::VecDeque;
+
+    fn view<'a>(streaming: bool, signs: Signs, scene_names: &'a [String], chat_messages: &'a VecDeque<crate::twitch::ChatMessage>) -> BarView<'a> {
+        BarView {
+            streaming,
+            recording: true,
+            paused: false,
+            mic_muted: false,
+            elapsed_secs: 0,
+            recorded_secs: 0,
+            ask_to_end: true,
+            signs,
+            notice: None,
+            figures: String::new(),
+            scene_names,
+            active_scene: 0,
+            chat_messages,
+            chat_hint: "",
+            current_alert: None,
+        }
+    }
+
+    fn state() -> OverlayState {
+        let mut s = OverlayState::new([1.0, 0.0]);
+        s.on_session_start();
+        s.monitor = Some([0, 0, 1920, 1080]);
+        s
+    }
 
     #[test]
     fn strip_starts_collapsed_and_zones_toggle_independently() {
-        let mut s = OverlayState::new();
-        s.on_session_start();
+        let mut s = state();
         assert!(!s.controls_open && !s.chat_open && s.unread_chat == 0);
         assert_eq!(s.mode(true), OverlayMode::Bar);
-
         s.toggle_controls();
         assert!(s.controls_open && !s.chat_open);
-
         s.toggle_chat(true);
         assert!(s.controls_open && s.chat_open, "both can stay open at once");
-
         s.toggle_controls();
         assert!(!s.controls_open && s.chat_open);
         s.toggle_chat(true);
@@ -555,40 +692,91 @@ mod tests {
     }
 
     #[test]
-    fn recording_only_has_no_chat_zone_and_smaller_bar() {
-        let mut s = OverlayState::new();
-        s.on_session_start();
+    fn recording_only_has_no_chat_zone_and_a_shorter_strip() {
+        let (names, messages) = (Vec::new(), VecDeque::new());
+        let mut s = state();
         s.toggle_chat(false);
         assert!(!s.chat_open);
-        let rec_size = s.window_size(false);
-        let stream_size = s.window_size(true);
-        assert!(rec_size.x < stream_size.x);
-        assert_eq!(rec_size.y, BAR_HEIGHT);
+        let strip = |streaming| s.shape(&view(streaming, Signs::default(), &names, &messages)).window;
+        assert_eq!((strip(false)[2], strip(false)[3]), (144, 44));
+        assert_eq!((strip(true)[2], strip(true)[3]), (234, 44));
+        assert_eq!(strip(true)[0] + strip(true)[2], 1920 - 32, "against the right margin");
+    }
+
+    #[test]
+    fn the_strip_stays_where_it_is_when_a_part_opens() {
+        let (names, messages) = (vec!["A".to_owned(), "B".to_owned()], VecDeque::new());
+        for place in [[1.0, 0.0], [0.0, 1.0], [0.4, 0.6], [0.8, 0.5]] {
+            let mut s = state();
+            s.place = place;
+            let view = view(true, Signs::default(), &names, &messages);
+            let on_screen = |shape: &Shape| shape.strip.min + vec2(shape.window[0] as f32, shape.window[1] as f32);
+            let closed = on_screen(&s.shape(&view));
+            for (controls, chat, scenes) in [(true, false, false), (false, true, false), (true, true, false), (true, true, true)] {
+                (s.controls_open, s.chat_open, s.scenes_open) = (controls, chat, scenes);
+                let open = s.shape(&view);
+                assert_eq!(on_screen(&open), closed, "{place:?}");
+                let [x, y, w, h] = open.window;
+                assert!(x >= 0 && y >= 0 && x + w <= 1920 && y + h <= 1080, "{place:?}: {open:?}");
+                assert_eq!(open.down, place[1] <= 0.5);
+                let parts: Vec<Rect> = open.parts().collect();
+                for (i, a) in parts.iter().enumerate() {
+                    assert!(parts[i + 1..].iter().all(|b| !a.intersects(*b)), "{open:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn dragged_it_stays_on_its_screen_and_keeps_its_place() {
+        let (names, messages) = (Vec::new(), VecDeque::new());
+        let mut s = state();
+        s.monitor = Some([1920, 0, 3840, 1080]);
+        let view = view(false, Signs::default(), &names, &messages);
+        s.move_to([2500, 700], vec2(144.0, 44.0));
+        assert_eq!(s.shape(&view).window[..2], [2500, 700]);
+        s.move_to([9000, -50], vec2(144.0, 44.0));
+        assert_eq!(s.place, [1.0, 0.0]);
+    }
+
+    #[test]
+    fn it_does_not_shrink_with_a_small_screen() {
+        assert_eq!(OverlayState::unit_for(1920, 1.0), 1.0);
+        assert_eq!(OverlayState::unit_for(1366, 1.0), 0.762);
+        assert_eq!(OverlayState::unit_for(3840, 2.0), 2.0);
+    }
+
+    #[test]
+    fn many_scenes_are_shown_five_at_a_time() {
+        let names: Vec<String> = (0..12).map(|n| n.to_string()).collect();
+        let messages = VecDeque::new();
+        let view = view(false, Signs::default(), &names, &messages);
+        let mut s = state();
+        assert_eq!(s.cells(&view), [Some(0), Some(1), Some(2), Some(3), Some(4), None]);
+        s.scenes_page = 2;
+        assert_eq!(s.cells(&view), [Some(7), Some(8), Some(9), Some(10), Some(11), None], "the last page is filled");
     }
 
     #[test]
     fn unread_chat_counts_only_while_closed_and_resets_when_opened() {
-        let mut s = OverlayState::new();
-        s.on_session_start();
-        s.push_chat_message(true);
-        s.push_chat_message(true);
+        let mut s = state();
+        s.message_arrived();
+        s.message_arrived();
         assert_eq!(s.unread_chat, 2);
-
+        assert!(s.swing.is_some(), "the bell moves");
         s.toggle_chat(true);
         assert_eq!(s.unread_chat, 0);
-        s.push_chat_message(true);
+        s.message_arrived();
         assert_eq!(s.unread_chat, 0, "no counting while chat is open");
     }
 
     #[test]
     fn expand_is_blocked_when_windows_cannot_hide_the_window() {
-        let mut s = OverlayState::new();
-        s.on_session_start();
+        let mut s = state();
         s.capture_hidden_ok = false;
         assert!(!s.try_expand());
-        assert!(s.blocked_notice.is_some());
+        assert!(s.blocked_notice.is_some() && s.controls_open);
         assert_eq!(s.mode(true), OverlayMode::Bar);
-
         s.capture_hidden_ok = true;
         assert!(s.try_expand());
         assert_eq!(s.mode(true), OverlayMode::ExpandedInSession);
@@ -597,17 +785,18 @@ mod tests {
     }
 
     #[test]
-    fn panels_open_upwards_in_lower_half_of_monitor() {
-        assert!(!should_open_upwards(100, 0, 1080));
-        assert!(should_open_upwards(600, 0, 1080));
-        assert!(should_open_upwards(540, 0, 1080));
-    }
-
-    #[test]
-    fn warnings_and_elapsed_format() {
-        assert!(!OverlayWarnings::default().any());
-        assert!(OverlayWarnings { mic_muted: true, ..Default::default() }.any());
-        assert_eq!(format_elapsed(65), "01:05");
-        assert_eq!(format_elapsed(3661), "1:01:01");
+    fn each_sign_makes_the_strip_wider_and_a_closed_notice_stays_closed() {
+        let (names, messages) = (Vec::new(), VecDeque::new());
+        let mut s = state();
+        let signs = Signs { mic_muted: true, load: true, ..Signs::default() };
+        let mut view = view(true, signs, &names, &messages);
+        assert_eq!(s.shape(&view).strip.width(), 144.0 + 60.0 + 90.0);
+        s.controls_open = true;
+        view.notice = Some("one".into());
+        assert_eq!(s.shape(&view).controls.unwrap().height(), 182.0);
+        s.closed_notice = Some("one".into());
+        assert_eq!(s.shape(&view).controls.unwrap().height(), 142.0);
+        view.notice = Some("another".into());
+        assert_eq!(s.shape(&view).controls.unwrap().height(), 182.0);
     }
 }

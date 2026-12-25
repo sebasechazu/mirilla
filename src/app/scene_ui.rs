@@ -8,6 +8,9 @@
 //! (`sync_legacy_into_scene`), and code that changes the scene's screen or webcam copies it back
 //! (`load_scene_into_legacy`).
 
+use super::icons::{Icon, paint_icon};
+use super::main_ui::{labelled, title_row};
+use super::widgets::{check, combo, decimals, drop_menu, field_look, icon_button, pill_button, select, slider, submenu, text_field, tool_window};
 use super::*;
 use crate::capture::CanvasSetup;
 use crate::overlay::{OverlayCache, TEXT_FILE_POLL};
@@ -412,413 +415,505 @@ impl App {
         }
     }
 
-    fn scenes_toolbar(&mut self, ui: &mut egui::Ui) {
+    // ------------------------------------------------------------------ la columna de la derecha
+
+    /// «Escena»: sus pestañas, el «+» y la transición entre ellas.
+    pub(super) fn scenes_part(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        let k = scale(ui);
         let count = self.config.scenes.len();
         let active = self.config.active_scene.min(count - 1);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.0;
-            let add = ui.add_enabled_ui(count < MAX_SCENES, |ui| {
-                let menu = tool_menu(ui, Tool::Plus, |ui| {
-                    let mut chosen = None;
-                    for preset in Preset::ALL {
-                        if ui.button(preset.label()).clicked() {
-                            chosen = Some(preset);
-                        }
-                    }
-                    chosen
-                });
-                menu.response.clone().on_hover_text(tr!("Añadir escena", "Add scene"));
-                menu.inner.flatten()
-            });
-            if let Some(preset) = add.inner {
-                let current = self.config.scene().clone();
-                let mut ids = IdSource::after(&self.config.scenes);
-                let capture = current.capture().and_then(|i| i.kind.capture()).cloned();
-                let mut scene = Scene::preset(preset, capture.as_ref(), current.webcam(), &mut ids);
-                scene.name = unique_name(&self.config.scenes, &scene.name);
-                scene.apply_canvas(self.config.canvas, self.config.vertical_layout);
-                self.sync_legacy_into_scene();
-                self.config.scenes.push(scene);
-                ui.close();
-                self.switch_scene(&ctx, count);
-            }
-            if tool_button(ui, Tool::Minus, count > 1).on_hover_text(tr!("Quitar escena", "Remove scene")).clicked() {
-                self.sync_legacy_into_scene();
-                self.config.scenes.remove(active);
-                // The scene shown is gone: the one after it (or before) is shown, as if switched to.
-                let next = active.min(self.config.scenes.len() - 1);
-                self.config.active_scene = usize::MAX;
-                let before = (self.selected, self.config.cursor, self.config.camera.as_ref().map(|c| c.device.clone()));
-                self.config.active_scene = next;
-                self.scene_ui = SceneUi { overlays: std::mem::take(&mut self.scene_ui.overlays), ..SceneUi::default() };
-                self.load_scene_into_legacy();
-                self.selected = self.scene_source();
-                if before.2 != self.config.camera.as_ref().map(|c| c.device.clone()) {
-                    self.restart_camera(&ctx);
+        title_row(ui, tr!("Escena", "Scene"), |ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let tip = if count > 1 { tr!("Eliminar la escena", "Delete the scene") } else { tr!("Tiene que quedar una escena", "There must be one scene left") };
+                if icon_button(ui, Icon::Trash, false, count > 1, tip).clicked() {
+                    self.remove_scene(&ctx, active);
                 }
-                let changed = (before.0, before.1) != (self.selected, self.config.cursor);
-                self.apply_source_change(&ctx, changed, self.config.transition.duration());
-            }
-            if tool_button(ui, Tool::Up, active > 0).on_hover_text(tr!("Subir", "Move up")).clicked() {
-                self.config.scenes.swap(active, active - 1);
-                self.config.active_scene = active - 1;
-            }
-            if tool_button(ui, Tool::Down, active + 1 < count).on_hover_text(tr!("Bajar", "Move down")).clicked() {
-                self.config.scenes.swap(active, active + 1);
-                self.config.active_scene = active + 1;
-            }
+                if icon_button(ui, Icon::Pencil, false, true, tr!("Cambiar el nombre de la escena", "Rename the scene")).clicked() {
+                    self.scene_ui.renaming = Some((active, self.config.scenes[active].name.clone()));
+                }
+            });
         });
-        // Bottom up: the transition's choice above the buttons, its name above it.
+        ui.add_space(6.0 * k);
+        let mut switch = None;
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::splat(8.0 * k);
+            ui.horizontal_wrapped(|ui| {
+                for i in 0..self.config.scenes.len() {
+                    if self.scene_ui.renaming.as_ref().is_some_and(|(at, _)| *at == i) {
+                        self.rename_field(ui, i);
+                        continue;
+                    }
+                    let Some(name) = self.config.scenes.get(i).map(|s| s.name.clone()) else { break };
+                    let pill = pill(ui, &name, i == active, 200.0 * k);
+                    if pill.double_clicked() {
+                        self.scene_ui.renaming = Some((i, name.clone()));
+                    } else if pill.clicked() {
+                        switch = Some(i);
+                    }
+                    pill.context_menu(|ui| {
+                        menu_look(ui, k * 0.86);
+                        self.scene_menu(ui, i);
+                    });
+                    if let Some(keys) = self.config.hotkeys.scene(i) {
+                        pill.on_hover_text(format!("{name} ({keys})"));
+                    }
+                }
+                if self.config.scenes.len() < MAX_SCENES {
+                    let add = icon_button(ui, Icon::Plus, true, true, tr!("Agregar una escena", "Add a scene"));
+                    let chosen = drop_menu(ui, &add, 220.0, |ui| Preset::ALL.into_iter().find(|preset| ui.button(preset.label()).clicked()));
+                    if let Some(preset) = chosen.flatten() {
+                        self.add_scene(&ctx, preset);
+                    }
+                }
+            });
+        });
+        if let Some(i) = switch {
+            self.switch_scene(&ctx, i);
+        }
+        ui.add_space(6.0 * k);
         let label = |t: TransitionKind| match t {
             TransitionKind::Cut => tr!("Corte", "Cut").to_owned(),
             TransitionKind::Fade { duration_ms } => format!("{} {duration_ms} ms", tr!("Fundido", "Fade")),
         };
-        let current = self.config.transition;
-        // The kind alone fits a narrow dock; its duration is in the list and the tooltip.
-        let kind = match current {
-            TransitionKind::Cut => tr!("Corte", "Cut"),
-            TransitionKind::Fade { .. } => tr!("Fundido", "Fade"),
-        };
-        let combo = ComboBox::from_id_salt("transition").width(ui.available_width()).truncate().selected_text(kind).show_ui(ui, |ui| {
-            ui.selectable_value(&mut self.config.transition, TransitionKind::Cut, label(TransitionKind::Cut));
-            for ms in [150, 250, 500, 1000] {
-                let t = TransitionKind::Fade { duration_ms: ms };
-                ui.selectable_value(&mut self.config.transition, t, label(t));
+        labelled(ui, tr!("Transición", "Transition"), |ui, width| {
+            let shown = label(self.config.transition);
+            select(ui, "transition", width, &shown, |ui| {
+                ui.selectable_value(&mut self.config.transition, TransitionKind::Cut, label(TransitionKind::Cut));
+                for duration_ms in [150, 250, 500, 1000] {
+                    let t = TransitionKind::Fade { duration_ms };
+                    ui.selectable_value(&mut self.config.transition, t, label(t));
+                }
+            });
+        });
+    }
+
+    /// El campo donde se escribe el nombre nuevo de la escena `i`, en el lugar de su pestaña.
+    fn rename_field(&mut self, ui: &mut egui::Ui, i: usize) {
+        let k = scale(ui);
+        let Some((_, name)) = &mut self.scene_ui.renaming else { return };
+        let edit = field_look(ui, |ui| {
+            ui.visuals_mut().selection.stroke = Stroke::new(1.0, ACCENT);
+            let widgets = &mut ui.visuals_mut().widgets;
+            for w in [&mut widgets.inactive, &mut widgets.hovered] {
+                w.corner_radius = egui::CornerRadius::same(whole(22.0 * k));
             }
+            let edit = egui::TextEdit::singleline(name)
+                .font(bold_font(16.0 * k))
+                .char_limit(60)
+                .margin(egui::Margin::symmetric(whole(16.0 * k) as i8, 0))
+                .align(Align2::LEFT_CENTER);
+            ui.add_sized(vec2(150.0, 44.0) * k, edit)
         });
-        combo.response.on_hover_text(label(current));
-        ui.label(RichText::new(tr!("Transición", "Transition")).color(TEXT_SECONDARY));
+        if !edit.has_focus() && !edit.lost_focus() {
+            edit.request_focus();
+        }
+        let (enter, escape) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
+        if escape {
+            self.scene_ui.renaming = None;
+        } else if enter || edit.lost_focus() {
+            let name = name.trim().to_owned();
+            if !name.is_empty() {
+                self.config.scenes[i].name = name;
+            }
+            self.scene_ui.renaming = None;
+        }
     }
 
-    pub(super) fn scenes_dock(&mut self, ui: &mut egui::Ui) {
+    /// Lo que se puede hacer con una pestaña: el clic derecho.
+    fn scene_menu(&mut self, ui: &mut egui::Ui, i: usize) {
         let ctx = ui.ctx().clone();
-        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-            self.scenes_toolbar(ui);
-            ui.add_space(2.0);
-            ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                egui::ScrollArea::vertical().id_salt("scenes").auto_shrink([false, false]).show(ui, |ui| {
-                    let active = self.config.active_scene;
-                    let mut switch = None;
-                    for i in 0..self.config.scenes.len() {
-                        if let Some((at, name)) = &mut self.scene_ui.renaming
-                            && *at == i
-                        {
-                            let edit = ui.add(egui::TextEdit::singleline(name).desired_width(f32::INFINITY));
-                            edit.request_focus();
-                            let (enter, escape) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
-                            if escape {
-                                self.scene_ui.renaming = None;
-                            } else if enter || edit.lost_focus() {
-                                let name = name.trim().to_owned();
-                                if !name.is_empty() {
-                                    self.config.scenes[i].name = name;
-                                }
-                                self.scene_ui.renaming = None;
-                            }
-                            continue;
-                        }
-                        let name = self.config.scenes[i].name.clone();
-                        let hotkey = self.config.hotkeys.scene(i).map(|k| format!("  ·  {k}")).unwrap_or_default();
-                        let row = scene_row(ui, &format!("{name}{hotkey}"), i == active);
-                        if row.double_clicked() {
-                            self.scene_ui.renaming = Some((i, name));
-                        } else if row.clicked() {
-                            switch = Some(i);
-                        }
-                        row.on_hover_text(tr!("Doble clic para cambiar el nombre", "Double-click to rename"));
+        let count = self.config.scenes.len();
+        if ui.button(tr!("Cambiar el nombre", "Rename")).clicked() {
+            self.scene_ui.renaming = self.config.scenes.get(i).map(|s| (i, s.name.clone()));
+            ui.close();
+        }
+        for (text, to) in [(tr!("Mover antes", "Move left"), i.checked_sub(1)), (tr!("Mover después", "Move right"), Some(i + 1).filter(|&to| to < count))] {
+            if ui.add_enabled(to.is_some(), Button::new(text)).clicked()
+                && let Some(to) = to
+            {
+                self.config.scenes.swap(i, to);
+                self.config.active_scene = match self.config.active_scene {
+                    n if n == i => to,
+                    n if n == to => i,
+                    n => n,
+                };
+                ui.close();
+            }
+        }
+        if ui.add_enabled(count > 1, Button::new(tr!("Eliminar", "Delete"))).clicked() {
+            self.remove_scene(&ctx, i);
+            ui.close();
+        }
+    }
+
+    fn add_scene(&mut self, ctx: &egui::Context, preset: Preset) {
+        let current = self.config.scene().clone();
+        let mut ids = IdSource::after(&self.config.scenes);
+        let capture = current.capture().and_then(|i| i.kind.capture()).cloned();
+        let mut scene = Scene::preset(preset, capture.as_ref(), current.webcam(), &mut ids);
+        scene.name = unique_name(&self.config.scenes, &scene.name);
+        scene.apply_canvas(self.config.canvas, self.config.vertical_layout);
+        self.sync_legacy_into_scene();
+        self.config.scenes.push(scene);
+        self.switch_scene(ctx, self.config.scenes.len() - 1);
+    }
+
+    fn remove_scene(&mut self, ctx: &egui::Context, at: usize) {
+        if self.config.scenes.len() < 2 || at >= self.config.scenes.len() {
+            return;
+        }
+        self.sync_legacy_into_scene();
+        self.scene_ui.renaming = None;
+        let active = self.config.active_scene;
+        self.config.scenes.remove(at);
+        if at != active {
+            self.config.active_scene = active - usize::from(at < active);
+            return;
+        }
+        // The scene shown is gone: the one after it (or before) is shown, as if switched to.
+        let before = (self.selected, self.config.cursor, self.config.camera.as_ref().map(|c| c.device.clone()));
+        self.config.active_scene = active.min(self.config.scenes.len() - 1);
+        self.scene_ui = SceneUi { overlays: std::mem::take(&mut self.scene_ui.overlays), ..SceneUi::default() };
+        self.load_scene_into_legacy();
+        self.selected = self.scene_source();
+        if before.2 != self.config.camera.as_ref().map(|c| c.device.clone()) {
+            self.restart_camera(ctx);
+        }
+        let changed = (before.0, before.1) != (self.selected, self.config.cursor);
+        self.apply_source_change(ctx, changed, self.config.transition.duration());
+    }
+
+    /// «Fuentes»: lo que se ve en la escena, de adelante para atrás.
+    pub(super) fn sources_part(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let k = scale(ui);
+        let selected = self.scene_ui.selected.filter(|&id| self.config.scene().find(id).is_some());
+        let mut opener = None;
+        title_row(ui, tr!("Fuentes", "Sources"), |ui| {
+            opener = Some(icon_button(ui, Icon::Plus, true, true, tr!("Agregar una fuente", "Add a source")));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let items = &self.config.scene().items;
+                let at = selected.and_then(|id| items.iter().position(|i| i.id == id));
+                let last = items.len().saturating_sub(1);
+                if icon_button(ui, Icon::Trash, false, at.is_some(), tr!("Eliminar la fuente", "Delete the source")).clicked()
+                    && let Some(id) = selected
+                {
+                    self.remove_item(&ctx, id);
+                }
+                // La primera de la lista es la que va adelante: arriba en la lista es arriba en la escena.
+                for (icon, up, can, tip) in [
+                    (Icon::Down, false, at.is_some_and(|at| at > 0), tr!("Mandar atrás", "Send back")),
+                    (Icon::Up, true, at.is_some_and(|at| at < last), tr!("Traer adelante", "Bring forward")),
+                ] {
+                    if icon_button(ui, icon, false, can, tip).clicked()
+                        && let Some(id) = selected
+                    {
+                        self.config.scene_mut().move_item(id, up);
                     }
-                    if let Some(i) = switch {
-                        self.switch_scene(&ctx, i);
-                    }
-                });
+                }
+                if icon_button(ui, Icon::Pencil, false, at.is_some(), tr!("Propiedades de la fuente", "Source properties")).clicked() {
+                    self.scene_ui.properties = selected;
+                }
             });
         });
+        ui.add_space(4.0 * k);
+        if let Some(opener) = &opener {
+            self.add_source_menu(ui, opener);
+        }
+        let items: Vec<SceneItem> = self.config.scene().items.iter().rev().cloned().collect();
+        if items.is_empty() {
+            ui.add_space(4.0 * k);
+            let first = dashed_button(ui, tr!("Agregar una fuente", "Add a source"), 96.0 * k);
+            self.add_source_menu(ui, &first);
+            ui.add_space(4.0 * k);
+        }
+        for item in &items {
+            self.source_row(ui, &ctx, item);
+        }
+        self.size_row(ui, selected);
     }
 
-    pub(super) fn sources_dock(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        let locked = false;
-        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-            ui.add_enabled_ui(!locked, |ui| self.sources_toolbar(ui));
-            ui.add_space(2.0);
-            ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                egui::ScrollArea::vertical().id_salt("sources").auto_shrink([false, false]).show(ui, |ui| {
-                    let items: Vec<SceneItem> = self.config.scene().items.iter().rev().cloned().collect();
-                    if items.is_empty() && self.config.app_audios.is_empty() {
-                        ui.label(RichText::new(tr!("No hay ninguna fuente. Pulsa + para añadir una.", "No sources. Press + to add one.")).color(TEXT_SECONDARY));
-                    }
-                    for item in items {
-                        self.source_row(ui, &ctx, &item, locked);
-                        ui.add_space(2.0);
-                    }
-                    // Each application captured on its own, removed one by one.
-                    let mut removed = None;
-                    for exe in self.config.app_audios.iter().map(|a| a.exe.clone()).collect::<Vec<_>>() {
-                        let running = self.channel_input(&ChannelId::App(exe.clone())).is_some();
-                        let state = if running { "" } else { tr!(" (no se está ejecutando)", " (not running)") };
-                        let row = list_row(ui, &format!("{}  ·  {exe}{state}", tr!("Captura de audio de aplicación", "Application Audio Capture")));
-                        if !locked {
-                            row.context_menu(|ui| {
-                                if ui.button(tr!("Quitar audio de aplicación", "Remove Application Audio")).clicked() {
-                                    removed = Some(exe.clone());
-                                    ui.close();
-                                }
-                            });
-                        }
-                        ui.add_space(2.0);
-                    }
-                    if let Some(exe) = removed {
-                        self.remove_app_audio(&exe);
-                    }
-                });
-            });
-        });
+    /// El nombre corto de una fuente. El que tenía desde que se agregó («Captura de pantalla») dice
+    /// lo mismo más largo.
+    fn source_name(item: &SceneItem) -> String {
+        let short = match &item.kind {
+            LayerKind::Display(_) => tr!("Pantalla", "Screen"),
+            LayerKind::Window(_) => tr!("Juego", "Game"),
+            LayerKind::Webcam(_) => tr!("Cámara", "Camera"),
+            LayerKind::Image(_) => tr!("Imagen", "Image"),
+            LayerKind::Text(_) => tr!("Texto", "Text"),
+            LayerKind::Alerts => tr!("Alertas", "Alerts"),
+        };
+        let own = item.name.trim();
+        if own.is_empty() || own == item.kind.label() || LONG_NAMES.contains(&own) { short.to_owned() } else { own.to_owned() }
     }
 
-    fn source_text(&self, item: &SceneItem) -> String {
+    /// De qué es la fuente, entero: qué pantalla, qué archivo, qué texto.
+    fn source_text(item: &SceneItem) -> String {
         let kind = item.kind.label();
+        let file = |path: &Path| path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let detail = match &item.kind {
             LayerKind::Display(c) | LayerKind::Window(c) => {
                 let region = c.region.map_or(String::new(), |r| format!(" ({} {}×{})", tr!("región", "region"), r.width, r.height));
-                return format!("{kind}{region}  ·  {}", c.label);
+                format!("{}{region}", c.label)
             }
             LayerKind::Webcam(w) => w.name.clone(),
-            LayerKind::Image(i) => i.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+            LayerKind::Image(i) => file(&i.path),
             LayerKind::Text(t) => match &t.source {
                 TextSource::Static(text) => text.lines().next().unwrap_or_default().to_owned(),
-                TextSource::File(path) => path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                TextSource::File(path) => file(path),
             },
             LayerKind::Alerts => String::new(),
         };
-        if detail.is_empty() { kind.to_owned() } else { format!("{kind}  ·  {detail}") }
+        if detail.is_empty() { kind.to_owned() } else { format!("{kind} · {detail}") }
     }
 
-    /// One layer in the Sources dock: its eye and lock, its name; click to select it, double-click
-    /// or right-click for its options.
-    fn source_row(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, item: &SceneItem, locked: bool) {
+    /// Una fuente: su nombre (un clic la elige, dos abren sus propiedades) y «Se ve».
+    fn source_row(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, item: &SceneItem) {
+        let k = scale(ui);
         let selected = self.scene_ui.selected == Some(item.id);
-        let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
-        paint_row(ui, rect, selected, row.hovered());
-        let eye = Rect::from_center_size(pos2(rect.left() + 15.0, rect.center().y), vec2(22.0, 22.0));
-        let lock = Rect::from_center_size(pos2(rect.left() + 37.0, rect.center().y), vec2(22.0, 22.0));
-        let eye_click = ui.interact(eye, row.id.with("eye"), Sense::click()).on_hover_text(tr!("Mostrar u ocultar", "Show or hide"));
-        let lock_click = ui.interact(lock, row.id.with("lock"), Sense::click()).on_hover_text(tr!("Bloquear o desbloquear", "Lock or unlock"));
-        paint_eye(ui.painter(), eye.center(), item.visible);
-        paint_lock(ui.painter(), lock.center(), item.locked);
-        let text = self.source_text(item);
-        let color = if item.visible { TEXT } else { TEXT_FAINT };
-        let mut job = egui::text::LayoutJob::simple_singleline(text.clone(), egui::TextStyle::Body.resolve(ui.style()), color);
-        job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 62.0);
-        let galley = ui.painter().layout_job(job);
-        ui.painter().galley(pos2(rect.left() + 52.0, rect.center().y - galley.size().y / 2.0), galley, color);
-        if eye_click.clicked() {
-            if let Some(i) = self.config.scene_mut().find_mut(item.id) {
-                i.visible = !i.visible;
-            }
-        } else if lock_click.clicked() {
-            if let Some(i) = self.config.scene_mut().find_mut(item.id) {
-                i.locked = !i.locked;
-            }
-        } else if row.double_clicked() {
-            (self.scene_ui.selected, self.scene_ui.properties) = (Some(item.id), Some(item.id));
-        } else if row.clicked() {
-            self.scene_ui.selected = Some(item.id);
-        }
         let error = match &item.kind {
             LayerKind::Webcam(_) => self.camera.as_ref().and_then(|c| c.shared.error.lock().unwrap().clone()).map(|e| tr!("Error de la cámara: {}", "Camera error: {}", e)),
             _ => self.scene_ui.overlays.error(item.id).map(|e| tr!("No se pudo cargar: {}", "Could not load: {}", e)),
         };
-        let hover = match error {
+        let row = ui
+            .allocate_ui_with_layout(vec2(ui.available_width(), 48.0 * k), Layout::left_to_right(Align::Center), |ui| {
+                ui.set_min_height(48.0 * k);
+                ui.spacing_mut().item_spacing.x = 10.0 * k;
+                let shown = tr!("Se ve", "Visible");
+                let ticks = 30.0 * k + text_width(ui, shown, egui::TextStyle::Body.resolve(ui.style()));
+                let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width() - ticks - 10.0 * k, 44.0 * k), Sense::click());
+                let rect = crisp(rect);
+                if selected {
+                    ui.painter().rect(rect, 10.0 * k, RAISED, Stroke::new(1.0, ACCENT), egui::StrokeKind::Inside);
+                } else if row.hovered() {
+                    ui.painter().rect_filled(rect, 10.0 * k, RAISED);
+                }
+                paint_focus(ui, &row, 10.0 * k);
+                let color = if error.is_some() { RED } else { TEXT };
+                let font = if selected { bold_font(16.0 * k) } else { FontId::proportional(16.0 * k) };
+                let lock = if item.locked { 26.0 * k } else { 0.0 };
+                let name = line(ui.painter(), &Self::source_name(item), font, color, rect.width() - 26.0 * k - lock);
+                ui.painter().galley(pos2(rect.left() + 13.0 * k, rect.center().y - name.size().y / 2.0), name, color);
+                if item.locked {
+                    paint_icon(ui.painter(), Icon::Lock, pos2(rect.right() - 20.0 * k, rect.center().y), 0.75 * k, TEXT_SECONDARY);
+                }
+                let mut visible = item.visible;
+                if check(ui, &mut visible, shown).changed()
+                    && let Some(i) = self.config.scene_mut().find_mut(item.id)
+                {
+                    i.visible = visible;
+                }
+                row
+            })
+            .inner;
+        if row.double_clicked() {
+            (self.scene_ui.selected, self.scene_ui.properties) = (Some(item.id), Some(item.id));
+        } else if row.clicked() || row.secondary_clicked() {
+            self.scene_ui.selected = Some(item.id);
+        }
+        let text = Self::source_text(item);
+        row.context_menu(|ui| {
+            menu_look(ui, k * 0.86);
+            self.source_menu(ui, ctx, item);
+        });
+        row.on_hover_text(match error {
             Some(e) => format!("{text}\n{e}"),
             None => format!("{text}\n{}", tr!("Clic derecho para ver sus opciones", "Right-click for its options")),
-        };
-        let row = row.on_hover_text(hover);
-        if locked {
-            return;
+        });
+    }
+
+    /// Lo que se puede hacer con una fuente: el clic derecho.
+    fn source_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, item: &SceneItem) {
+        if ui.button(tr!("Propiedades", "Properties")).clicked() {
+            (self.scene_ui.selected, self.scene_ui.properties) = (Some(item.id), Some(item.id));
+            ui.close();
         }
-        row.context_menu(|ui| {
-            if item.kind.is_capture() && !self.is_session_active() {
-                if ui.checkbox(&mut self.config.cursor, tr!("Capturar el cursor", "Capture Cursor")).changed() {
-                    self.sync_legacy_into_scene();
-                    self.apply_source_change(ctx, true, None);
-                }
-                if !self.config.canvas.is_vertical() {
-                    // Stretch a narrower source to the 16:9 frame, as in OBS's Transform >
-                    // Stretch to screen.
-                    if ui.checkbox(&mut self.config.stretch_16_9, tr!("Estirar a 16:9", "Stretch to 16:9")).changed() {
-                        ctx.request_repaint();
-                    }
-                    ui.separator();
-                    if ui.button(tr!("Seleccionar región…", "Select Region…")).clicked() {
-                        self.picking_region = true;
-                        ui.close();
-                    }
-                    let whole = Button::new(tr!("Grabar toda la fuente", "Record Whole Source"));
-                    if ui.add_enabled(self.config.region.is_some(), whole).clicked() {
-                        self.config.region = None;
-                        ui.close();
-                    }
+        let mut locked = item.locked;
+        if menu_check(ui, &mut locked, tr!("Bloqueada en su lugar", "Locked in place")).clicked()
+            && let Some(i) = self.config.scene_mut().find_mut(item.id)
+        {
+            i.locked = locked;
+        }
+        if item.kind.is_capture() && !self.is_session_active() {
+            if menu_check(ui, &mut self.config.cursor, tr!("Capturar el cursor", "Capture Cursor")).clicked() {
+                self.sync_legacy_into_scene();
+                self.apply_source_change(ctx, true, None);
+            }
+            if !self.config.canvas.is_vertical() {
+                // Stretch a narrower source to the 16:9 frame, as in OBS's Transform >
+                // Stretch to screen.
+                if menu_check(ui, &mut self.config.stretch_16_9, tr!("Estirar a 16:9", "Stretch to 16:9")).clicked() {
+                    ctx.request_repaint();
                 }
                 ui.separator();
+                if ui.button(tr!("Seleccionar región…", "Select Region…")).clicked() {
+                    self.picking_region = true;
+                    ui.close();
+                }
+                let whole = Button::new(tr!("Grabar toda la fuente", "Record Whole Source"));
+                if ui.add_enabled(self.config.region.is_some(), whole).clicked() {
+                    self.config.region = None;
+                    ui.close();
+                }
             }
-            ui.menu_button(tr!("Transformar", "Transform"), |ui| {
-                self.arrange_menu(ui, item.id);
+        }
+        if !item.locked {
+            ui.separator();
+            self.arrange_menu(ui, item.id);
+        }
+        ui.separator();
+        if ui.button(tr!("Eliminar la fuente", "Delete the source")).clicked() {
+            self.remove_item(ctx, item.id);
+            ui.close();
+        }
+    }
+
+    /// El menú del «+» de las fuentes, abierto desde `opener`.
+    fn add_source_menu(&mut self, ui: &mut egui::Ui, opener: &egui::Response) {
+        enum Pick {
+            Source(SourceId),
+            Camera(CameraDevice),
+            Image,
+            Text,
+            Alerts,
+        }
+        let ctx = ui.ctx().clone();
+        // Las ventanas van y vienen: la lista se arma de nuevo cada vez que se abre el menú.
+        if opener.clicked() {
+            self.refresh_source_list();
+            self.cameras = camera::list_devices();
+        }
+        let picked = drop_menu(ui, opener, 260.0, |ui| {
+            let mut picked = None;
+            submenu(ui, tr!("Pantalla", "Screen"), |ui| {
+                for s in self.sources.iter().filter(|s| matches!(s.id, SourceId::Monitor(_))) {
+                    if ui.button(&s.label).clicked() {
+                        picked = Some(Pick::Source(s.id));
+                    }
+                }
             });
-            if ui.button(tr!("Propiedades", "Properties")).clicked() {
-                (self.scene_ui.selected, self.scene_ui.properties) = (Some(item.id), Some(item.id));
+            submenu(ui, tr!("Ventana o juego", "Window or game"), |ui| {
+                egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                    for s in self.sources.iter().filter(|s| matches!(s.id, SourceId::Window(_))) {
+                        if ui.add(Button::new(&s.label).truncate()).on_hover_text(&s.label).clicked() {
+                            picked = Some(Pick::Source(s.id));
+                        }
+                    }
+                });
+            });
+            submenu(ui, tr!("Cámara", "Camera"), |ui| {
+                if self.cameras.is_empty() {
+                    ui.label(RichText::new(tr!("No se encontró ninguna cámara", "No camera found")).color(TEXT_SECONDARY));
+                }
+                for device in &self.cameras {
+                    if ui.button(&device.name).clicked() {
+                        picked = Some(Pick::Camera(device.clone()));
+                    }
+                }
+            });
+            for (text, pick) in [(tr!("Imagen", "Image"), Pick::Image), (tr!("Texto", "Text"), Pick::Text), (tr!("Alertas de Twitch", "Twitch alerts"), Pick::Alerts)] {
+                if ui.button(text).clicked() {
+                    picked = Some(pick);
+                }
+            }
+            if picked.is_some() {
                 ui.close();
             }
-            if ui.button(tr!("Quitar fuente", "Remove source")).clicked() {
-                self.remove_item(ctx, item.id);
-                ui.close();
+            picked
+        });
+        let added = match picked.flatten() {
+            None => return,
+            Some(Pick::Source(id)) => {
+                self.select_source(&ctx, id);
+                self.scene_ui.selected = self.config.scene().capture().map(|i| i.id);
+                return;
+            }
+            Some(Pick::Camera(device)) => {
+                self.set_scene_camera(&ctx, device);
+                return;
+            }
+            Some(Pick::Image) => rfd::FileDialog::new()
+                .add_filter(tr!("Imágenes (PNG, JPG, WebP, BMP)", "Images (PNG, JPG, WebP, BMP)"), crate::overlay::IMAGE_EXTENSIONS)
+                .pick_file()
+                .and_then(|path| self.add_item(LayerKind::Image(ImageItem { path }), Transform::at(0.05, 0.05, 0.3, 0.3))),
+            Some(Pick::Text) => {
+                let text = TextItem { source: TextSource::Static(tr!("Texto", "Text").to_owned()), ..TextItem::default() };
+                self.add_item(LayerKind::Text(text), Transform::at(0.05, 0.05, 0.3, 0.1))
+            }
+            Some(Pick::Alerts) => self.add_item(LayerKind::Alerts, Transform::at(0.32, 0.06, 0.36, 0.12)),
+        };
+        // Una imagen o un texto recién agregados casi siempre se acomodan enseguida.
+        if added.is_some() {
+            self.scene_ui.properties = added;
+        }
+    }
+
+    /// «Tamaño»: agranda o achica la fuente elegida sin deformarla.
+    fn size_row(&mut self, ui: &mut egui::Ui, selected: Option<u64>) {
+        let item = selected.and_then(|id| self.config.scene().find(id)).filter(|i| !i.locked).cloned();
+        let size = item.as_ref().and_then(item_size);
+        labelled(ui, tr!("Tamaño", "Size"), |ui, width| {
+            let mut value = size.unwrap_or(0.25);
+            let changed = ui.add_enabled_ui(size.is_some(), |ui| slider(ui, &mut value, 0.05..=1.0, width, tr!("Tamaño", "Size"))).inner;
+            if changed && let Some(item) = item {
+                self.resize_item(ui.ctx(), item.id, value);
             }
         });
     }
 
-    fn sources_toolbar(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.0;
-            let mut camera_choice = None;
-            #[cfg_attr(not(windows), allow(unused_mut))]
-            let mut app_choice: Option<String> = None;
-            #[cfg_attr(not(windows), allow(unused_mut))]
-            let mut new_layer: Option<u8> = None;
-            let add = tool_menu(ui, Tool::Plus, |ui| {
-                let mut chosen = None;
-                #[cfg(windows)]
-                ui.menu_button(tr!("Captura de pantalla", "Display Capture"), |ui| {
-                    for s in self.sources.iter().filter(|s| matches!(s.id, SourceId::Monitor(_))) {
-                        if ui.button(&s.label).clicked() {
-                            chosen = Some(s.id);
-                        }
-                    }
-                });
-                #[cfg(windows)]
-                ui.menu_button(tr!("Captura de ventana", "Window Capture"), |ui| {
-                    egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
-                        for s in self.sources.iter().filter(|s| matches!(s.id, SourceId::Window(_))) {
-                            if ui.add(egui::Button::new(&s.label).truncate()).on_hover_text(&s.label).clicked() {
-                                chosen = Some(s.id);
-                            }
-                        }
-                    });
-                });
-                ui.menu_button(tr!("Dispositivo de captura de vídeo", "Video Capture Device"), |ui| {
-                    if self.cameras.is_empty() {
-                        ui.label(RichText::new(tr!("No se ha encontrado ninguna cámara", "No camera found")).color(TEXT_SECONDARY));
-                    }
-                    for device in &self.cameras {
-                        if ui.button(&device.name).clicked() {
-                            camera_choice = Some(device.clone());
-                        }
-                    }
-                });
-                // Images, texts and native Twitch alerts are drawn by the compositor.
-                if ui.button(tr!("Imagen", "Image")).clicked() {
-                    new_layer = Some(1);
-                    ui.close();
-                }
-                if ui.button(tr!("Texto", "Text")).clicked() {
-                    new_layer = Some(2);
-                    ui.close();
-                }
-                if ui.button(tr!("Alertas de Twitch", "Twitch Alerts")).clicked() {
-                    new_layer = Some(3);
-                    ui.close();
-                }
-                #[cfg(windows)]
-                ui.menu_button(tr!("Captura de audio de aplicación", "Application Audio Capture"), |ui| {
-                    egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
-                        let full = self.config.app_audios.len() >= crate::config::MAX_APP_AUDIO;
-                        if full {
-                            ui.label(RichText::new(tr!("Máximo {} aplicaciones.", "At most {} applications.", crate::config::MAX_APP_AUDIO)).small().color(TEXT_SECONDARY));
-                        }
-                        for app in &self.audio_apps {
-                            let text = format!("{}  ·  {}", app.exe, app.title);
-                            // Each application once: one already added is ticked.
-                            let added = self.config.app_audios.iter().any(|a| a.exe.eq_ignore_ascii_case(&app.exe));
-                            let button = egui::Button::selectable(added, &text).truncate();
-                            if ui.add_enabled(!added && !full, button).on_hover_text(&text).clicked() {
-                                app_choice = Some(app.exe.clone());
-                            }
-                        }
-                    });
-                });
-                chosen
-            });
-            // Windows come and go; refresh the list each time the menu opens.
-            if add.response.clicked() {
-                self.refresh_source_list();
-                self.cameras = camera::list_devices();
-                self.audio_apps = capture::list_audio_apps();
-            }
-            if let Some(Some(id)) = add.inner {
-                self.select_source(&ctx, id);
-                ui.close();
-            }
-            add.response.on_hover_text(tr!("Añadir fuente", "Add source"));
-            if let Some(exe) = app_choice {
-                self.add_app_audio(exe);
-                ui.close();
-            }
-            if let Some(device) = camera_choice {
-                self.set_scene_camera(&ctx, device);
-                ui.close();
-            }
-            match new_layer {
-                Some(1) => {
-                    let file = rfd::FileDialog::new().add_filter(tr!("Imágenes (PNG, JPG, WebP, BMP)", "Images (PNG, JPG, WebP, BMP)"), crate::overlay::IMAGE_EXTENSIONS).pick_file();
-                    if let Some(path) = file
-                        && let Some(id) = self.add_item(LayerKind::Image(ImageItem { path }), Transform::at(0.05, 0.05, 0.3, 0.3))
-                    {
-                        self.scene_ui.properties = Some(id);
-                    }
-                }
-                Some(2) => {
-                    let text = TextItem { source: TextSource::Static(tr!("Texto", "Text").to_owned()), ..TextItem::default() };
-                    if let Some(id) = self.add_item(LayerKind::Text(text), Transform::at(0.05, 0.05, 0.3, 0.1)) {
-                        self.scene_ui.properties = Some(id);
-                    }
-                }
-                Some(3) => {
-                    if let Some(id) = self.add_item(LayerKind::Alerts, Transform::at(0.32, 0.06, 0.36, 0.12)) {
-                        self.scene_ui.properties = Some(id);
-                    }
-                }
-                _ => {}
-            }
-            let selected = self.scene_ui.selected.filter(|&id| self.config.scene().find(id).is_some());
-            if tool_button(ui, Tool::Minus, selected.is_some()).on_hover_text(tr!("Quitar fuente", "Remove source")).clicked()
-                && let Some(id) = selected
-            {
-                self.remove_item(&ctx, id);
-            }
-            let items = &self.config.scene().items;
-            let at = selected.and_then(|id| items.iter().position(|i| i.id == id));
-            // The list shows the top layer first: up in the list is up in the scene.
-            if tool_button(ui, Tool::Up, at.is_some_and(|at| at + 1 < items.len())).on_hover_text(tr!("Subir", "Move up")).clicked()
-                && let Some(id) = selected
-            {
-                self.config.scene_mut().move_item(id, true);
-            }
-            let items = &self.config.scene().items;
-            if tool_button(ui, Tool::Down, at.is_some_and(|at| at > 0 && at < items.len())).on_hover_text(tr!("Bajar", "Move down")).clicked()
-                && let Some(id) = selected
-            {
-                self.config.scene_mut().move_item(id, false);
-            }
-            if tool_button(ui, Tool::Gear, selected.is_some()).on_hover_text(tr!("Propiedades", "Properties")).clicked() {
-                self.scene_ui.properties = selected;
-            }
-        });
+    fn resize_item(&mut self, ctx: &egui::Context, id: u64, size: f32) {
+        let Some(item) = self.config.scene_mut().find_mut(id) else { return };
+        let Some(old) = item_size(item) else { return };
+        let by = size / old.max(0.001);
+        let grown = |t: Transform| {
+            let (w, h) = (t.w * by, t.h * by);
+            Transform { x: t.x + (t.w - w) / 2.0, y: t.y + (t.h - h) / 2.0, w, h, ..t }.clamped()
+        };
+        match &mut item.kind {
+            LayerKind::Webcam(w) => match &mut w.fill {
+                Some(fill) => *fill = grown(*fill),
+                None => w.place.width = size,
+            },
+            LayerKind::Text(t) => t.font_size = (size * TEXT_FULL).clamp(6.0, 512.0),
+            LayerKind::Alerts => {}
+            _ => item.transform = grown(item.transform),
+        }
+        self.load_scene_into_legacy();
+        self.push_composition(ctx);
+    }
+
+    /// La ayuda de abajo de la vista previa: qué se puede hacer con la fuente elegida.
+    pub(super) fn source_help(&self) -> String {
+        let Some(item) = self.scene_ui.selected.and_then(|id| self.config.scene().find(id)) else {
+            return if self.config.scene().items.is_empty() {
+                tr!("Agregá una fuente con el botón «+» de la derecha.", "Add a source with the '+' button on the right.").to_owned()
+            } else {
+                String::new()
+            };
+        };
+        let name = Self::source_name(item);
+        if !item.visible {
+            tr!("{}: marcá «Se ve» para acomodar.", "{}: tick 'Visible' to arrange it.", name)
+        } else if item.locked {
+            tr!("«{}» está bloqueada en su lugar. Clic derecho para soltarla.", "'{}' is locked in place. Right-click to unlock it.", name)
+        } else if matches!(item.kind, LayerKind::Window(_)) {
+            tr!("Para ver la ventanita encima, poné el juego en «ventana sin bordes».", "To see the floating bar on top, set the game to 'borderless window'.").to_owned()
+        } else if item_size(item).is_some_and(|size| size >= 0.999) {
+            String::new()
+        } else {
+            tr!("Arrastrá «{}» en la vista previa para moverla.", "Drag '{}' on the preview to move it.", name)
+        }
     }
 
     /// The layers of the composition shown, bottom to top, where they are on a `size` canvas.
     fn layer_rects(&self, size: (u32, u32)) -> Vec<LayerRect> {
         let Some(composition) = &self.scene_ui.pushed else { return Vec::new() };
         let capture_size = self.shown_session().and_then(Session::capture_size);
+        #[cfg(test)]
+        let camera_size = Some((640, 480));
+        #[cfg(not(test))]
         let camera_size = self.camera.as_ref().and_then(|c| c.shared.latest.lock().unwrap().as_ref().map(|f| (f.width, f.height)));
         composition
             .layers
@@ -898,8 +993,8 @@ impl App {
     pub(super) fn arrange_menu(&mut self, ui: &mut egui::Ui, id: u64) -> bool {
         let ctx = ui.ctx().clone();
         for (how, text) in [
-            (Arrange::Reset, tr!("Restablecer transformación", "Reset Transform")),
-            (Arrange::Fit, tr!("Ajustar a la pantalla", "Fit to Screen")),
+            (Arrange::Reset, tr!("Volver a su lugar", "Reset")),
+            (Arrange::Fit, tr!("Llenar la pantalla", "Fit to screen")),
             (Arrange::Center, tr!("Centrar", "Center")),
         ] {
             if ui.button(text).clicked() {
@@ -920,128 +1015,128 @@ impl App {
             return;
         };
         let mut item = before.clone();
-        let mut open = true;
         let mut pick_region = false;
         let mut arrange = None;
         let error = self.scene_ui.overlays.error(id).map(str::to_owned);
-        egui::Window::new(format!("{} · {}", tr!("Propiedades", "Properties"), item.kind.label()))
-            .id(egui::Id::unique("layer properties"))
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .default_width(340.0)
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical().max_height(ctx.content_rect().height() * 0.7).show(ui, |ui| {
-                    egui::Grid::new("layer").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                        ui.label(tr!("Nombre", "Name"));
-                        ui.text_edit_singleline(&mut item.name);
-                        ui.end_row();
-                        ui.label("");
+        let short = Self::source_name(&item);
+        let short = short.as_str();
+        let title = format!("{}: {short}", tr!("Propiedades", "Properties"));
+        let open = tool_window(ctx, "layer properties", &title, 620.0, |ui| {
+            ui.spacing_mut().item_spacing.x = 12.0 * scale(ui);
+            ui.add(egui::Label::new(RichText::new(Self::source_text(&item)).small().color(TEXT_SECONDARY)).truncate());
+            ui.add_space(4.0);
+            field_look(ui, |ui| {
+                egui::Grid::new("layer").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
+                    ui.label(tr!("Nombre", "Name"));
+                    let width = 360.0 * scale(ui);
+                    text_field(ui, &mut item.name, width, short, |edit| edit);
+                    ui.end_row();
+                    ui.label("");
+                    ui.horizontal(|ui| {
+                        check(ui, &mut item.visible, tr!("Se ve", "Visible"));
+                        check(ui, &mut item.locked, tr!("Bloqueada en su lugar", "Locked in place"));
+                    });
+                    ui.end_row();
+                    ui.label(tr!("Opacidad", "Opacity"));
+                    percent(ui, &mut item.transform.opacity);
+                    ui.end_row();
+                    if !matches!(item.kind, LayerKind::Webcam(_)) {
+                        ui.label(tr!("Posición", "Position"));
                         ui.horizontal(|ui| {
-                            ui.checkbox(&mut item.visible, tr!("Mostrar u ocultar", "Show or hide"));
-                            ui.checkbox(&mut item.locked, tr!("Bloquear o desbloquear", "Lock or unlock"));
+                            percent_in(ui, &mut item.transform.x, POSITION_RANGE);
+                            percent_in(ui, &mut item.transform.y, POSITION_RANGE);
                         });
                         ui.end_row();
-                        ui.label(tr!("Opacidad", "Opacity"));
-                        percent(ui, &mut item.transform.opacity);
+                    }
+                    if !matches!(item.kind, LayerKind::Webcam(_) | LayerKind::Text(_) | LayerKind::Alerts) {
+                        ui.label(tr!("Tamaño", "Size"));
+                        ui.horizontal(|ui| {
+                            percent_in(ui, &mut item.transform.w, SIZE_RANGE);
+                            percent_in(ui, &mut item.transform.h, SIZE_RANGE);
+                        });
                         ui.end_row();
-                        if !matches!(item.kind, LayerKind::Webcam(_)) {
-                            ui.label(tr!("Posición", "Position"));
-                            ui.horizontal(|ui| {
-                                percent_in(ui, &mut item.transform.x, POSITION_RANGE);
-                                percent_in(ui, &mut item.transform.y, POSITION_RANGE);
-                            });
+                        ui.label(tr!("Recorte", "Crop"));
+                        crop_fields(ui, &mut item.transform.crop);
+                        ui.end_row();
+                    }
+                    match &mut item.kind {
+                        LayerKind::Display(c) | LayerKind::Window(c) => {
+                            ui.label(tr!("Ajuste", "Fit"));
+                            let label = |f: Fit| match f {
+                                Fit::Contain => tr!("Ajustar", "Fit").to_owned(),
+                                Fit::Stretch => tr!("Estirar", "Stretch").to_owned(),
+                                Fit::Fill => tr!("Rellenar", "Fill").to_owned(),
+                            };
+                            combo(ui, "fit", &mut c.fit, &[Fit::Contain, Fit::Fill, Fit::Stretch], label, 160.0);
                             ui.end_row();
-                        }
-                        if !matches!(item.kind, LayerKind::Webcam(_) | LayerKind::Text(_) | LayerKind::Alerts) {
-                            ui.label(tr!("Tamaño", "Size"));
-                            ui.horizontal(|ui| {
-                                percent_in(ui, &mut item.transform.w, SIZE_RANGE);
-                                percent_in(ui, &mut item.transform.h, SIZE_RANGE);
-                            });
+                            ui.label("");
+                            check(ui, &mut c.cursor, tr!("Capturar el cursor", "Capture Cursor"));
                             ui.end_row();
-                            ui.label(tr!("Recorte", "Crop"));
-                            crop_fields(ui, &mut item.transform.crop);
+                            ui.label("");
+                            check(ui, &mut c.blur_fill, tr!("Ajustar + fondo desenfocado", "Fit + Blur Background"));
                             ui.end_row();
-                        }
-                        match &mut item.kind {
-                            LayerKind::Display(c) | LayerKind::Window(c) => {
-                                ui.label(tr!("Ajuste", "Fit"));
-                                let label = |f: Fit| match f {
-                                    Fit::Contain => tr!("Ajustar", "Fit").to_owned(),
-                                    Fit::Stretch => tr!("Estirar", "Stretch").to_owned(),
-                                    Fit::Fill => tr!("Rellenar", "Fill").to_owned(),
-                                };
-                                combo(ui, "fit", &mut c.fit, &[Fit::Contain, Fit::Fill, Fit::Stretch], label, 160.0);
+                            if !self.is_session_active() && !self.config.canvas.is_vertical() {
+                                ui.label("");
+                                check(ui, &mut c.stretch_16_9, tr!("Estirar a 16:9", "Stretch to 16:9"));
                                 ui.end_row();
                                 ui.label("");
-                                ui.checkbox(&mut c.cursor, tr!("Capturar el cursor", "Capture Cursor"));
-                                ui.end_row();
-                                ui.label("");
-                                ui.checkbox(&mut c.blur_fill, tr!("Ajustar + fondo desenfocado", "Fit + Blur Background"));
-                                ui.end_row();
-                                if !self.is_session_active() && !self.config.canvas.is_vertical() {
-                                    ui.label("");
-                                    ui.checkbox(&mut c.stretch_16_9, tr!("Estirar a 16:9", "Stretch to 16:9"));
-                                    ui.end_row();
-                                    ui.label("");
-                                    ui.horizontal(|ui| {
-                                        if ui.button(tr!("Seleccionar región…", "Select Region…")).clicked() {
-                                            pick_region = true;
-                                        }
-                                        if ui.add_enabled(c.region.is_some(), Button::new(tr!("Grabar toda la fuente", "Record Whole Source"))).clicked() {
-                                            c.region = None;
-                                        }
-                                    });
-                                    ui.end_row();
-                                }
-                            }
-                            LayerKind::Webcam(w) => webcam_fields(ui, w),
-                            LayerKind::Image(i) => {
-                                ui.label(tr!("Archivo", "File"));
                                 ui.horizontal(|ui| {
-                                    let name = i.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                                    ui.add(egui::Label::new(name).truncate()).on_hover_text(i.path.display().to_string());
-                                    if ui.button(tr!("Examinar", "Browse")).clicked()
-                                        && let Some(path) = rfd::FileDialog::new().add_filter(tr!("Imágenes (PNG, JPG, WebP, BMP)", "Images (PNG, JPG, WebP, BMP)"), crate::overlay::IMAGE_EXTENSIONS).pick_file()
-                                    {
-                                        i.path = path;
+                                    if ui.button(tr!("Seleccionar región…", "Select Region…")).clicked() {
+                                        pick_region = true;
+                                    }
+                                    if ui.add_enabled(c.region.is_some(), Button::new(tr!("Grabar toda la fuente", "Record Whole Source"))).clicked() {
+                                        c.region = None;
                                     }
                                 });
                                 ui.end_row();
                             }
-                            LayerKind::Text(t) => text_fields(ui, t),
-                            LayerKind::Alerts => {
-                                ui.label(tr!("Alertas", "Alerts"));
-                                ui.label(RichText::new(tr!(
-                                    "Muestra seguidores, suscripciones, bits y raids de Twitch directamente en el video, sin fuentes de navegador.",
-                                    "Displays Twitch follows, subscriptions, bits and raids directly on stream without browser sources."
-                                )).small().color(TEXT_SECONDARY));
-                                ui.end_row();
-                            }
                         }
-                        if !item.locked {
-                            ui.label(tr!("Transformar", "Transform"));
-                            ui.horizontal_wrapped(|ui| {
-                                if ui.button(tr!("Restablecer transformación", "Reset Transform")).clicked() {
-                                    arrange = Some(Arrange::Reset);
-                                }
-                                if ui.button(tr!("Ajustar a la pantalla", "Fit to Screen")).clicked() {
-                                    arrange = Some(Arrange::Fit);
-                                }
-                                if ui.button(tr!("Centrar", "Center")).clicked() {
-                                    arrange = Some(Arrange::Center);
+                        LayerKind::Webcam(w) => webcam_fields(ui, w),
+                        LayerKind::Image(i) => {
+                            ui.label(tr!("Archivo", "File"));
+                            ui.horizontal(|ui| {
+                                let name = i.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                                ui.add(egui::Label::new(name).truncate()).on_hover_text(i.path.display().to_string());
+                                if ui.button(tr!("Examinar", "Browse")).clicked()
+                                    && let Some(path) = rfd::FileDialog::new().add_filter(tr!("Imágenes (PNG, JPG, WebP, BMP)", "Images (PNG, JPG, WebP, BMP)"), crate::overlay::IMAGE_EXTENSIONS).pick_file()
+                                {
+                                    i.path = path;
                                 }
                             });
                             ui.end_row();
                         }
-                    });
-                    if let Some(e) = &error {
-                        ui.add_space(4.0);
-                        ui.colored_label(RED, tr!("No se pudo cargar: {}", "Could not load: {}", e));
+                        LayerKind::Text(t) => text_fields(ui, t),
+                        LayerKind::Alerts => {
+                            ui.label(tr!("Alertas", "Alerts"));
+                            ui.label(RichText::new(tr!(
+                                "Muestra seguidores, suscripciones, bits y raids de Twitch directamente en el video, sin fuentes de navegador.",
+                                "Displays Twitch follows, subscriptions, bits and raids directly on stream without browser sources."
+                            )).small().color(TEXT_SECONDARY));
+                            ui.end_row();
+                        }
+                    }
+                    if !item.locked {
+                        ui.label(tr!("Acomodar", "Arrange"));
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.button(tr!("Volver a su lugar", "Reset")).clicked() {
+                                arrange = Some(Arrange::Reset);
+                            }
+                            if ui.button(tr!("Llenar la pantalla", "Fit to screen")).clicked() {
+                                arrange = Some(Arrange::Fit);
+                            }
+                            if ui.button(tr!("Centrar", "Center")).clicked() {
+                                arrange = Some(Arrange::Center);
+                            }
+                        });
+                        ui.end_row();
                     }
                 });
+                if let Some(e) = &error {
+                    ui.add_space(4.0);
+                    ui.colored_label(RED, tr!("No se pudo cargar: {}", "Could not load: {}", e));
+                }
             });
+        });
         if !open {
             self.scene_ui.properties = None;
         }
@@ -1137,13 +1232,16 @@ impl App {
             && let Some(l) = under(p)
             && Some(l.0) != self.scene_ui.selected
         {
-            painter.rect_stroke(l.2, 0.0, Stroke::new(1.0, ACCENT_BRIGHT.gamma_multiply(0.6)), egui::StrokeKind::Inside);
+            painter.rect_stroke(l.2, 0.0, Stroke::new(1.0, ACCENT.gamma_multiply(0.6)), egui::StrokeKind::Inside);
         }
         let selected = self.scene_ui.selected.and_then(|id| layers.iter().find(|l| l.0 == id).copied());
         let scene = self.config.scene();
         let grabbable = selected.filter(|l| scene.find(l.0).is_some_and(|i| !i.locked));
         if let Some((_, _, rect)) = selected {
-            painter.rect_stroke(rect, 0.0, Stroke::new(1.5, ACCENT), egui::StrokeKind::Middle);
+            // El borde cortado de la maqueta: 8 de ancho, 26 y 14 de largo, en un cuadro de 1920.
+            let unit = canvas.width() / 1920.0;
+            let corners = [rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom(), rect.left_top()];
+            painter.extend(egui::Shape::dashed_line(&corners, Stroke::new((8.0 * unit).max(1.5), ACCENT), 26.0 * unit, 14.0 * unit));
         }
         if let Some((_, _, rect)) = grabbable {
             for h in Handle::ALL {
@@ -1202,12 +1300,9 @@ impl App {
         }
     }
 
-    /// The scenes' hotkeys in Settings › Hotkeys: rows after the actions' ones.
+    /// Los atajos de las escenas que hay, en Ajustes › Atajos.
     pub(super) fn scene_hotkey_names(scenes: &[Scene]) -> Vec<String> {
-        (0..SCENE_HOTKEYS).map(|n| match scenes.get(n) {
-            Some(scene) => format!("{} ({})", tr!("Cambiar a la escena {}", "Switch to Scene {}", n + 1), scene.name),
-            None => tr!("Cambiar a la escena {}", "Switch to Scene {}", n + 1),
-        }).collect()
+        scenes.iter().take(SCENE_HOTKEYS).map(|scene| tr!("Escena: {}", "Scene: {}", scene.name)).collect()
     }
 }
 
@@ -1277,45 +1372,45 @@ fn unique_name(scenes: &[Scene], name: &str) -> String {
     (2..).map(|n| format!("{name} {n}")).find(|n| !taken(n)).expect("some number is free")
 }
 
-fn scene_row(ui: &mut egui::Ui, text: &str, active: bool) -> egui::Response {
-    select_row(ui, text, active, 24.0, TEXT)
-}
+/// Una letra tan grande que «Tamaño» queda a tope, en píxeles de un lienzo de 1080 de alto.
+const TEXT_FULL: f32 = 300.0;
 
-/// An eye, open while the layer shows; crossed out while it is hidden.
-fn paint_eye(painter: &egui::Painter, c: egui::Pos2, open: bool) {
-    let color = if open { TEXT_SECONDARY } else { TEXT_FAINT };
-    let stroke = Stroke::new(1.3, color);
-    let points: Vec<egui::Pos2> = (0..=16)
-        .map(|k| {
-            let a = k as f32 / 16.0 * std::f32::consts::TAU;
-            c + vec2(a.cos() * 7.0, a.sin() * 3.8)
-        })
-        .collect();
-    painter.add(egui::Shape::closed_line(points, stroke));
-    painter.circle_filled(c, 2.2, color);
-    if !open {
-        painter.line_segment([c + vec2(-6.5, 5.0), c + vec2(6.5, -5.0)], Stroke::new(1.5, color));
+/// Cuánto ocupa una fuente, de 0 a 1 del ancho (o de `TEXT_FULL`, si es un texto). Las alertas
+/// tienen un tamaño fijo.
+fn item_size(item: &SceneItem) -> Option<f32> {
+    match &item.kind {
+        LayerKind::Webcam(w) => Some(w.fill.map_or(w.place.width, |fill| fill.w)),
+        LayerKind::Text(t) => Some(t.font_size / TEXT_FULL),
+        LayerKind::Alerts => None,
+        _ => Some(item.transform.w),
     }
 }
 
-/// A padlock, shut while the layer is locked.
-fn paint_lock(painter: &egui::Painter, c: egui::Pos2, locked: bool) {
-    let color = if locked { TEXT } else { TEXT_FAINT };
-    let body = Rect::from_center_size(c + vec2(0.0, 2.0), vec2(9.0, 7.0));
-    if locked {
-        painter.rect_filled(body, 1.0, color);
-    } else {
-        painter.rect_stroke(body, 1.0, Stroke::new(1.2, color), egui::StrokeKind::Inside);
-    }
-    let lift = if locked { 0.0 } else { -2.0 };
-    let arc: Vec<egui::Pos2> = (0..=8)
-        .map(|k| {
-            let a = std::f32::consts::PI + k as f32 / 8.0 * std::f32::consts::PI;
-            c + vec2(a.cos() * 3.2, -1.5 + lift + a.sin() * 3.6)
-        })
-        .collect();
-    painter.add(egui::Shape::line(arc, Stroke::new(1.3, color)));
+/// La pestaña de una escena, de `most` de ancho como mucho: amarilla la que se ve.
+fn pill(ui: &mut egui::Ui, text: &str, on: bool, most: f32) -> egui::Response {
+    let k = scale(ui);
+    let font = if on { bold_font(16.0 * k) } else { FontId::proportional(16.0 * k) };
+    let width = (text_width(ui, text, font) + 34.0 * k).min(most);
+    pill_button(ui, text, on, vec2(width, 44.0 * k))
 }
+
+/// El lugar vacío de las fuentes: un botón ancho de borde cortado.
+fn dashed_button(ui: &mut egui::Ui, text: &str, height: f32) -> egui::Response {
+    let k = scale(ui);
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+    let rect = crisp(rect).shrink(1.0);
+    if response.hovered() {
+        ui.painter().rect_filled(rect, 12.0 * k, RAISED);
+    }
+    let corners = [rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom(), rect.left_top()];
+    ui.painter().extend(egui::Shape::dashed_line(&corners, Stroke::new(2.0, BORDER), 6.0, 4.0));
+    ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(16.0 * k), TEXT_SECONDARY);
+    paint_focus(ui, &response, 12.0 * k);
+    response
+}
+
+/// Los nombres que las fuentes traían de RustKam y pueden estar guardados: se muestran cortos.
+const LONG_NAMES: [&str; 2] = ["Dispositivo de captura de vídeo", "Video Capture Device"];
 
 /// Where a layer can be, in percent of the canvas: off any edge, as far as three canvases.
 const POSITION_RANGE: std::ops::RangeInclusive<f32> = -300.0..=300.0;
@@ -1323,6 +1418,17 @@ const POSITION_RANGE: std::ops::RangeInclusive<f32> = -300.0..=300.0;
 const SIZE_RANGE: std::ops::RangeInclusive<f32> = (MIN_SIZE * 100.0)..=(MAX_SIZE * 100.0);
 /// How much of each side can be cropped, in percent.
 const CROP_RANGE: std::ops::RangeInclusive<f32> = 0.0..=95.0;
+
+/// Un número en un campo angosto, con su unidad al lado.
+fn quantity(ui: &mut egui::Ui, value: &mut f32, range: std::ops::RangeInclusive<f32>, speed: f64, places: usize, unit: &str) -> egui::Response {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0 * scale(ui);
+        let response = decimals(ui, value, range, speed, places, 84.0);
+        ui.label(RichText::new(unit).color(TEXT_SECONDARY));
+        response
+    })
+    .inner
+}
 
 /// A share (0 to 1) edited as a percentage.
 fn percent(ui: &mut egui::Ui, value: &mut f32) -> egui::Response {
@@ -1332,7 +1438,7 @@ fn percent(ui: &mut egui::Ui, value: &mut f32) -> egui::Response {
 /// A share edited as a percentage within `range` (in percent).
 fn percent_in(ui: &mut egui::Ui, value: &mut f32, range: std::ops::RangeInclusive<f32>) -> egui::Response {
     let mut shown = *value * 100.0;
-    let response = ui.add(egui::DragValue::new(&mut shown).range(range).speed(0.5).suffix(" %").max_decimals(1));
+    let response = quantity(ui, &mut shown, range, 0.5, 1, "%");
     if response.changed() {
         *value = shown / 100.0;
     }
@@ -1360,7 +1466,7 @@ fn crop_fields(ui: &mut egui::Ui, crop: &mut Crop) {
 fn webcam_fields(ui: &mut egui::Ui, w: &mut WebcamItem) {
     let s = &mut w.style;
     ui.label("");
-    ui.checkbox(&mut s.flip_h, tr!("Espejo horizontal", "Flip Horizontally"));
+    check(ui, &mut s.flip_h, tr!("Espejo horizontal", "Flip Horizontally"));
     ui.end_row();
     ui.label(tr!("Recorte", "Crop"));
     ui.vertical(|ui| {
@@ -1381,7 +1487,7 @@ fn webcam_fields(ui: &mut egui::Ui, w: &mut WebcamItem) {
     });
     ui.end_row();
     ui.label("");
-    ui.checkbox(&mut s.circle, tr!("Círculo", "Circle"));
+    check(ui, &mut s.circle, tr!("Círculo", "Circle"));
     ui.end_row();
     if !s.circle {
         ui.label(tr!("Esquinas redondeadas", "Rounded Corners"));
@@ -1393,16 +1499,16 @@ fn webcam_fields(ui: &mut egui::Ui, w: &mut WebcamItem) {
     }
     ui.label(tr!("Borde", "Border"));
     ui.horizontal(|ui| {
-        ui.add(egui::DragValue::new(&mut s.border).range(0.0..=40.0).speed(0.2).suffix(" px").max_decimals(1));
+        quantity(ui, &mut s.border, 0.0..=40.0, 0.2, 1, "px");
         ui.color_edit_button_srgb(&mut s.border_color);
     });
     ui.end_row();
     let k = &mut s.chroma;
-    ui.label(tr!("Clave de croma", "Chroma Key"));
+    ui.label(tr!("Fondo verde", "Chroma key"));
     ui.horizontal(|ui| {
-        ui.checkbox(&mut k.enabled, "");
+        check(ui, &mut k.enabled, "");
         ui.add_enabled_ui(k.enabled, |ui| {
-            ui.label(tr!("Color clave", "Key Color"));
+            ui.label(tr!("Color", "Color"));
             ui.color_edit_button_srgb(&mut k.color);
         });
     });
@@ -1411,10 +1517,11 @@ fn webcam_fields(ui: &mut egui::Ui, w: &mut WebcamItem) {
         for (label, value) in [
             (tr!("Similitud", "Similarity"), &mut k.similarity),
             (tr!("Suavidad", "Smoothness"), &mut k.smoothness),
-            (tr!("Reducción de derrame", "Spill Reduction"), &mut k.spill),
+            (tr!("Quitar el reflejo", "Spill reduction"), &mut k.spill),
         ] {
             ui.label(label);
-            ui.add(egui::Slider::new(value, 0.0..=1.0).max_decimals(2));
+            let width = 240.0 * scale(ui);
+            slider(ui, value, 0.0..=1.0, width, label);
             ui.end_row();
         }
     }
@@ -1422,8 +1529,9 @@ fn webcam_fields(ui: &mut egui::Ui, w: &mut WebcamItem) {
 
 /// The Font row: name of a system font (empty uses Segoe UI).
 fn font_field(ui: &mut egui::Ui, t: &mut TextItem) {
-    ui.label(tr!("Fuente", "Font"));
-    ui.add(egui::TextEdit::singleline(&mut t.font_family).hint_text("Segoe UI").desired_width(220.0));
+    ui.label(tr!("Letra", "Font"));
+    let width = 360.0 * scale(ui);
+    text_field(ui, &mut t.font_family, width, "Segoe UI", |edit| edit);
     ui.end_row();
 }
 
@@ -1444,7 +1552,7 @@ fn text_fields(ui: &mut egui::Ui, t: &mut TextItem) {
         });
         match &mut t.source {
             TextSource::Static(text) => {
-                ui.add(egui::TextEdit::multiline(text).desired_rows(3).desired_width(230.0));
+                ui.add(egui::TextEdit::multiline(text).desired_rows(3).desired_width(340.0 * scale(ui)));
             }
             TextSource::File(path) => {
                 ui.horizontal(|ui| {
@@ -1461,32 +1569,32 @@ fn text_fields(ui: &mut egui::Ui, t: &mut TextItem) {
     });
     ui.end_row();
     font_field(ui, t);
-    ui.label(tr!("Tamaño de fuente", "Font Size"));
+    ui.label(tr!("Tamaño", "Size"));
     ui.horizontal(|ui| {
-        ui.add(egui::DragValue::new(&mut t.font_size).range(6.0..=512.0).speed(0.5).suffix(" px").max_decimals(0));
-        ui.checkbox(&mut t.bold, tr!("Negrita", "Bold"));
-        ui.checkbox(&mut t.italic, tr!("Cursiva", "Italic"));
+        quantity(ui, &mut t.font_size, 6.0..=512.0, 0.5, 0, "px");
+        check(ui, &mut t.bold, tr!("Negrita", "Bold"));
+        check(ui, &mut t.italic, tr!("Cursiva", "Italic"));
         ui.color_edit_button_srgba_unmultiplied(&mut t.color);
     });
     ui.end_row();
     ui.label(tr!("Contorno", "Outline"));
     ui.horizontal(|ui| {
-        ui.add(egui::DragValue::new(&mut t.outline).range(0.0..=12.0).speed(0.1).suffix(" px").max_decimals(1));
+        quantity(ui, &mut t.outline, 0.0..=12.0, 0.1, 1, "px");
         ui.color_edit_button_srgba_unmultiplied(&mut t.outline_color);
-        ui.checkbox(&mut t.shadow, tr!("Sombra", "Shadow"));
+        check(ui, &mut t.shadow, tr!("Sombra", "Shadow"));
     });
     ui.end_row();
     ui.label(tr!("Fondo", "Background"));
     ui.horizontal(|ui| {
         let mut on = t.background.is_some();
-        if ui.checkbox(&mut on, "").changed() {
+        if check(ui, &mut on, "").changed() {
             t.background = on.then_some([0, 0, 0, 160]);
         }
         if let Some(color) = &mut t.background {
             ui.color_edit_button_srgba_unmultiplied(color);
         }
         ui.label(tr!("Margen", "Padding"));
-        ui.add(egui::DragValue::new(&mut t.padding).range(0.0..=200.0).speed(0.5).suffix(" px").max_decimals(0));
+        quantity(ui, &mut t.padding, 0.0..=200.0, 0.5, 0, "px");
     });
     ui.end_row();
     ui.label(tr!("Alineación", "Alignment"));

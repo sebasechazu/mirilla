@@ -1,0 +1,408 @@
+//! Imágenes de Mirilla con datos de ejemplo, para ponerlas al lado de `docs/maqueta.html`: la
+//! pantalla grande, la ventanita y los Ajustes, dibujados por el mismo código que usa el programa,
+//! sin ventana ni placa de video.
+//!
+//! Se guardan en la carpeta que diga `MIRILLA_SHOTS`; sin ella solo se comprueba que todo se dibuja:
+//! `set MIRILLA_SHOTS=C:\capturas && cargo test captura`.
+
+use std::collections::HashMap;
+
+use eframe::egui::epaint::{ImageDelta, Primitive, Vertex};
+
+use super::main_ui::Moment;
+use super::overlay_ui::{BarView, OverlayState, Signs};
+use super::settings_ui::advanced_id;
+use super::*;
+use crate::config::Destination;
+use crate::scene::{CaptureItem, IdSource, LayerKind, Scene, TextItem, TextSource, Transform, WebcamItem};
+use crate::twitch::{AlertKind, ChatMessage};
+
+/// Una imagen en memoria, con el color ya multiplicado por su opacidad, como lo mezcla egui.
+struct Picture {
+    size: [usize; 2],
+    pixels: Vec<[f32; 4]>,
+}
+
+impl Picture {
+    fn new(size: [usize; 2], color: Color32) -> Self {
+        Self { size, pixels: vec![rgba(color); size[0] * size[1]] }
+    }
+
+    fn update(&mut self, delta: &ImageDelta) {
+        let egui::ImageData::Color(image) = &delta.image;
+        let [w, h] = image.resolution();
+        let [x, y] = delta.pos.unwrap_or([0, 0]);
+        if delta.pos.is_none() {
+            *self = Self::new([w, h], Color32::TRANSPARENT);
+        }
+        for row in 0..h {
+            for col in 0..w {
+                self.pixels[(y + row) * self.size[0] + x + col] = rgba(image.pixels()[row * w + col]);
+            }
+        }
+    }
+
+    /// El color en `uv`, entre los cuatro píxeles más cercanos.
+    fn sample(&self, u: f32, v: f32) -> [f32; 4] {
+        let [w, h] = self.size;
+        let (x, y) = ((u * w as f32 - 0.5).clamp(0.0, (w - 1) as f32), (v * h as f32 - 0.5).clamp(0.0, (h - 1) as f32));
+        let (x0, y0) = (x as usize, y as usize);
+        let (fx, fy) = (x - x0 as f32, y - y0 as f32);
+        let at = |x: usize, y: usize| self.pixels[y.min(h - 1) * w + x.min(w - 1)];
+        let (a, b, c, d) = (at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1));
+        std::array::from_fn(|i| (a[i] * (1.0 - fx) + b[i] * fx) * (1.0 - fy) + (c[i] * (1.0 - fx) + d[i] * fx) * fy)
+    }
+
+    /// Un triángulo de egui, recortado a `clip` (píxeles).
+    fn triangle(&mut self, [a, b, c]: [&Vertex; 3], ppp: f32, clip: [usize; 4], texture: &Picture) {
+        let p = |v: &Vertex| (v.pos.x * ppp, v.pos.y * ppp);
+        let (pa, mut pb, mut pc) = (p(a), p(b), p(c));
+        let (mut b, mut c) = (b, c);
+        let cross = |a: (f32, f32), b: (f32, f32), q: (f32, f32)| (b.0 - a.0) * (q.1 - a.1) - (b.1 - a.1) * (q.0 - a.0);
+        let mut area = cross(pa, pb, pc);
+        if area < 0.0 {
+            (pb, pc, b, c, area) = (pc, pb, c, b, -area);
+        }
+        if area < 1e-9 {
+            return;
+        }
+        // Un píxel justo en un borde es de un solo triángulo.
+        let own = |a: (f32, f32), b: (f32, f32)| (a.1 == b.1 && b.0 > a.0) || b.1 < a.1;
+        let edges = [(pb, pc), (pc, pa), (pa, pb)];
+        let owns = edges.map(|(a, b)| own(a, b));
+        let (colors, uvs) = ([a, b, c].map(|v| rgba(v.color)), [a.uv, b.uv, c.uv]);
+        let low = |f: fn(&(f32, f32)) -> f32, from: usize| [pa, pb, pc].iter().map(f).fold(f32::MAX, f32::min).floor().max(from as f32) as usize;
+        let high = |f: fn(&(f32, f32)) -> f32, to: usize| [pa, pb, pc].iter().map(f).fold(f32::MIN, f32::max).ceil().clamp(0.0, to as f32) as usize;
+        for y in low(|p| p.1, clip[1])..high(|p| p.1, clip[3]) {
+            for x in low(|p| p.0, clip[0])..high(|p| p.0, clip[2]) {
+                let q = (x as f32 + 0.5, y as f32 + 0.5);
+                let w = edges.map(|(a, b)| cross(a, b, q));
+                if (0..3).any(|i| w[i] < 0.0 || (w[i] == 0.0 && !owns[i])) {
+                    continue;
+                }
+                let w = w.map(|w| w / area);
+                let mix = |f: &dyn Fn(usize) -> f32| (0..3).map(|i| w[i] * f(i)).sum::<f32>();
+                let texel = texture.sample(mix(&|i| uvs[i].x), mix(&|i| uvs[i].y));
+                let color: [f32; 4] = std::array::from_fn(|n| texel[n] * mix(&|i| colors[i][n]));
+                let under = &mut self.pixels[y * self.size[0] + x];
+                *under = std::array::from_fn(|n| color[n] + under[n] * (1.0 - color[3]));
+            }
+        }
+    }
+
+    fn save(&self, path: &Path) {
+        let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
+        let mut encoder = png::Encoder::new(file, self.size[0] as u32, self.size[1] as u32);
+        encoder.set_color(png::ColorType::Rgba);
+        let bytes: Vec<u8> = self.pixels.iter().flat_map(|p| p.map(|v| (v * 255.0).round().clamp(0.0, 255.0) as u8)).collect();
+        encoder.write_header().unwrap().write_image_data(&bytes).unwrap();
+    }
+}
+
+fn rgba(c: Color32) -> [f32; 4] {
+    c.to_array().map(|v| f32::from(v) / 255.0)
+}
+
+/// Una pantalla de mentira donde se dibuja Mirilla.
+struct Stage {
+    ctx: egui::Context,
+    textures: HashMap<egui::TextureId, Picture>,
+    time: f64,
+    /// El idioma es uno para todo el programa: mientras se dibuja, ninguna otra prueba lo cambia.
+    _language: std::sync::MutexGuard<'static, ()>,
+}
+
+impl Stage {
+    fn new() -> Self {
+        let language = crate::i18n::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        crate::i18n::set(crate::i18n::Language::Spanish);
+        let ctx = egui::Context::default();
+        apply_theme(&ctx);
+        Self { ctx, textures: HashMap::new(), time: 0.0, _language: language }
+    }
+
+    /// Un cuadro de `size` puntos: lo que se dibujó, y los textos con su lugar.
+    fn frame(&mut self, size: Vec2, ppp: f32, events: Vec<egui::Event>, draw: impl FnMut(&mut egui::Ui)) -> egui::FullOutput {
+        self.time += 0.5;
+        let mut input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)), time: Some(self.time), events, ..Default::default() };
+        input.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(ppp);
+        let mut output = self.ctx.run_ui(input, draw);
+        for (id, deltas) in std::mem::take(&mut output.textures_delta.set) {
+            let texture = self.textures.entry(id).or_insert_with(|| Picture::new([1, 1], Color32::WHITE));
+            deltas.iter().for_each(|delta| texture.update(delta));
+        }
+        output.textures_delta.clear();
+        output
+    }
+
+    fn picture(&self, output: egui::FullOutput, size: Vec2, ppp: f32) -> Picture {
+        let pixels = [(size.x * ppp).round() as usize, (size.y * ppp).round() as usize];
+        let mut picture = Picture::new(pixels, FIELD);
+        for shape in self.ctx.tessellate(output.shapes, ppp) {
+            let Primitive::Mesh(mesh) = &shape.primitive else { continue };
+            let Some(texture) = self.textures.get(&mesh.texture_id) else { continue };
+            let edge = |v: f32, most: usize| (v * ppp).round().clamp(0.0, most as f32) as usize;
+            let r = shape.clip_rect;
+            let clip = [edge(r.min.x, pixels[0]), edge(r.min.y, pixels[1]), edge(r.max.x, pixels[0]), edge(r.max.y, pixels[1])];
+            for t in mesh.indices.as_chunks::<3>().0 {
+                picture.triangle(t.map(|i| &mesh.vertices[i as usize]), ppp, clip, texture);
+            }
+        }
+        picture
+    }
+}
+
+/// Dónde guardar las imágenes, si se pidió.
+fn folder() -> Option<PathBuf> {
+    let dir = PathBuf::from(std::env::var_os("MIRILLA_SHOTS").filter(|dir| !dir.is_empty())?);
+    std::fs::create_dir_all(&dir).unwrap();
+    Some(dir)
+}
+
+fn texts(output: &egui::FullOutput) -> Vec<(String, Rect)> {
+    let mut texts = Vec::new();
+    let mut pending: Vec<&egui::Shape> = output.shapes.iter().map(|c| &c.shape).collect();
+    while let Some(shape) = pending.pop() {
+        match shape {
+            egui::Shape::Vec(inner) => pending.extend(inner),
+            egui::Shape::Text(t) => texts.push((t.galley.text().to_owned(), t.visual_bounding_rect())),
+            _ => {}
+        }
+    }
+    texts
+}
+
+/// Lo mismo que muestra la maqueta: dos escenas, sus fuentes, y Twitch y YouTube marcados.
+fn example(ctx: &egui::Context) -> App {
+    let mut app = tests::test_app();
+    app.ctx = ctx.clone();
+    let mut ids = IdSource::after(&[]);
+    let text = |text: &str| LayerKind::Text(TextItem { source: TextSource::Static(text.into()), ..TextItem::default() });
+    let mut playing = Scene { name: "Jugando".into(), items: Vec::new() };
+    playing.add(&mut ids, LayerKind::Window(CaptureItem { label: "Veloren".into(), ..CaptureItem::default() }), Transform::default());
+    let place = Place { x: 0.98, y: 0.95, width: 0.25 };
+    let camera = playing.add(&mut ids, LayerKind::Webcam(WebcamItem { name: "Cámara".into(), place, ..WebcamItem::default() }), Transform::default());
+    playing.add(&mut ids, LayerKind::Alerts, Transform::at(0.36, 0.04, 0.28, 0.11));
+    let title = playing.add(&mut ids, text("Arrancamos en un rato"), Transform::at(0.05, 0.8, 0.3, 0.1));
+    playing.find_mut(title).unwrap().visible = false;
+    let mut chatting = Scene { name: "Charla".into(), items: Vec::new() };
+    chatting.add(&mut ids, text("Charla"), Transform::at(0.05, 0.8, 0.3, 0.1));
+    app.config.scenes = vec![playing, chatting];
+    app.config.stream.key = "clave".into();
+    *app.config.stream.target_mut(Destination::YouTube).1 = "clave".into();
+    app.config.stream.stream_to(Destination::YouTube, true);
+    app.config.auto_record_when_streaming = true;
+    (app.config.resolution, app.config.fps) = (Resolution::P1080, 60);
+    app.config.output_dir = PathBuf::from(r"C:\Users\Sol\Videos\Mirilla");
+    (app.config.system_audio, app.config.mic) = (true, true);
+    (app.config.system_volume, app.config.mic_volume) = (1.3, 1.55);
+    app.system = Some(Input::idle(InputKind::System));
+    app.mic = Some(Input::idle(InputKind::Microphone));
+    app.selected = Some(SourceId::Window(1));
+    app.texture = Some(ctx.load_texture("preview", game(), TextureOptions::LINEAR));
+    *app.telemetry.disk_free.lock().unwrap() = Some(121 * GIB);
+    app.scene_ui.selected = Some(camera);
+    app.scene_ui.pushed = Some(app.build_composition());
+    app
+}
+
+/// El juego de la maqueta, con una cámara de mentira.
+fn game() -> egui::ColorImage {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/images/veloren-hunt-for-treasures.jpg");
+    let (w, h) = (1280, 720);
+    let Ok(picture) = image::open(path) else { return egui::ColorImage::filled([w, h], LIT) };
+    let picture = picture.resize_exact(w as u32, h as u32, image::imageops::FilterType::Triangle).to_rgb8();
+    let mut out = egui::ColorImage::from_rgb([w, h], &picture);
+    // Donde la pone `example`: un cuarto del ancho, abajo a la derecha.
+    let (cw, ch) = (320, 240);
+    let margin = 14.0;
+    let left = (margin + 0.98 * ((w - cw) as f32 - 2.0 * margin)) as usize;
+    let top = (margin + 0.95 * ((h - ch) as f32 - 2.0 * margin)) as usize;
+    for y in 0..ch {
+        for x in 0..cw {
+            let (dx, dy) = (x as f32 - 160.0, y as f32 - 100.0);
+            let head = (dx / 44.0).powi(2) + (dy / 53.0).powi(2) < 1.0;
+            let body = (dx / 112.0).powi(2) + ((y as f32 - 240.0) / 80.0).powi(2) < 1.0;
+            out.pixels_mut()[(top + y) * w + left + x] = if head || body { CARD } else { LIT };
+        }
+    }
+    out
+}
+
+fn moment(on: bool) -> Moment {
+    Moment { on, streaming: on, recording: on, label: if on { "En vivo 00:12:34".into() } else { String::new() }, healthy: true, ..Moment::default() }
+}
+
+/// Dibuja la pantalla grande unos cuadros, hasta que cada cosa queda en su lugar.
+fn big(stage: &mut Stage, app: &mut App, size: Vec2, name: &str) -> Vec<(String, Rect)> {
+    let frame = eframe::Frame::_new_kittest();
+    let mut draw = |stage: &mut Stage| {
+        stage.frame(size, 1.0, Vec::new(), |ui| {
+            app.main_screen(ui, &frame);
+            let ctx = ui.ctx().clone();
+            app.properties_window(&ctx);
+            app.audio_filters_window(&ctx);
+            app.stats_window(&ctx);
+            app.settings_dialog(&ctx, &frame);
+            app.confirm_dialog(&ctx);
+        })
+    };
+    for _ in 0..3 {
+        draw(stage);
+    }
+    let output = draw(stage);
+    let texts = texts(&output);
+    if let Some(dir) = folder() {
+        stage.picture(output, size, 1.0).save(&dir.join(format!("{name}.png")));
+    }
+    texts
+}
+
+fn find(texts: &[(String, Rect)], wanted: &str) -> Rect {
+    texts.iter().find(|(text, _)| text == wanted).unwrap_or_else(|| panic!("no «{wanted}» in {texts:?}")).1
+}
+
+/// El tamaño de la pantalla grande en las imágenes de la maqueta.
+const PAGE: Vec2 = vec2(1201.0, 753.0);
+
+#[test]
+fn captura_de_la_pantalla_grande() {
+    let mut stage = Stage::new();
+    let mut app = example(&stage.ctx);
+    app.overlay.pretend = Some(moment(false));
+    let ready = big(&mut stage, &mut app, PAGE, "grande");
+    for text in ["Mirilla", "Solo la ves vos", "Escena", "Jugando", "Fuentes", "Cámara", "Audio", "Silenciar", "Empezar a transmitir", "Solo grabar", "Twitch", "YouTube", "Probar mi PC"] {
+        assert!(PAGE.to_pos2().max(find(&ready, text).max) == PAGE.to_pos2(), "«{text}» fits");
+    }
+    // Más grande y más chica, entra igual.
+    big(&mut stage, &mut app, vec2(1600.0, 900.0), "grande-ancha");
+    let small = big(&mut stage, &mut app, MIN_WINDOW, "grande-minima");
+    assert!(find(&small, "Probar mi PC").bottom() < MIN_WINDOW.y);
+    app.overlay.pretend = Some(moment(true));
+    let live = big(&mut stage, &mut app, PAGE, "grande-en-vivo");
+    find(&live, "Volver a la ventanita");
+    find(&live, "En vivo 00:12:34");
+    app.confirm = Some(Confirm::StopStream);
+    big(&mut stage, &mut app, PAGE, "pregunta");
+    (app.confirm, app.overlay.pretend) = (None, Some(moment(false)));
+    // Sin nada marcado y sin fuentes.
+    app.config.stream.stream_to(Destination::Twitch, false);
+    app.config.stream.stream_to(Destination::YouTube, false);
+    app.config.scenes[0].items.clear();
+    (app.scene_ui.selected, app.selected, app.texture) = (None, None, None);
+    let empty = big(&mut stage, &mut app, PAGE, "grande-vacia");
+    find(&empty, "Elegí Twitch o YouTube");
+    find(&empty, "Agregar una fuente");
+}
+
+#[test]
+fn captura_de_los_ajustes() {
+    let mut stage = Stage::new();
+    let mut app = example(&stage.ctx);
+    app.overlay.pretend = Some(moment(false));
+    for (page, name) in SettingsPage::ALL.into_iter().zip(["general", "transmision", "grabacion", "audio", "video", "atajos"]) {
+        for open in [false, true] {
+            if open && matches!(page, SettingsPage::General | SettingsPage::Hotkeys) {
+                continue;
+            }
+            stage.ctx.data_mut(|d| d.insert_temp(advanced_id(page), open));
+            app.settings = Some(SettingsDialog { draft: app.config.clone(), page, capturing: None, shown_keys: [false; 2], source: Some((1920, 1080)) });
+            let texts = big(&mut stage, &mut app, PAGE, &format!("ajustes-{name}{}", if open { "-avanzado" } else { "" }));
+            find(&texts, "Ajustes");
+        }
+    }
+    app.settings = None;
+    app.audio_filters = Some(ChannelId::Mic);
+    big(&mut stage, &mut app, PAGE, "ventana-filtros");
+    app.audio_filters = None;
+    app.scene_ui.properties = app.scene_ui.selected;
+    big(&mut stage, &mut app, PAGE, "ventana-propiedades");
+    app.scene_ui.properties = None;
+    app.stream_ui.stats_open = true;
+    big(&mut stage, &mut app, PAGE, "ventana-estadisticas");
+}
+
+/// La ventanita encima del juego, como en la maqueta, y tal como queda la ventana.
+fn bar(stage: &mut Stage, state: &mut OverlayState, view: &BarView<'_>, name: &str) {
+    let shape = state.shape(view);
+    let [_, _, w, h] = shape.window;
+    let size = vec2(w as f32, h as f32);
+    for _ in 0..3 {
+        stage.frame(size, 1.0, Vec::new(), |ui| {
+            overlay_ui::draw_overlay(ui, state, view, &shape, 1.0);
+        });
+    }
+    let output = stage.frame(size, 1.0, Vec::new(), |ui| {
+        overlay_ui::draw_overlay(ui, state, view, &shape, 1.0);
+    });
+    let Some(dir) = folder() else { return };
+    let mut picture = stage.picture(output, size, 1.0);
+    // Lo que Windows recorta de la ventana.
+    for (i, pixel) in picture.pixels.iter_mut().enumerate() {
+        let at = pos2((i % w as usize) as f32 + 0.5, (i / w as usize) as f32 + 0.5);
+        let inside = shape.parts().any(|part| {
+            let near = part.shrink(shape.radius).clamp(at);
+            part.contains(at) && at.distance(near) <= shape.radius
+        });
+        if !inside {
+            *pixel = [0.0; 4];
+        }
+    }
+    picture.save(&dir.join(format!("{name}.png")));
+}
+
+#[test]
+fn captura_de_la_ventanita() {
+    let mut stage = Stage::new();
+    let say = |user: &str, text: &str| ChatMessage { user: user.into(), text: text.into(), color: None, bits: 0 };
+    let messages = [
+        say("lucho_mdz", "¡Cuidado con el grandote!"),
+        say("tomi.gg", "Se escucha perfecto"),
+        say("nacho_77", "Abrí el cofre de la izquierda"),
+        say("meli_juega", "Jajaja, casi te agarra"),
+        say("agus.dev", "Buenísimo cómo se ve"),
+    ]
+    .into();
+    let names: Vec<String> = ["Jugando", "Charla"].map(String::from).into();
+    let alert = AlertKind::Follow { user: "meli_juega".into() };
+    let mut view = BarView {
+        streaming: true,
+        recording: true,
+        paused: false,
+        mic_muted: false,
+        elapsed_secs: 754,
+        recorded_secs: 754,
+        ask_to_end: true,
+        signs: Signs::default(),
+        notice: None,
+        figures: "60 fps · 0 perdidos · 121 GB".into(),
+        scene_names: &names,
+        active_scene: 0,
+        chat_messages: &messages,
+        chat_hint: "",
+        current_alert: None,
+    };
+    let mut state = OverlayState::new([1.0, 0.0]);
+    state.monitor = Some([0, 0, 1920, 1080]);
+    bar(&mut stage, &mut state, &view, "ventanita-tirita");
+    state.unread_chat = 3;
+    bar(&mut stage, &mut state, &view, "ventanita-tirita-mensajes");
+    view.signs = Signs { mic_muted: true, paused: true, load: true, network: true, low_disk: true };
+    bar(&mut stage, &mut state, &view, "ventanita-tirita-senales");
+    view.signs = Signs::default();
+    state.unread_chat = 0;
+    state.controls_open = true;
+    bar(&mut stage, &mut state, &view, "ventanita-controles");
+    state.chat_open = true;
+    bar(&mut stage, &mut state, &view, "ventanita-todo");
+    (state.scenes_open, view.mic_muted, view.paused) = (true, true, true);
+    view.signs = Signs { mic_muted: true, paused: true, load: true, ..Signs::default() };
+    view.notice = Some("Placa al límite: limitá el juego a 60 fps".into());
+    view.current_alert = Some(&alert);
+    bar(&mut stage, &mut state, &view, "ventanita-escenas-y-aviso");
+    (state.scenes_open, state.chat_open, state.asking_to_end) = (false, false, true);
+    bar(&mut stage, &mut state, &view, "ventanita-terminar");
+    state.place = [0.0, 1.0];
+    (state.asking_to_end, state.chat_open, view.streaming) = (false, true, false);
+    bar(&mut stage, &mut state, &view, "ventanita-solo-grabar-abajo");
+}
