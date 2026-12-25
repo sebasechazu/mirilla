@@ -78,6 +78,10 @@ dialog{color:var(--tinta);background:#0b2226;border:2px solid var(--sol);border-
 .paginas button{border-color:transparent;border-radius:10px;padding:8px 4px}.paginas button[aria-selected=true]{background:#1d454b;border-color:var(--sol);font-weight:600}
 .hojas{overflow-y:auto;padding:14px 18px 20px}.hojas fieldset{border:0;margin:0;padding:0}
 .ajuste{display:grid;grid-template-columns:minmax(0,9.5rem) minmax(0,1fr);gap:4px 12px;align-items:center;min-height:52px}.ajuste label,.marca{white-space:normal;line-height:1.3}
+.barra-sitio{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;background:#092326;border-bottom:1px solid #266269;font-size:14px}
+.barra-sitio a{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:999px;border:1px solid #357a82;background:#0f3b40;color:var(--tinta);text-decoration:none;font-weight:600}
+.barra-sitio a:hover{background:#15494f;border-color:var(--sol)}
+.barra-sitio span{color:var(--suave)}
 .ajuste>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ajuste>div>input[type=text]{flex:1 1 130px}.ajuste button{border-radius:12px;padding:8px 12px}
 .hojas input[type=text],.hojas input[type=number]{font:inherit;font-size:16px;min-height:44px;min-width:0;padding:8px 12px;border-radius:10px;border:1px solid #4f7d7f;background:var(--fondo);color:var(--tinta)}.hojas input[type=number]{width:110px}
 #subida{font-size:15px;line-height:1.3;margin:8px 0 0;color:var(--suave)}#subida.falta{color:var(--sol)}
@@ -127,6 +131,11 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     </g>
   </defs>
 </svg>
+
+<nav class="barra-sitio" aria-label="Volver al sitio">
+  <a href="./">← Volver a Mirilla</a>
+  <span>Maqueta interactiva</span>
+</nav>
 
 <main>
   <div class="lugar" id="lugar">
@@ -244,7 +253,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
 </dialog>
 <dialog id="pregunta" aria-labelledby="pregunta-texto"><p id="pregunta-texto"></p><div class="accion"><button type="button" id="pregunta-no">Cancelar</button><button type="button" class="empezar" id="pregunta-si"></button></div></dialog>
 
-<footer><a href="https://github.com/sebasechazu/mirilla/blob/main/docs/CREDITOS.md">Imagen del juego: Veloren</a></footer>
+<footer><a href="./">Volver a Mirilla</a> · <a href="https://github.com/sebasechazu/mirilla/blob/main/docs/CREDITOS.md">Imagen del juego: Veloren</a></footer>
 
 <script src="nombre.js"></script>
 <script>
