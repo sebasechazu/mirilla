@@ -34,10 +34,10 @@ silenciar el micrófono.
 
 ## Descargar
 
-| | |
-| --- | --- |
-| **[Instalador](https://github.com/sebasechazu/mirilla/releases/download/v0.1.0/mirilla-0.1.0-windows-x64.msi)** (recomendado) | Se instala solo para tu usuario, sin permisos de administrador |
-| **[Portable](https://github.com/sebasechazu/mirilla/releases/download/v0.1.0/mirilla-0.1.0-portable-windows-x64.zip)** | Un `.zip`: lo descomprimís y abrís `mirilla.exe` |
+- **[Instalador](https://github.com/sebasechazu/mirilla/releases/download/v0.1.0/mirilla-0.1.0-windows-x64.msi)**
+  (recomendado): se instala para tu usuario, sin permisos de administrador.
+- **[Portable](https://github.com/sebasechazu/mirilla/releases/download/v0.1.0/mirilla-0.1.0-portable-windows-x64.zip)**: un
+  `.zip` que descomprimís para abrir `mirilla.exe`.
 
 Todas las versiones, con sus notas y sus SHA-256, están en [Releases](https://github.com/sebasechazu/mirilla/releases).
 
