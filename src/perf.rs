@@ -9,7 +9,6 @@ use std::time::{Duration, Instant};
 use crate::config::Resolution;
 
 /// Minimum recommended headroom on upload bandwidth (20%, per YouTube guidelines).
-#[allow(dead_code)]
 pub const UPLOAD_HEADROOM: f64 = 1.20;
 /// Minimum bitrate floor for adaptive stepping (kbps).
 pub const ADAPTIVE_MIN_KBPS: u32 = 1000;
@@ -19,7 +18,6 @@ pub const ADAPTIVE_RECOVER_AFTER: Duration = Duration::from_secs(20);
 pub const ADAPTIVE_DROP_COOLDOWN: Duration = Duration::from_secs(4);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)]
 pub struct QualityRecommendation {
     pub resolution: Resolution,
     pub fps: u32,
@@ -27,7 +25,6 @@ pub struct QualityRecommendation {
 }
 
 /// Recommends a starting resolution, FPS and stream bitrate for this PC and connection.
-#[allow(dead_code)]
 pub fn recommend_quality(
     has_hw_encoder: bool,
     upload_kbps: Option<u32>,
@@ -51,7 +48,6 @@ pub fn recommend_quality(
 
 /// Required upload bandwidth (kbps) for `target_count` simultaneous streams at `bitrate_kbps`,
 /// including 20% headroom.
-#[allow(dead_code)]
 pub fn required_upload_kbps(bitrate_kbps: u32, target_count: usize) -> u32 {
     let total = bitrate_kbps as f64 * target_count.max(1) as f64 * UPLOAD_HEADROOM;
     total.ceil() as u32
@@ -59,14 +55,12 @@ pub fn required_upload_kbps(bitrate_kbps: u32, target_count: usize) -> u32 {
 
 /// Result of checking measured upload bandwidth against configured stream targets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)]
 pub struct UploadCheck {
     pub required_kbps: u32,
     pub measured_kbps: u32,
     pub enough: bool,
 }
 
-#[allow(dead_code)]
 pub fn check_upload_sufficient(measured_kbps: u32, bitrate_kbps: u32, target_count: usize) -> UploadCheck {
     let required_kbps = required_upload_kbps(bitrate_kbps, target_count);
     UploadCheck { required_kbps, measured_kbps, enough: measured_kbps >= required_kbps }

@@ -167,6 +167,8 @@ pub enum LayerKind {
     Webcam(WebcamItem),
     Image(ImageItem),
     Text(TextItem),
+    /// Native Twitch alerts card (Follow, Sub, Raid, Bits) drawn by Mirilla without a browser source.
+    Alerts,
 }
 
 impl LayerKind {
@@ -196,6 +198,7 @@ impl LayerKind {
             Self::Webcam(_) => tr!("Dispositivo de captura de vídeo", "Video Capture Device"),
             Self::Image(_) => tr!("Imagen", "Image"),
             Self::Text(_) => tr!("Texto", "Text"),
+            Self::Alerts => tr!("Alertas de Twitch", "Twitch Alerts"),
         }
     }
 }
@@ -712,7 +715,7 @@ impl Scene {
                     Some(b) => DrawLayer { content: Content::Bitmap(b), opaque: false, ..base },
                     None => continue,
                 },
-                LayerKind::Text(_) => match bitmap(item) {
+                LayerKind::Text(_) | LayerKind::Alerts => match bitmap(item) {
                     // Made at the canvas' scale already: drawn pixel for pixel.
                     Some(b) => DrawLayer { content: Content::Bitmap(b), frame: Frame::At { x: t.x, y: t.y }, crop: Crop::default(), opaque: false, ..base },
                     None => continue,
