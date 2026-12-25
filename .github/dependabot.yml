@@ -13,6 +13,14 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # Coupled to windows-capture 2.0.1 (requires parking_lot 0.12 / lock_api 0.4 and windows 0.62)
+      - dependency-name: "parking_lot"
+        versions: [">= 0.13.0"]
+      - dependency-name: "windows"
+        versions: [">= 0.63.0"]
+      - dependency-name: "windows-future"
+        versions: [">= 0.4.0"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
