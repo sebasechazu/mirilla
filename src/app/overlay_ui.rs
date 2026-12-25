@@ -536,7 +536,7 @@ fn buttons(d: &Draw<'_>, state: &mut OverlayState, view: &BarView<'_>, action: &
         let button = d.touch(name, place, name);
         let lit = on && (button.hovered() || (icon == Icon::Scenes && state.scenes_open));
         d.fill(place, 10.0, if lit { LIT } else { RAISED });
-        let color = if icon == Icon::Stop { LIVE } else if on { TEXT } else { TEXT.gamma_multiply(0.35) };
+        let color = if on { TEXT } else { RAISED.lerp_to_gamma(TEXT, 0.35) };
         paint_icon(d.ui.painter(), icon, d.p(x, 44.0), d.k, color);
         d.text((x, 82.5), Align2::CENTER_CENTER, name, FontId::proportional(13.0), if on { TEXT } else { color }, width);
         if !button.clicked() || !on {
