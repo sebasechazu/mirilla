@@ -5,6 +5,10 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 [cambios.md](cambios.md), y las versiones de RustKam, el proyecto del que parte el código, en
 [su historial](docs/historial-rustkam.md).
 
+## [0.1.1] - 2026-12-25
+
+- **La cámara ya no queda congelada sin aviso.** Si deja de mandar imágenes por unos segundos, Mirilla la vuelve a abrir sola, sin cortar la grabación ni la transmisión. Si no vuelve, saca la imagen y te avisa. El diagnóstico anota cuándo pasó.
+
 ## [0.1.0] - 2026-12-25
 
 Primera versión pública de Mirilla. Es para Windows de 64 bits: Windows 10 versión 2004 o más nuevo, o Windows 11.
@@ -27,4 +31,5 @@ Primera versión pública de Mirilla. Es para Windows de 64 bits: Windows 10 ver
 - **El chat y las alertas de Twitch no se probaron con una cuenta real.**
 - La ventanita se ve sobre juegos en «ventana sin bordes», no en pantalla completa exclusiva.
 
+[0.1.1]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.1
 [0.1.0]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.0
