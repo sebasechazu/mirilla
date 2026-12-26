@@ -26,6 +26,10 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 - Los atajos globales escritos a mano en `settings.json` ya no aceptan letras sueltas ni `Shift+letra`, y se admite la tecla Menú.
 - Una cámara que deja de responder se apaga en un hilo aparte al cerrarla para no congelar la ventana, y ya no se reabre en bucle si solo entrega un cuadro.
 - Mejorada la recuperación de audio por defecto y del monitoreo al desenchufar dispositivos, el estado de la puerta de ruido en silencio y el puente de captura entre dos placas gráficas.
+- Twitch ahora renueva el token según `expires_in` con reintento progresivo, agrega timeouts en WebSocket y reintenta traspasos `session_reconnect` sin soltar la conexión anterior al primer fallo.
+- RTMP detecta todos los rechazos de publicación del servidor sin esperar timeout ni reintentar en bucle, y valida el límite de 24 bits en mensajes salientes.
+- Al fallar la creación de una parte nueva en grabaciones partidas se vuelca el audio retenido en orden; se evita audio fuera de orden tras pausar y reanudar rápido y se acota la espera de keyframe.
+- Si una actualización automática no llega a instalarse, Mirilla avisa al volver a abrirse en vez de borrar el instalador en silencio.
 
 ## [0.1.2] - 2026-12-26
 

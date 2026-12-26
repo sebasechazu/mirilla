@@ -57,23 +57,53 @@ fn is_installed(exe: &Path, local_app_data: &Path) -> bool {
     exe.parent().is_some_and(|dir| dir.as_os_str().eq_ignore_ascii_case(folder.as_os_str()))
 }
 
-/// Where a downloaded installer waits to be run. Removed at the next start.
+/// Folder owned by Mirilla for staged installers and update state.
 #[cfg(windows)]
-pub fn installer_path() -> PathBuf {
-    std::env::temp_dir().join("mirilla-update.msi")
+fn update_dir() -> PathBuf {
+    dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("mirilla").join("updates")
 }
 
-/// Downloads `installer` to [`installer_path`] and checks it against its SHA-256.
+/// File recording the target version expected after running the installer.
+#[cfg(windows)]
+fn pending_marker_path() -> PathBuf {
+    update_dir().join("pending-version.txt")
+}
+
+/// Downloads `installer` to a Mirilla-owned folder and checks it against its SHA-256.
 #[cfg(windows)]
 pub fn download(installer: &Installer) -> Result<PathBuf, String> {
     use crate::platform::sys;
+    let dir = update_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let name = installer.url.rsplit('/').next().filter(|n| n.ends_with(".msi")).unwrap_or("mirilla-update.msi");
+    let path = dir.join(name);
+    if path.exists()
+        && let Ok(existing) = std::fs::read(&path)
+        && sys::sha256(&existing).is_ok_and(|h| hex(&h) == installer.sha256)
+    {
+        return Ok(path);
+    }
     let bytes = sys::http_get_bytes(&installer.url)?;
     if hex(&sys::sha256(&bytes)?) != installer.sha256 {
         return Err(crate::i18n::tr!("el archivo no coincide con su SHA-256", "the file does not match its SHA-256").to_owned());
     }
-    let path = installer_path();
     std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
     Ok(path)
+}
+
+/// Checks if a previous update attempt did not finish; returns the expected version if still older.
+#[cfg(windows)]
+pub fn check_pending_install() -> Option<String> {
+    let marker = pending_marker_path();
+    let expected = std::fs::read_to_string(&marker).ok()?;
+    let expected = expected.trim().to_owned();
+    let _ = std::fs::remove_file(&marker);
+    if !expected.is_empty() && is_newer(&expected, env!("CARGO_PKG_VERSION")) {
+        Some(expected)
+    } else {
+        let _ = std::fs::remove_dir_all(update_dir());
+        None
+    }
 }
 
 /// The installer to run once the window has closed, set by [`install_on_exit`].
@@ -92,7 +122,16 @@ pub fn run_pending_install() {
     if let Some(msi) = PENDING.lock().unwrap().take()
         && let Ok(exe) = std::env::current_exe()
     {
-        let _ = crate::platform::sys::install_and_restart(&msi, &exe);
+        if let Some(name) = msi.file_name().and_then(|n| n.to_str())
+            && let Some(ver) = name.strip_prefix("mirilla-").and_then(|s| s.strip_suffix("-windows-x64.msi"))
+        {
+            let _ = std::fs::create_dir_all(update_dir());
+            let _ = std::fs::write(pending_marker_path(), ver);
+        }
+        if let Err(e) = crate::platform::sys::install_and_restart(&msi, &exe) {
+            let _ = std::fs::remove_file(pending_marker_path());
+            let _ = std::fs::write(update_dir().join("last-error.txt"), e);
+        }
     }
 }
 

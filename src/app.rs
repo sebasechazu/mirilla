@@ -549,9 +549,19 @@ impl App {
         {
             crate::platform::sys::move_window(window, position, place.maximized);
         }
-        // An installer downloaded by the last update has been run by now.
+        // Check if a previous update completed, or warn if we are still on the older version.
         #[cfg(windows)]
-        let _ = std::fs::remove_file(update::installer_path());
+        if let Some(expected) = update::check_pending_install() {
+            app.set_status(
+                tr!(
+                    "La actualización a Mirilla {} no se completó (o falta reiniciar Windows).",
+                    "The update to Mirilla {} did not complete (or a Windows restart is required).",
+                    expected
+                ),
+                None,
+                true,
+            );
+        }
         // The Flatpak has no network access, for privacy; Linux users follow the Releases page.
         if cfg!(windows) && app.config.check_updates {
             app.check_for_updates(&cc.egui_ctx, false);
