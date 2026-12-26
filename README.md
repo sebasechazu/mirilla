@@ -17,15 +17,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sebasechazu/mirilla/actions/workflows/ci.yml"><img src="https://github.com/sebasechazu/mirilla/actions/workflows/ci.yml/badge.svg?branch=main" alt="Estado de las pruebas"></a>
+  <a href="https://github.com/sebasechazu/mirilla/actions/workflows/release.yml"><img src="https://github.com/sebasechazu/mirilla/actions/workflows/release.yml/badge.svg?branch=main" alt="Estado de las pruebas"></a>
 </p>
 
 <p align="center">
-  <img src="docs/images/mirilla-pantalla-grande.png" width="860" alt="La pantalla grande de Mirilla: vista previa del juego con la cámara, escenas, fuentes, audio y el botón para empezar a transmitir">
+  <img src="docs/images/mirilla-pantalla-grande.png" width="860" alt="La pantalla grande de Mirilla: vista previa del juego con la cámara, una alerta y el chat; escenas, fuentes, audio y el botón para empezar a transmitir">
 </p>
 
 <p align="center">
-  <sub>Interfaz de Mirilla con datos de ejemplo. La imagen del juego es de <a href="docs/CREDITOS.md">Veloren</a>.</sub>
+  <sub>La <a href="https://sebasechazu.github.io/mirilla/maqueta.html">maqueta</a> de Mirilla, con datos de ejemplo. La imagen del juego es de <a href="docs/CREDITOS.md">Veloren</a>.</sub>
 </p>
 
 Mirilla es un programa libre y gratuito para Windows que graba la pantalla y transmite a Twitch y YouTube. Está pensado
@@ -63,7 +63,7 @@ Está en español e inglés.
 
 ## Cómo funciona
 
-<img src="docs/images/mirilla-ventanita.png" width="300" align="right" alt="La ventanita de Mirilla: la tirita con el tiempo y la campanita, los controles y el chat">
+<img src="docs/images/mirilla-ventanita.png" width="300" align="right" alt="La ventanita de Mirilla sobre el juego: la tirita con el tiempo y la campanita, los controles y el chat">
 
 **1. Preparás.** En la pantalla grande acomodás el juego, la cámara y el audio, y elegís a dónde transmitir.
 
