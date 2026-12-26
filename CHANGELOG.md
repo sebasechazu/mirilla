@@ -12,6 +12,7 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 - **Pantalla grande en tarjetas**: `Escena`, `Fuentes`, `Audio` y `Destinos / Calidad / Acciones` quedan separados en tarjetas con altura acotada; las escenas se desplazan en una sola fila horizontal, las fuentes muestran ícono por tipo y acento amarillo al seleccionarse (sin el texto «Se ve» repetido ni el deslizador «Tamaño»), el audio tiene scroll propio con el menú «+» abriendo hacia arriba, y «Grabar también» pasa junto a «Solo grabar».
 - **Píldora única de avisos y errores en el encabezado**: los avisos y errores se agrupan en un desplegable flotante que se puede descartar sin empujar la vista previa.
 - **Aviso compacto de chat en la ventanita**: con el chat cerrado, los mensajes nuevos asoman en una línea compacta (`270×36 px`) durante 4 segundos (con 8 segundos de enfriamiento antes del siguiente); hacer clic abre el chat completo.
+- **Fuente nativa de Chat en pantalla**: nueva fuente «Chat en pantalla» (`LayerKind::Chat`) dibujada directamente por Mirilla (sin navegador) para mostrar los últimos mensajes del chat dentro del video.
 - Se quitaron opciones repetidas: «Grabar también al transmitir» de Ajustes › General y «Vista previa» del menú «⋯» y del clic derecho.
 
 ### Arreglos

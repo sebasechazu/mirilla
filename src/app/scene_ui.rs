@@ -229,13 +229,23 @@ impl App {
             ))
         };
         let alert_ref = live_alert.as_ref().map(|(t, b)| (*t, b.as_str()));
+        let sample_chat = [
+            ("lucho_mdz", tr!("¡Cuidado con el grandote!", "Watch out for the big one!")),
+            ("meli_juega", tr!("Se escucha perfecto", "Sounds great")),
+            ("tomi.gg", tr!("Buenísimo cómo se ve", "Looking awesome")),
+        ];
+        let chat_lines: Vec<(&str, &str)> = if active {
+            self.twitch_state.messages.iter().rev().take(4).rev().map(|m| (m.user.as_str(), m.text.as_str())).collect()
+        } else {
+            sample_chat.to_vec()
+        };
         let (config, ui) = (&self.config, &mut self.scene_ui);
         let scene = config.scene();
         ui.overlays.poll_files(&scene.items, Instant::now());
         let all: HashSet<u64> = config.scenes.iter().flat_map(|s| &s.items).map(|i| i.id).collect();
         ui.overlays.retain(&all);
         let overlays = &mut ui.overlays;
-        scene.composition(canvas, |item| overlays.bitmap(item, canvas.1, alert_ref))
+        scene.composition(canvas, |item| overlays.bitmap(item, canvas.1, alert_ref, &chat_lines))
     }
 
     /// Tells the session what to draw when the scene changed (an item moved, a text file changed…).
@@ -672,6 +682,7 @@ impl App {
             LayerKind::Image(_) => Icon::SourceImage,
             LayerKind::Text(_) => Icon::SourceText,
             LayerKind::Alerts => Icon::SourceAlerts,
+            LayerKind::Chat => Icon::SourceChat,
         }
     }
 
@@ -685,6 +696,7 @@ impl App {
             LayerKind::Image(_) => tr!("Imagen", "Image"),
             LayerKind::Text(_) => tr!("Texto", "Text"),
             LayerKind::Alerts => tr!("Alertas", "Alerts"),
+            LayerKind::Chat => tr!("Chat", "Chat"),
         };
         let own = item.name.trim();
         if own.is_empty() || own == item.kind.label() || LONG_NAMES.contains(&own) { short.to_owned() } else { own.to_owned() }
@@ -705,7 +717,7 @@ impl App {
                 TextSource::Static(text) => text.lines().next().unwrap_or_default().to_owned(),
                 TextSource::File(path) => file(path),
             },
-            LayerKind::Alerts => String::new(),
+            LayerKind::Alerts | LayerKind::Chat => String::new(),
         };
         if detail.is_empty() { kind.to_owned() } else { format!("{kind} · {detail}") }
     }
@@ -830,6 +842,7 @@ impl App {
             Image,
             Text,
             Alerts,
+            Chat,
             /// Un programa que todavía no está abierto.
             Program,
         }
@@ -871,7 +884,12 @@ impl App {
                     }
                 }
             });
-            for (text, pick) in [(tr!("Imagen", "Image"), Pick::Image), (tr!("Texto", "Text"), Pick::Text), (tr!("Alertas de Twitch", "Twitch alerts"), Pick::Alerts)] {
+            for (text, pick) in [
+                (tr!("Imagen", "Image"), Pick::Image),
+                (tr!("Texto", "Text"), Pick::Text),
+                (tr!("Alertas de Twitch", "Twitch alerts"), Pick::Alerts),
+                (tr!("Chat en pantalla", "On-screen chat"), Pick::Chat),
+            ] {
                 if ui.button(text).clicked() {
                     picked = Some(pick);
                 }
@@ -919,6 +937,7 @@ impl App {
                 self.add_item(LayerKind::Text(text), Transform::at(0.05, 0.05, 0.3, 0.1))
             }
             Some(Pick::Alerts) => self.add_item(LayerKind::Alerts, Transform::at(0.32, 0.06, 0.36, 0.12)),
+            Some(Pick::Chat) => self.add_item(LayerKind::Chat, Transform::at(0.02, 0.68, 0.24, 0.28)),
         };
         // Una imagen o un texto recién agregados casi siempre se acomodan enseguida.
         if added.is_some() {
@@ -1017,7 +1036,7 @@ impl App {
                 let fill = w.fill.unwrap_or_default();
                 w.fill = Some(arranged(fill, how, content, (cw, ch)));
             }
-            LayerKind::Text(_) | LayerKind::Alerts => {
+            LayerKind::Text(_) | LayerKind::Alerts | LayerKind::Chat => {
                 // Drawn at its own size: only where it is changes.
                 let (tw, th) = layer.map_or((0.0, 0.0), |l| (l.rect.w / cw, l.rect.h / ch));
                 let (x, y) = match how {
@@ -1097,7 +1116,7 @@ impl App {
                         });
                         ui.end_row();
                     }
-                    if !matches!(item.kind, LayerKind::Webcam(_) | LayerKind::Text(_) | LayerKind::Alerts) {
+                    if !matches!(item.kind, LayerKind::Webcam(_) | LayerKind::Text(_) | LayerKind::Alerts | LayerKind::Chat) {
                         ui.label(tr!("Tamaño", "Size"));
                         ui.horizontal(|ui| {
                             percent_in(ui, &mut item.transform.w, SIZE_RANGE);
@@ -1160,6 +1179,14 @@ impl App {
                             ui.label(RichText::new(tr!(
                                 "Muestra seguidores, suscripciones, bits y raids de Twitch directamente en el video, sin fuentes de navegador.",
                                 "Displays Twitch follows, subscriptions, bits and raids directly on stream without browser sources."
+                            )).small().color(TEXT_SECONDARY));
+                            ui.end_row();
+                        }
+                        LayerKind::Chat => {
+                            ui.label(tr!("Chat", "Chat"));
+                            ui.label(RichText::new(tr!(
+                                "Muestra los últimos mensajes del chat directamente en el video, sin fuentes de navegador.",
+                                "Displays recent chat messages directly on stream without browser sources."
                             )).small().color(TEXT_SECONDARY));
                             ui.end_row();
                         }
@@ -1294,7 +1321,7 @@ impl App {
         }
         let grabbable_kind = grabbable.and_then(|(id, _, _)| scene.find(id).map(|i| &i.kind));
         let handles: Vec<Handle> = match grabbable_kind {
-            None | Some(LayerKind::Alerts) => Vec::new(),
+            None | Some(LayerKind::Alerts | LayerKind::Chat) => Vec::new(),
             Some(LayerKind::Text(_)) => Handle::ALL.into_iter().filter(|h| h.corner()).collect(),
             Some(_) => Handle::ALL.to_vec(),
         };
@@ -1349,7 +1376,7 @@ impl App {
                 let (x, y) = if resize.is_some() { (to.x / cw, to.y / ch) } else { (transform.x + moved.x / cw, transform.y + moved.y / ch) };
                 item.transform = Transform { x, y, ..transform }.clamped();
             }
-            LayerKind::Alerts => {
+            LayerKind::Alerts | LayerKind::Chat => {
                 let (x, y) = (transform.x + moved.x / cw, transform.y + moved.y / ch);
                 item.transform = Transform { x, y, ..transform }.clamped();
             }
@@ -1438,7 +1465,7 @@ fn item_size(item: &SceneItem) -> Option<f32> {
     match &item.kind {
         LayerKind::Webcam(w) => Some(w.fill.map_or(w.place.width, |fill| fill.w)),
         LayerKind::Text(t) => Some(t.font_size / TEXT_FULL),
-        LayerKind::Alerts => None,
+        LayerKind::Alerts | LayerKind::Chat => None,
         _ => Some(item.transform.w),
     }
 }

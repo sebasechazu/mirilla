@@ -9,7 +9,7 @@ Estados: **decidido** y **por definir**.
 | Fecha | Qué | Estado |
 | --- | --- | --- |
 | 24/12/2026 | Antes de publicar, probar la ventanita con juegos que tengan anti-trampas (Vanguard ya se probó con Valorant; faltan otras familias) | Decidido |
-| 24/12/2026 | Más adelante, cómo se suma el chat de YouTube ([la recomendación](PRODUCT.md#cómo-se-conecta)) | Por definir |
+| 24/12/2026 | Chat de YouTube por OAuth / API de YouTube Live ([la recomendación](PRODUCT.md#cómo-se-conecta)), para implementarlo pronto | Decidido |
 | 25/12/2026 | Probar en Windows lo que no se ve en las imágenes: la forma de la ventanita, arrastrarla y que el público no la vea | Por definir |
 | 25/12/2026 | Probar las cuatro alertas de Twitch con una cuenta real | Por definir |
 | 26/12/2026 | Mandar la transmisión a Twitch cifrada (RTMPS). Hoy la clave viaja sin cifrar. Hay que probarlo con una cuenta antes de cambiarlo | Por definir |
@@ -27,9 +27,8 @@ Estados: **decidido** y **por definir**.
 
 | Fecha | Qué | Estado |
 | --- | --- | --- |
-| 24/12/2026 | Más adelante, quizás, un sonido pequeño cuando entra un mensaje. No debería salir en la grabación ni en la transmisión | Por definir |
-| 26/12/2026 | Fuente nativa de **Chat en pantalla** (`LayerKind::Chat`, igual que `LayerKind::Alerts` en `src/scene.rs` y `src/app/scene_ui.rs`): un widget propio dibujado por Mirilla (sin navegador) para mostrar los mensajes del chat dentro de la transmisión/grabación | Por definir |
-| 25/12/2026 | Soporte para Stream Deck (investigación completa abajo, antes en `docs/streamdeck.md` de `origin/stream-deck`) | Por definir |
+| 24/12/2026 | Sonido pequeño cuando entra un mensaje de chat: opcional en Ajustes (apagado de fábrica) y sin salir en la grabación ni en la transmisión | Decidido |
+| 25/12/2026 | Soporte para Stream Deck: avanzar con el canal *named pipe* en Rust + plugin oficial en TypeScript (detalles abajo) | Decidido |
 
 ### Investigación: Mirilla y Stream Deck (25/12/2026)
 

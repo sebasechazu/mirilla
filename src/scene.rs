@@ -169,6 +169,8 @@ pub enum LayerKind {
     Text(TextItem),
     /// Native Twitch alerts card (Follow, Sub, Raid, Bits) drawn by Mirilla without a browser source.
     Alerts,
+    /// Native on-screen chat widget drawn by Mirilla without a browser source.
+    Chat,
 }
 
 impl LayerKind {
@@ -199,6 +201,7 @@ impl LayerKind {
             Self::Image(_) => tr!("Imagen", "Image"),
             Self::Text(_) => tr!("Texto", "Text"),
             Self::Alerts => tr!("Alertas de Twitch", "Twitch Alerts"),
+            Self::Chat => tr!("Chat en pantalla", "On-screen Chat"),
         }
     }
 }
@@ -725,7 +728,7 @@ impl Scene {
                     Some(b) => DrawLayer { content: Content::Bitmap(b), opaque: false, ..base },
                     None => continue,
                 },
-                LayerKind::Text(_) | LayerKind::Alerts => match bitmap(item) {
+                LayerKind::Text(_) | LayerKind::Alerts | LayerKind::Chat => match bitmap(item) {
                     // Made at the canvas' scale already: drawn pixel for pixel.
                     Some(b) => DrawLayer { content: Content::Bitmap(b), frame: Frame::At { x: t.x, y: t.y }, crop: Crop::default(), opaque: false, ..base },
                     None => continue,

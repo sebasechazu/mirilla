@@ -41,6 +41,7 @@ pub(super) enum Icon {
     SourceImage,
     SourceText,
     SourceAlerts,
+    SourceChat,
 }
 
 /// Dibuja en coordenadas de la maqueta: `at` es el origen y `k` cuánto mide cada unidad.
@@ -258,6 +259,9 @@ pub(super) fn paint_icon(painter: &Painter, icon: Icon, c: Pos2, k: f32, color: 
                     pen.arc(12.0, 8.0, 6.0, PI, TAU);
                     pen.open(&[(6.0, 8.0), (6.0, 14.0), (3.0, 17.0), (21.0, 17.0), (18.0, 14.0), (18.0, 8.0)]);
                     pen.arc(12.0, 19.5, 2.0, 0.0, PI);
+                }
+                SourceChat => {
+                    pen.closed(&[(3.0, 5.0), (21.0, 5.0), (21.0, 17.0), (7.0, 17.0), (3.0, 21.0)]);
                 }
                 _ => {
                     for x in [5.0, 12.0, 19.0] {
