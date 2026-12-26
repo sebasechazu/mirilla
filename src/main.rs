@@ -18,6 +18,7 @@ mod scene;
 mod hotkeys;
 mod tray;
 mod twitch;
+mod youtube;
 mod update;
 
 #[cfg(windows)]

@@ -68,6 +68,7 @@ pub(super) const RED: Color32 = Color32::from_rgb(0xFF, 0x8A, 0x8D);
 pub(super) const GREEN: Color32 = Color32::from_rgb(0x5F, 0xCF, 0x9B);
 /// La marca de Twitch y la de YouTube en el chat.
 pub(super) const TWITCH: Color32 = Color32::from_rgb(0xC9, 0xB6, 0xFF);
+pub(super) const YOUTUBE: Color32 = Color32::from_rgb(0xFF, 0xB3, 0xA7);
 
 // ------------------------------------------------------------------ letra
 

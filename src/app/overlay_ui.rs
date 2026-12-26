@@ -756,7 +756,11 @@ fn draw_chat(ui: &mut egui::Ui, view: &BarView<'_>, rect: Rect, k: f32, action: 
             for message in view.chat_messages {
                 let (row, _) = ui.allocate_exact_size(vec2(room.width(), 22.0 * k), Sense::hover());
                 let d = Draw { ui, at: row.min, k };
-                d.text((0.0, 11.0), Align2::LEFT_CENTER, &message.user, bold_font(16.0), TWITCH, 372.0);
+                let color = match message.platform {
+                    crate::twitch::ChatPlatform::Twitch => TWITCH,
+                    crate::twitch::ChatPlatform::YouTube => YOUTUBE,
+                };
+                d.text((0.0, 11.0), Align2::LEFT_CENTER, &message.user, bold_font(16.0), color, 372.0);
                 ui.add(
                     egui::Label::new(
                         RichText::new(&message.text).size(18.0 * k).color(TEXT).line_height(Some(26.0 * k)).extra_letter_spacing(0.4 * k),

@@ -403,7 +403,7 @@ fn bar(stage: &mut Stage, state: &mut OverlayState, view: &BarView<'_>, name: &s
 #[test]
 fn captura_de_la_ventanita() {
     let mut stage = Stage::new();
-    let say = |user: &str, text: &str| ChatMessage { user: user.into(), text: text.into(), color: None, bits: 0 };
+    let say = |user: &str, text: &str| ChatMessage { user: user.into(), text: text.into(), color: None, bits: 0, platform: crate::twitch::ChatPlatform::Twitch };
     let messages = [
         say("lucho_mdz", "¡Cuidado con el grandote!"),
         say("tomi.gg", "Se escucha perfecto"),

@@ -9,7 +9,6 @@ Estados: **decidido** y **por definir**.
 | Fecha | Qué | Estado |
 | --- | --- | --- |
 | 24/12/2026 | Antes de publicar, probar la ventanita con juegos que tengan anti-trampas (Vanguard ya se probó con Valorant; faltan otras familias) | Decidido |
-| 24/12/2026 | Chat de YouTube por OAuth / API de YouTube Live ([la recomendación](PRODUCT.md#cómo-se-conecta)), para implementarlo pronto | Decidido |
 | 25/12/2026 | Probar en Windows lo que no se ve en las imágenes: la forma de la ventanita, arrastrarla y que el público no la vea | Por definir |
 | 25/12/2026 | Probar las cuatro alertas de Twitch con una cuenta real | Por definir |
 | 26/12/2026 | Mandar la transmisión a Twitch cifrada (RTMPS). Hoy la clave viaja sin cifrar. Hay que probarlo con una cuenta antes de cambiarlo | Por definir |

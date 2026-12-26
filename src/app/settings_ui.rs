@@ -300,6 +300,8 @@ impl App {
             ui.add_enabled_ui(!locked, |ui| destination_rows(ui, c, n, to, shown_keys));
             if to == Destination::Twitch {
                 self.twitch_rows(ui, c);
+            } else if to == Destination::YouTube {
+                self.youtube_rows(ui, c);
             }
         }
         ui.add_enabled_ui(!locked, |ui| connection_rows(ui, c, shown_keys));
@@ -395,6 +397,84 @@ impl App {
         if connect {
             self.config.twitch.client_id.clone_from(&c.twitch.client_id);
             self.connect_twitch(ui.ctx());
+        }
+    }
+
+    /// El chat de YouTube, leído con OAuth de escritorio (`youtube.readonly`).
+    fn youtube_rows(&mut self, ui: &mut egui::Ui, c: &mut Config) {
+        use crate::youtube::YouTubeSignIn;
+        let k = scale(ui);
+        let title = tr!("Chat de YouTube", "YouTube chat");
+        if c.youtube.has_credentials() {
+            let leave = setting(ui, title, |ui, width| {
+                let leave = tr!("Desconectar", "Disconnect");
+                let room = width - small_button_width(ui, leave) - 8.0 * k;
+                let who = if c.youtube.channel_title.is_empty() { &c.youtube.channel_id } else { &c.youtube.channel_title };
+                let text = tr!("Conectado como {}", "Connected as {}", who);
+                ui.scope(|ui| {
+                    ui.set_max_width(room);
+                    ui.add(egui::Label::new(RichText::new(text).color(GREEN)).truncate());
+                });
+                small_button(ui, leave).clicked()
+            });
+            if leave {
+                self.disconnect_youtube();
+                c.youtube.sign_out();
+            }
+            return;
+        }
+        let state = self.youtube_state.sign_in.clone();
+        if state == YouTubeSignIn::Waiting {
+            let cancel = setting(ui, title, |ui, _| {
+                ui.label(RichText::new(tr!("Esperando al navegador…", "Waiting for browser…")).color(ACCENT));
+                small_button(ui, tr!("Cancelar", "Cancel")).clicked()
+            });
+            aside(
+                ui,
+                tr!(
+                    "Se abrió Google en tu navegador. Aceptá el permiso de solo lectura y volvé a Mirilla.",
+                    "Google opened in your browser. Accept the read-only permission and return to Mirilla."
+                ),
+                false,
+            );
+            if cancel {
+                self.cancel_youtube();
+            }
+            return;
+        }
+        let has_id = !c.youtube.client_id.trim().is_empty();
+        let connect = setting(ui, title, |ui, _| {
+            let text = match &state {
+                YouTubeSignIn::Failed(_) => tr!("Reintentar", "Try again"),
+                _ => tr!("Conectar", "Connect"),
+            };
+            ui.add_enabled_ui(has_id, |ui| small_button(ui, text)).inner.clicked()
+        });
+        if let YouTubeSignIn::Failed(text) = &state {
+            aside(ui, text, true);
+        } else if !has_id {
+            aside(
+                ui,
+                tr!(
+                    "Para leer el chat de YouTube, pegá tu ID de cliente OAuth de escritorio en Avanzado.",
+                    "To read YouTube chat, paste your desktop OAuth client ID in Advanced."
+                ),
+                false,
+            );
+        } else {
+            aside(
+                ui,
+                tr!(
+                    "Se abre Google en tu navegador con permiso de solo lectura. Mirilla no escribe en el chat.",
+                    "Google opens in your browser with read-only access. Mirilla does not write in chat."
+                ),
+                false,
+            );
+        }
+        if connect {
+            self.config.youtube.client_id.clone_from(&c.youtube.client_id);
+            self.config.youtube.client_secret.clone_from(&c.youtube.client_secret);
+            self.connect_youtube(ui.ctx());
         }
     }
 
@@ -564,6 +644,20 @@ fn connection_rows(ui: &mut egui::Ui, c: &mut Config, _shown_keys: &[bool; 2]) {
             text_field(ui, &mut c.twitch.client_id, width, tr!("El de Mirilla", "Mirilla's"), |edit| edit.interactive(free)).on_hover_text(tr!(
                 "Solo si registraste tu propia aplicación en Twitch. Para cambiarlo, desconectá antes la cuenta.",
                 "Only if you registered an application of your own at Twitch. To change it, disconnect the account first."
+            ));
+        });
+        setting(ui, tr!("ID propio de YouTube", "Your YouTube OAuth ID"), |ui, width| {
+            let free = !c.youtube.has_credentials();
+            text_field(ui, &mut c.youtube.client_id, width, "…apps.googleusercontent.com", |edit| edit.interactive(free)).on_hover_text(tr!(
+                "ID de cliente OAuth de escritorio de Google Cloud para leer el chat de YouTube.",
+                "Google Cloud desktop OAuth client ID for reading YouTube Live chat."
+            ));
+        });
+        setting(ui, tr!("Secreto de YouTube (opcional)", "YouTube OAuth secret (optional)"), |ui, width| {
+            let free = !c.youtube.has_credentials();
+            text_field(ui, &mut c.youtube.client_secret, width, "", |edit| edit.password(true).interactive(free)).on_hover_text(tr!(
+                "Solo si tu cliente de escritorio de Google Cloud lo exige al pedir el token.",
+                "Only if your Google Cloud desktop client requires it during token exchange."
             ));
         });
         second_accounts(ui, c);

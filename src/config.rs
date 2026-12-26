@@ -982,6 +982,8 @@ pub struct Config {
     pub stream: StreamConfig,
     /// Twitch read-only chat and alerts over EventSub WebSocket.
     pub twitch: crate::twitch::TwitchConfig,
+    /// YouTube Data API v3 read-only Live Chat credentials.
+    pub youtube: crate::youtube::YouTubeConfig,
     /// Saved when Mirilla closes, so the window opens again where it was.
     pub window: Option<WindowPlace>,
     /// Dónde está la ventanita en su pantalla, de 0 a 1 en cada sentido: arranca arriba a la derecha.
@@ -1079,6 +1081,7 @@ impl Default for Config {
             replay_seconds: 20,
             stream: StreamConfig::default(),
             twitch: crate::twitch::TwitchConfig::default(),
+            youtube: crate::youtube::YouTubeConfig::default(),
             window: None,
             bar_place: [1.0, 0.0],
             last_recording: None,

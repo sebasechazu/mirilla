@@ -35,6 +35,14 @@ pub const MAX_CHAT_MESSAGES: usize = 150;
 /// How long an alert stays visible on screen.
 pub const ALERT_DURATION: Duration = Duration::from_secs(6);
 
+/// Which platform a chat message came from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ChatPlatform {
+    #[default]
+    Twitch,
+    YouTube,
+}
+
 /// A single chat line shown in the floating bar's Chat panel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatMessage {
@@ -43,6 +51,7 @@ pub struct ChatMessage {
     /// Optional hex color like `"#FF4500"` from Twitch.
     pub color: Option<String>,
     pub bits: u32,
+    pub platform: ChatPlatform,
 }
 
 /// The four alert types drawn natively by Mirilla.
@@ -241,7 +250,7 @@ fn read_event(val: &serde_json::Value, broadcaster_id: Option<&str>) -> Result<E
                         .filter(|c| !c.is_empty())
                         .map(str::to_owned);
                     let bits = event.pointer("/cheer/bits").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-                    Ok(EventSubEvent::ChatMessage(ChatMessage { user, text, color, bits }))
+                    Ok(EventSubEvent::ChatMessage(ChatMessage { user, text, color, bits, platform: ChatPlatform::Twitch }))
                 }
                 "channel.follow" => {
                     let user = event.get("user_name").and_then(|v| v.as_str()).unwrap_or("?").to_owned();
@@ -1089,7 +1098,7 @@ mod tests {
         let chat = r##"{"metadata":{"message_type":"notification","subscription_type":"channel.chat.message"},"payload":{"event":{"chatter_user_name":"Ana","color":"#ffd35c","message":{"text":"hola!"},"cheer":{"bits":100},"source_broadcaster_user_id":"1"}}}"##;
         assert_eq!(
             parse_eventsub_message(chat, Some("1")).unwrap(),
-            EventSubEvent::ChatMessage(ChatMessage { user: "Ana".into(), text: "hola!".into(), color: Some("#ffd35c".into()), bits: 100 })
+            EventSubEvent::ChatMessage(ChatMessage { user: "Ana".into(), text: "hola!".into(), color: Some("#ffd35c".into()), bits: 100, platform: ChatPlatform::Twitch })
         );
         assert_eq!(parse_eventsub_message(chat, Some("2")).unwrap(), EventSubEvent::Ignored, "shared chat from other channel is skipped");
 

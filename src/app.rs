@@ -407,6 +407,10 @@ pub struct App {
     twitch_sign_in: Option<crate::twitch::TwitchWorker>,
     /// The category request in flight, one at a time.
     twitch_category: Option<crate::twitch::TwitchWorker>,
+    /// YouTube Live Chat read-only connection.
+    youtube_state: crate::youtube::YouTubeState,
+    youtube_worker: Option<crate::youtube::YouTubeWorker>,
+    youtube_sign_in: Option<crate::youtube::YouTubeWorker>,
     adaptive: Option<crate::perf::AdaptiveBitrate>,
     last_stream_drops: u64,
     /// In-memory sanitized diagnostic log and performance report.
@@ -527,6 +531,9 @@ impl App {
             twitch_worker: None,
             twitch_sign_in: None,
             twitch_category: None,
+            youtube_state: crate::youtube::YouTubeState::default(),
+            youtube_worker: None,
+            youtube_sign_in: None,
             adaptive: None,
             last_stream_drops: 0,
             diag: crate::diag::DiagLog::new(),
@@ -2161,6 +2168,7 @@ impl App {
         c.replay_seconds = new.replay_seconds;
         c.stream = new.stream;
         c.twitch = new.twitch;
+        c.youtube = new.youtube;
         c.system_audio = new.system_audio;
         c.system_device = new.system_device;
         c.mic = new.mic;
@@ -2194,6 +2202,10 @@ impl App {
         if !c.twitch.has_credentials() {
             self.twitch_worker = None;
             self.twitch_state.connected = false;
+        }
+        if !c.youtube.has_credentials() {
+            self.youtube_worker = None;
+            self.youtube_state.connected = false;
         }
         // Also when a chosen device was plugged in or out since its input started.
         let on_other = |input: &Option<Input>, wanted: Option<&str>| input.as_ref().is_some_and(|i| i.device.as_deref() != wanted);
@@ -2342,6 +2354,15 @@ impl App {
         }
         self.config.stream.service == crate::config::StreamService::Twitch
             || self.config.stream.extra_targets.iter().any(|t| t.enabled && t.service == crate::config::StreamService::Twitch)
+    }
+
+    /// Whether the active stream includes a YouTube destination (primary or multistream target).
+    fn streaming_to_youtube(&self) -> bool {
+        if !self.is_streaming() {
+            return false;
+        }
+        crate::config::Destination::YouTube.is(self.config.stream.service)
+            || self.config.stream.extra_targets.iter().any(|t| t.enabled && crate::config::Destination::YouTube.is(t.service))
     }
 
     /// Steps adaptive bitrate down on new stream drops and recovers once delivery is stable.
@@ -2644,6 +2665,93 @@ impl App {
         self.change_twitch(crate::twitch::TwitchConfig::sign_out);
     }
 
+    fn poll_youtube(&mut self) {
+        use crate::youtube::{YouTubeEvent, YouTubeSignIn};
+        let events: Vec<YouTubeEvent> = [&self.youtube_worker, &self.youtube_sign_in]
+            .into_iter()
+            .flatten()
+            .flat_map(|w| w.rx.try_iter())
+            .collect();
+        for event in events {
+            match event {
+                YouTubeEvent::Connected => {
+                    self.youtube_state.connected = true;
+                    self.diag.log("Chat de YouTube conectado");
+                }
+                YouTubeEvent::Reconnecting(why) => {
+                    self.youtube_state.connected = false;
+                    self.diag.log(format!("Chat de YouTube reconectando: {why}"));
+                }
+                YouTubeEvent::Note(text) => self.diag.log(text),
+                YouTubeEvent::Chat(msg) => {
+                    self.overlay.message_arrived(&msg.user, &msg.text);
+                    if self.config.chat_sound {
+                        crate::audio::play_chat_chime(self.config.monitor_device.clone());
+                    }
+                    self.twitch_state.push_message(msg);
+                }
+                YouTubeEvent::Renewed { access_token, refresh_token } => self.change_youtube(|y| {
+                    y.access_token.clone_from(&access_token);
+                    if !refresh_token.is_empty() {
+                        y.refresh_token.clone_from(&refresh_token);
+                    }
+                }),
+                YouTubeEvent::SignedOut => {
+                    self.disconnect_youtube();
+                    let text = tr!("YouTube cerró la sesión del chat. Conectá tu cuenta de nuevo.", "YouTube ended the chat session. Connect your account again.");
+                    self.youtube_state.sign_in = YouTubeSignIn::Failed(text.to_owned());
+                    self.diag.log("YouTube cerró la sesión");
+                    self.set_status(text, None, true);
+                }
+                YouTubeEvent::AuthReady { channel_title, channel_id, access_token, refresh_token } => {
+                    self.change_youtube(|y| {
+                        y.channel_title.clone_from(&channel_title);
+                        y.channel_id.clone_from(&channel_id);
+                        y.access_token.clone_from(&access_token);
+                        if !refresh_token.is_empty() {
+                            y.refresh_token.clone_from(&refresh_token);
+                        }
+                    });
+                    self.youtube_state.sign_in = YouTubeSignIn::Idle;
+                    (self.youtube_sign_in, self.youtube_worker) = (None, None);
+                }
+                YouTubeEvent::AuthError(text) => {
+                    self.youtube_state.sign_in = YouTubeSignIn::Failed(text);
+                    self.youtube_sign_in = None;
+                }
+            }
+        }
+    }
+
+    fn change_youtube(&mut self, change: impl Fn(&mut crate::youtube::YouTubeConfig)) {
+        change(&mut self.config.youtube);
+        if let Some(dialog) = &mut self.settings {
+            change(&mut dialog.draft.youtube);
+        }
+        let _ = self.config.save();
+    }
+
+    fn connect_youtube(&mut self, ctx: &egui::Context) {
+        self.youtube_state.sign_in = crate::youtube::YouTubeSignIn::Waiting;
+        self.youtube_sign_in = Some(crate::youtube::YouTubeWorker::start_sign_in(
+            self.config.youtube.client_id.clone(),
+            self.config.youtube.client_secret.clone(),
+            Some(ctx.clone()),
+        ));
+    }
+
+    fn cancel_youtube(&mut self) {
+        self.youtube_state.sign_in = crate::youtube::YouTubeSignIn::Idle;
+        self.youtube_sign_in = None;
+    }
+
+    fn disconnect_youtube(&mut self) {
+        self.cancel_youtube();
+        self.youtube_worker = None;
+        self.youtube_state.connected = false;
+        self.change_youtube(crate::youtube::YouTubeConfig::sign_out);
+    }
+
     /// Pide algo de la categoría a Twitch, un pedido por vez, y dice si lo pidió. Uno en curso no
     /// se corta: puede estar renovando la sesión, y se perdería.
     fn ask_category(&mut self, ctx: &egui::Context, ask: crate::twitch::CategoryAsk) -> bool {
@@ -2770,7 +2878,7 @@ impl App {
             active_scene: self.config.active_scene,
             chat_messages: &self.twitch_state.messages,
             chat_hint,
-            chat_missing: !self.config.twitch.has_credentials(),
+            chat_missing: !self.config.twitch.has_credentials() && !self.config.youtube.has_credentials(),
             current_alert: current_alert.as_ref(),
         };
         let ppp = ctx.pixels_per_point();
@@ -3233,6 +3341,7 @@ impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll(ctx);
         self.poll_twitch();
+        self.poll_youtube();
         self.audio_upkeep();
         self.save_changed_settings();
         // A session that ended puts the window back into captures; one that started takes it out.
@@ -3282,6 +3391,14 @@ impl eframe::App for App {
         } else if self.twitch_worker.is_some() {
             self.twitch_worker = None;
             self.twitch_state.connected = false;
+        }
+        if self.streaming_to_youtube() {
+            if self.youtube_worker.is_none() && self.config.youtube.has_credentials() {
+                self.youtube_worker = Some(crate::youtube::YouTubeWorker::start_chat(self.config.youtube.clone(), Some(ctx.clone())));
+            }
+        } else if self.youtube_worker.is_some() {
+            self.youtube_worker = None;
+            self.youtube_state.connected = false;
         }
         self.tick_adaptive_bitrate();
         self.tick_diag();
@@ -3742,6 +3859,9 @@ mod tests {
             twitch_worker: None,
             twitch_sign_in: None,
             twitch_category: None,
+            youtube_state: crate::youtube::YouTubeState::default(),
+            youtube_worker: None,
+            youtube_sign_in: None,
             adaptive: None,
             last_stream_drops: 0,
             diag: crate::diag::DiagLog::new(),
