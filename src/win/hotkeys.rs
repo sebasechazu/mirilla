@@ -327,6 +327,7 @@ fn read_key(input: LPARAM) -> Option<(u16, u16)> {
 }
 
 /// Parses "Ctrl+Alt+R" into a hotkey that can be registered.
+/// Without Ctrl or Alt, only F-keys are accepted (matching `hotkeys::format`).
 fn parse(text: &str) -> Option<HotKey> {
     let mut parts: Vec<&str> = text.split('+').collect();
     let key = Key::from_name(parts.pop()?)?;
@@ -338,6 +339,10 @@ fn parse(text: &str) -> Option<HotKey> {
             "Shift" => hotkey::Modifiers::SHIFT,
             _ => return None,
         };
+    }
+    let function_key = key.name().len() > 1 && key.name().starts_with('F') && key.name()[1..].parse::<u8>().is_ok();
+    if !(mods.contains(hotkey::Modifiers::CONTROL) || mods.contains(hotkey::Modifiers::ALT) || function_key) {
+        return None;
     }
     Some(HotKey::new((!mods.is_empty()).then_some(mods), code(key)?))
 }
@@ -353,6 +358,7 @@ fn code(key: Key) -> Option<Code> {
         Key::OpenBracket => Some(Code::BracketLeft),
         Key::CloseBracket => Some(Code::BracketRight),
         Key::Backtick => Some(Code::Backquote),
+        Key::Menu => Some(Code::ContextMenu),
         _ => None,
     };
     if renamed.is_some() {

@@ -369,10 +369,10 @@ impl Compositor {
         Ok(())
     }
 
-    /// A capture picture read back from another graphics card: BGRA rows `pitch` bytes apart.
-    pub fn upload_capture(&mut self, size: Size, bgra: &[u8], pitch: u32) -> Result<()> {
-        let texture = self.capture_texture(size, DXGI_FORMAT_B8G8R8A8_UNORM)?.clone();
-        unsafe { self.context.UpdateSubresource(&texture, 0, None, bgra.as_ptr().cast(), pitch, 0) };
+    /// A capture picture read back from another graphics card: rows `pitch` bytes apart, in `format`.
+    pub fn upload_capture(&mut self, size: Size, format: DXGI_FORMAT, data: &[u8], pitch: u32) -> Result<()> {
+        let texture = self.capture_texture(size, format)?.clone();
+        unsafe { self.context.UpdateSubresource(&texture, 0, None, data.as_ptr().cast(), pitch, 0) };
         self.dirty = true;
         Ok(())
     }
@@ -404,12 +404,17 @@ impl Compositor {
     /// What to draw from now on. The pictures of images and texts new to it go to the GPU now;
     /// those no longer drawn are let go.
     pub fn set_composition(&mut self, composition: Composition) -> Result<()> {
+        let mut created = Vec::new();
         for l in &composition.layers {
             if let Content::Bitmap(b) = &l.content
                 && !self.bitmaps.contains_key(&b.id)
+                && !created.iter().any(|(id, _)| *id == b.id)
             {
-                self.bitmaps.insert(b.id, layer(&self.device, (b.width, b.height), DXGI_FORMAT_R8G8B8A8_UNORM, Some((&b.rgba, b.width * 4)))?);
+                created.push((b.id, layer(&self.device, (b.width, b.height), DXGI_FORMAT_R8G8B8A8_UNORM, Some((&b.rgba, b.width * 4)))?));
             }
+        }
+        for (id, tex) in created {
+            self.bitmaps.insert(id, tex);
         }
         let used: Vec<u64> = composition.layers.iter().filter_map(|l| if let Content::Bitmap(b) = &l.content { Some(b.id) } else { None }).collect();
         self.bitmaps.retain(|id, _| used.contains(id));
@@ -454,7 +459,7 @@ impl Compositor {
         let layers = self.composition.layers.clone();
         for l in &layers {
             let Some((view, size)) = self.view_of(&l.content) else { continue };
-            let crop = l.effective_crop(size);
+            let Some(crop) = l.effective_crop(size) else { continue };
             let placed = l.placed(canvas, size, crop);
             if l.blur_fill {
                 self.draw_blurred_fill(&view, size, crop)?;
@@ -758,10 +763,10 @@ impl Bridge {
         let same = self.staging.as_ref().is_some_and(|s| {
             let mut have = D3D11_TEXTURE2D_DESC::default();
             unsafe { s.GetDesc(&mut have) };
-            (have.Width, have.Height) == size
+            (have.Width, have.Height) == size && have.Format == desc.Format
         });
         if !same {
-            let mut sd = texture_desc(size, DXGI_FORMAT_B8G8R8A8_UNORM, 0);
+            let mut sd = texture_desc(size, desc.Format, 0);
             sd.Usage = D3D11_USAGE_STAGING;
             sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
             let mut made = None;
@@ -774,7 +779,7 @@ impl Bridge {
             let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
             context.Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
             let bytes = std::slice::from_raw_parts(mapped.pData as *const u8, mapped.RowPitch as usize * size.1 as usize);
-            let uploaded = comp.lock().unwrap().upload_capture(size, bytes, mapped.RowPitch);
+            let uploaded = comp.lock().unwrap().upload_capture(size, desc.Format, bytes, mapped.RowPitch);
             context.Unmap(staging, 0);
             uploaded
         }
@@ -868,8 +873,9 @@ impl Stage {
     }
 
     pub fn push_camera(&self, frame: &CameraFrame) {
-        let _ = self.lock().set_camera(frame);
-        self.changed();
+        if self.lock().set_camera(frame).is_ok() {
+            self.changed();
+        }
     }
 
     pub fn clear_camera(&self) {
@@ -878,13 +884,15 @@ impl Stage {
     }
 
     pub fn set_composition(&self, composition: Composition) {
-        let _ = self.lock().set_composition(composition);
-        self.changed();
+        if self.lock().set_composition(composition).is_ok() {
+            self.changed();
+        }
     }
 
     pub fn start_fade(&self, duration: Duration) {
-        let _ = self.lock().start_fade(duration);
-        self.changed();
+        if self.lock().start_fade(duration).is_ok() {
+            self.changed();
+        }
     }
 
     /// Composes the canvas if anything changed, then runs `then` with the compositor still
@@ -996,7 +1004,7 @@ mod tests {
         let webcam = WebcamItem { place: Place { x: 0.5, y: 0.5, width: 0.8 }, style, ..WebcamItem::default() };
         scene.add(&mut ids, LayerKind::Webcam(webcam), Transform::default());
         let composition = scene.composition(canvas, |_| None);
-        let placed = composition.layers[1].placed(canvas, (cw, ch), composition.layers[1].effective_crop((cw, ch)));
+        let placed = composition.layers[1].placed(canvas, (cw, ch), composition.layers[1].effective_crop((cw, ch)).unwrap());
         comp.set_composition(composition).unwrap();
         comp.compose().unwrap();
         let (w, _, rgba) = comp.read_canvas().unwrap();
@@ -1037,7 +1045,7 @@ mod tests {
         };
         let neutral = drawn(ColorCorrection::default());
         let layer = &neutral.layers[0];
-        let placed = layer.placed(canvas, canvas, layer.effective_crop(canvas));
+        let placed = layer.placed(canvas, canvas, layer.effective_crop(canvas).unwrap());
         let (cx, cy) = ((placed.dst.x + placed.dst.w / 2.0) as u32, (placed.dst.y + placed.dst.h / 2.0) as u32);
         comp.set_composition(neutral).unwrap();
         comp.compose().unwrap();

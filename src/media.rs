@@ -138,8 +138,12 @@ pub struct Outputs<M: Muxer> {
     /// Holds what goes to the streams for a while (anti stream-sniping), when set.
     delay: Option<DelayQueue>,
     video_format: Option<M::Format>,
+    /// Cached H.264 codec header corresponding to `video_format`.
+    video_codec_data: Option<Vec<u8>>,
     /// One per audio track, Track 1 first; only Track 1 is streamed (FLV has one audio track).
     audio_formats: Vec<M::Format>,
+    /// Last written audio timestamp per track (for preventing backward timestamps after pause/resume).
+    last_audio_time: [Option<i64>; crate::audio::TRACKS],
     /// The encoder should make its next frame a keyframe, for a recording to start on.
     keyframe_wanted: bool,
     /// Why the recording failed, and why the encoder did (which outlives the recording).
@@ -191,7 +195,9 @@ impl<M: Muxer> Default for Outputs<M> {
             streams: Vec::new(),
             delay: None,
             video_format: None,
+            video_codec_data: None,
             audio_formats: Vec::new(),
+            last_audio_time: [None; crate::audio::TRACKS],
             keyframe_wanted: false,
             error: None,
             encoder_error: None,
@@ -259,6 +265,7 @@ impl<M: Muxer> Outputs<M> {
         // A failed encoder makes no frame for it.
         self.error = self.encoder_error.clone();
         (self.paused, self.resuming, self.skipped, self.paused_from, self.resumed_at) = (false, false, 0, 0, 0);
+        self.last_audio_time = [None; crate::audio::TRACKS];
     }
 
     /// Pauses or resumes the recording (not the replay buffer).
@@ -320,9 +327,12 @@ impl<M: Muxer> Outputs<M> {
             Ok(file) => file,
             Err(_) => {
                 // The recording goes on in the part it is in, rather than stopping: a full disk
-                // is reported by the write that follows.
+                // is reported by the write that follows. Flush held audio so it stays in order.
                 self.split_due = false;
                 (self.split_ticks, self.split_bytes) = (None, None);
+                for (track, audio) in std::mem::take(&mut self.held_audio) {
+                    self.write_file(Stream::Audio(track), &audio);
+                }
                 return;
             }
         };
@@ -332,6 +342,7 @@ impl<M: Muxer> Outputs<M> {
             self.done_parts.push(closing);
         }
         (self.part, self.part_start, self.part_skipped, self.part_bytes, self.split_due) = (self.part + 1, at, self.skipped, 0, false);
+        self.last_audio_time = [None; crate::audio::TRACKS];
         for (track, audio) in std::mem::take(&mut self.held_audio) {
             if audio.time < at {
                 self.write_closing(Stream::Audio(track), &audio);
@@ -370,10 +381,8 @@ impl<M: Muxer> Outputs<M> {
         if !self.streamable {
             return false;
         }
-        if let Some(video) = &self.video_format
-            && let Some(data) = M::video_codec_data(video)
-        {
-            sink.push_video_codec_data(data);
+        if let Some(data) = &self.video_codec_data {
+            sink.push_video_codec_data(data.clone());
         }
         if let Some(audio) = self.audio_formats.first()
             && let Some(data) = M::audio_codec_data(audio)
@@ -530,7 +539,16 @@ impl<M: Muxer> Outputs<M> {
     pub fn video(&mut self, packet: Packet, video_format: impl FnOnce() -> Result<M::Format, String>) {
         if packet.key && self.video_format.is_none() {
             match video_format() {
-                Ok(format) => self.video_format = Some(format),
+                Ok(format) => {
+                    let codec_data = M::video_codec_data(&format);
+                    if let Some(data) = &codec_data {
+                        for (_, sink) in &mut self.streams {
+                            sink.push_video_codec_data(data.clone());
+                        }
+                    }
+                    self.video_codec_data = codec_data;
+                    self.video_format = Some(format);
+                }
                 Err(e) => {
                     self.error.get_or_insert(e);
                 }
@@ -575,12 +593,6 @@ impl<M: Muxer> Outputs<M> {
             }
         }
         if !self.streams.is_empty() {
-            if let Some(data) = self.video_format.as_ref().and_then(M::video_codec_data) {
-                // Sent once to each target (the sink keeps track).
-                for (_, sink) in &mut self.streams {
-                    sink.push_video_codec_data(data.clone());
-                }
-            }
             self.send_to_streams(Delayed::Video(packet.clone()));
         }
         if let Some(ring) = &mut self.replay
@@ -615,8 +627,14 @@ impl<M: Muxer> Outputs<M> {
                     }
                 }
                 Some(_) if !paused => self.write_file(Stream::Audio(track), &packet),
-                // Resuming: kept for the keyframe the file goes on at.
-                Some(_) => self.pending_audio.push_back((track, packet.clone())),
+                // Resuming: kept for the keyframe the file goes on at, bounded so a stuck encoder
+                // cannot grow memory without limit.
+                Some(_) => {
+                    self.pending_audio.push_back((track, packet.clone()));
+                    while self.pending_audio.front().is_some_and(|(_, p)| p.time < packet.time - 10 * TICKS_PER_SECOND) {
+                        self.pending_audio.pop_front();
+                    }
+                }
                 None => {
                     self.pending_audio.push_back((track, packet.clone()));
                     // Without a recording waiting for its keyframe, a second is plenty.
@@ -656,8 +674,22 @@ impl<M: Muxer> Outputs<M> {
     /// Audio from the last pause (coming late) is dropped: it would overlap what came after it.
     fn write_file(&mut self, stream: Stream, packet: &Packet) {
         let Some(file) = &self.file else { return };
+        if let Stream::Audio(track) = stream
+            && track < crate::audio::TRACKS
+            && self.last_audio_time[track].is_some_and(|last| packet.time < last)
+        {
+            return;
+        }
         match write_shifted(file, stream, packet, self.skipped, self.paused_from, self.resumed_at) {
-            Ok(written) => self.part_bytes += written as u64,
+            Ok(written) => {
+                self.part_bytes += written as u64;
+                if written > 0
+                    && let Stream::Audio(track) = stream
+                    && track < crate::audio::TRACKS
+                {
+                    self.last_audio_time[track] = Some(packet.time);
+                }
+            }
             Err(e) => {
                 self.error.get_or_insert(e);
             }

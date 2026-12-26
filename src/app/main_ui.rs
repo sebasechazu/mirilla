@@ -218,10 +218,12 @@ impl App {
             });
             ui.add_space(4.0 * k);
             // Windows la esconde de la captura solo mientras hay algo saliendo.
-            let (text, color) = if self.overlay.capture_hidden_ok {
+            let (text, color) = if !self.overlay.capture_hidden_ok {
+                (tr!("Windows no pudo ocultarla", "Windows could not hide it"), RED)
+            } else if moment.on {
                 (tr!("Solo la ves vos", "Only you can see it"), ACCENT)
             } else {
-                (tr!("Windows no pudo ocultarla", "Windows could not hide it"), RED)
+                (tr!("Se oculta al grabar o transmitir", "Hidden while recording or streaming"), TEXT_SECONDARY)
             };
             ui.label(RichText::new(text).size(15.0 * k).color(color)).on_hover_text(tr!(
                 "Mientras grabás o transmitís, esta ventana y la ventanita no salen en el video.",
@@ -440,10 +442,10 @@ impl App {
         let now = ui.input(|i| i.time);
         let seen_id = egui::Id::unique("mirilla status seen");
         let status = self.status.as_ref().filter(|status| {
-            let seen = ui.data(|d| d.get_temp::<(String, f64)>(seen_id)).filter(|(text, _)| *text == status.text);
+            let seen = ui.data(|d| d.get_temp::<(u64, f64)>(seen_id)).filter(|(seq, _)| *seq == status.seq);
             let since = seen.map_or(now, |(_, at)| at);
             if since == now {
-                ui.data_mut(|d| d.insert_temp(seen_id, (status.text.clone(), now)));
+                ui.data_mut(|d| d.insert_temp(seen_id, (status.seq, now)));
                 ui.ctx().request_repaint_after(Duration::from_secs_f64(NOTICE_FOR + 0.1));
             }
             status.error || now - since < NOTICE_FOR
@@ -504,6 +506,18 @@ impl App {
                 tr!(
                     "El juego está en pantalla completa: ponelo en «ventana sin bordes» para ver la ventanita encima.",
                     "The game is in exclusive fullscreen: set it to 'borderless window' to see the floating bar over it."
+                )
+                .to_owned(),
+            );
+        }
+        if let Some(region) = self.config.scene().capture().and_then(|i| i.kind.capture()).and_then(|c| c.region)
+            && let Some(size) = self.shown_session().and_then(crate::capture::Session::capture_size)
+            && region.fit(size).is_none()
+        {
+            out.push(
+                tr!(
+                    "La región elegida ya no cabe en la fuente: se muestra en negro para no exponer el resto de la ventana.",
+                    "The selected region no longer fits in the source: showing black so the rest of the window is not exposed."
                 )
                 .to_owned(),
             );

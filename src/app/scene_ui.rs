@@ -344,9 +344,13 @@ impl App {
         match scene.capture_mut() {
             Some(item) => {
                 let old = item.kind.capture().cloned().unwrap_or_default();
+                let old_default = item.kind.label();
+                let keep_name = item.name != old_default && !item.name.trim().is_empty();
                 let new = CaptureItem { label: label.clone(), ..old };
                 item.kind = capture_kind(&label, new);
-                item.name = item.kind.label().to_owned();
+                if !keep_name {
+                    item.name = item.kind.label().to_owned();
+                }
             }
             None if room => {
                 let mut ids = IdSource::after(&self.config.scenes);
@@ -743,12 +747,12 @@ impl App {
         {
             i.locked = locked;
         }
-        if item.kind.is_capture() && !self.is_session_active() {
+        if item.kind.is_capture() {
             if menu_check(ui, &mut self.config.cursor, tr!("Capturar el cursor", "Capture Cursor")).clicked() {
                 self.sync_legacy_into_scene();
                 self.apply_source_change(ctx, true, None);
             }
-            if !self.config.canvas.is_vertical() {
+            if !self.is_session_active() && !self.config.canvas.is_vertical() {
                 // Stretch a narrower source to the 16:9 frame, as in OBS's Transform >
                 // Stretch to screen.
                 if menu_check(ui, &mut self.config.stretch_16_9, tr!("Estirar a 16:9", "Stretch to 16:9")).clicked() {
@@ -967,10 +971,10 @@ impl App {
                     Frame::Box { rect, .. } => Some(rect.rect(size)),
                     _ => None,
                 };
-                let content = texture.map(|t| {
-                    let crop = l.effective_crop(t);
+                let content = texture.and_then(|t| {
+                    let crop = l.effective_crop(t)?;
                     let shown = (t.0 as f32 * (1.0 - crop.left - crop.right), t.1 as f32 * (1.0 - crop.top - crop.bottom));
-                    (l.placed(size, t, crop).dst, shown)
+                    Some((l.placed(size, t, crop).dst, shown))
                 });
                 let rect = frame.or(content.map(|c| c.0))?;
                 Some(LayerRect { id: l.item, rect, content: content.map(|c| c.1).filter(|c| c.0 > 0.0 && c.1 > 0.0) })
@@ -1105,7 +1109,7 @@ impl App {
                                 Fit::Stretch => tr!("Estirar", "Stretch").to_owned(),
                                 Fit::Fill => tr!("Rellenar", "Fill").to_owned(),
                             };
-                            combo(ui, "fit", &mut c.fit, &[Fit::Contain, Fit::Fill, Fit::Stretch], label, 160.0);
+                            combo(ui, "fit", &mut c.fit, &[Fit::Contain, Fit::Fill, Fit::Stretch], label, 160.0 * scale(ui));
                             ui.end_row();
                             ui.label("");
                             check(ui, &mut c.cursor, tr!("Capturar el cursor", "Capture Cursor"));
@@ -1281,14 +1285,22 @@ impl App {
             let corners = [rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom(), rect.left_top()];
             painter.extend(egui::Shape::dashed_line(&corners, Stroke::new((8.0 * unit).max(1.5), ACCENT), 26.0 * unit, 14.0 * unit));
         }
+        let grabbable_kind = grabbable.and_then(|(id, _, _)| scene.find(id).map(|i| &i.kind));
+        let handles: Vec<Handle> = match grabbable_kind {
+            None | Some(LayerKind::Alerts) => Vec::new(),
+            Some(LayerKind::Text(_)) => Handle::ALL.into_iter().filter(|h| h.corner()).collect(),
+            Some(_) => Handle::ALL.to_vec(),
+        };
         if let Some((_, _, rect)) = grabbable {
-            for h in Handle::ALL {
+            for &h in &handles {
                 let square = Rect::from_center_size(h.pos(rect), vec2(Handle::DRAWN, Handle::DRAWN));
                 painter.rect_filled(square, 1.0, Color32::WHITE);
                 painter.rect_stroke(square, 1.0, Stroke::new(1.0, ACCENT), egui::StrokeKind::Inside);
             }
         }
-        let hovered_handle = response.hover_pos().and_then(|p| grabbable.and_then(|l| Handle::at(l.2, p)));
+        let hovered_handle = response.hover_pos().and_then(|p| {
+            grabbable.and_then(|l| Handle::at(l.2, p)).filter(|h| handles.contains(h))
+        });
         let cursor = match &self.scene_ui.drag {
             Some(ItemDrag { resize: Some(h), .. }) => Some(h.cursor()),
             Some(_) => Some(egui::CursorIcon::Grabbing),
@@ -1675,8 +1687,6 @@ mod tests {
         (a - b).abs() < 1e-3
     }
 
-    /// The Font row as Properties shows it (a window, a scroll area, the grid), with a
-    /// downloaded font and enough system fonts that the list scrolls.
     #[test]
     fn a_moved_or_resized_box_keeps_a_part_on_the_canvas() {
         let t = Transform::at(0.1, 0.1, 0.5, 0.5);

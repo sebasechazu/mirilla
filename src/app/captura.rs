@@ -272,7 +272,7 @@ fn captura_de_la_pantalla_grande() {
     let mut app = example(&stage.ctx);
     app.overlay.pretend = Some(moment(false));
     let ready = big(&mut stage, &mut app, PAGE, "grande");
-    for text in ["Mirilla", "Solo la ves vos", "Escena", "Jugando", "Fuentes", "Cámara", "Audio", "Silenciar", "Empezar a transmitir", "Solo grabar", "Twitch", "YouTube", "Probar mi PC"] {
+    for text in ["Mirilla", "Se oculta al grabar o transmitir", "Escena", "Jugando", "Fuentes", "Cámara", "Audio", "Silenciar", "Empezar a transmitir", "Solo grabar", "Twitch", "YouTube", "Probar mi PC"] {
         assert!(PAGE.to_pos2().max(find(&ready, text).max) == PAGE.to_pos2(), "«{text}» fits");
     }
     // Más grande y más chica, entra igual.

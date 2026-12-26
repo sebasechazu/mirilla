@@ -5,6 +5,36 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 [cambios.md](cambios.md), y las versiones de RustKam, el proyecto del que parte el código, en
 [su historial](docs/historial-rustkam.md).
 
+## [Sin publicar]
+
+### Arreglos
+
+- Si una ventana con región elegida se achica y la región ya no cabe, se muestra en negro con aviso en lugar de exponer el resto de la ventana.
+- El lienzo horizontal ya no estira a 16:9 cuando se elige ajuste manual «Estirar» sin activar «Estirar a 16:9».
+- El bitrate propio de grabación ahora se guarda correctamente al aceptar Ajustes.
+- Con multipista apagado se oculta la fila «Pistas» y todos los canales activos entran en la pista 1.
+- Un campo inválido dentro de `stream`, `twitch`, `hotkeys` o `scenes` en `settings.json` ya no descarta el resto del objeto (claves, tokens o escenas).
+- Si `settings.json` no se puede leer al arrancar (por ejemplo, bloqueado), Mirilla avisa y evita sobrescribirlo con valores por defecto.
+- Cambiar de fuente en vivo ya no deja la sesión sin captura ni la corta cuando la ventana nueva ya se cerró; cambiar «Capturar el cursor» en el mismo monitor mantiene la duplicación de escritorio.
+- El bitrate adaptable ahora funciona también por debajo de 1000 kbps y cuando se empieza a transmitir sobre una grabación o repetición en curso.
+- Cambiar un atajo durante una sesión vuelve a registrarlo al cerrar Ajustes.
+- Confirmar el fin de transmisión en modo tirita muestra la ventana si estaba oculta o minimizada; el cartel no queda colgado si la transmisión se corta con la grabación activa.
+- Los avisos de estado repetidos vuelven a mostrarse tras 12 segundos, los errores de captura se conservan al terminar el guardado, y el diálogo de conflicto de transmisión explica el motivo real (códec, bitrate, CBR o fotogramas clave).
+- Si una actualización termina de descargarse mientras hay una sesión activa, queda lista para instalar al terminar.
+- Al recuperar una grabación interrumpida, los errores de lectura/permisos ahora avisan y conservan el pendiente; los archivos dañados avisan una sola vez.
+- Pasar a lienzo vertical conserva el recorte manual de la captura.
+- Los atajos globales escritos a mano en `settings.json` ya no aceptan letras sueltas ni `Shift+letra`, y se admite la tecla Menú.
+- Una cámara que deja de responder se apaga en un hilo aparte al cerrarla para no congelar la ventana, y ya no se reabre en bucle si solo entrega un cuadro.
+- Mejorada la recuperación de audio por defecto y del monitoreo al desenchufar dispositivos, el estado de la puerta de ruido en silencio y el puente de captura entre dos placas gráficas.
+- Twitch ahora renueva el token según `expires_in` con reintento progresivo, agrega timeouts en WebSocket y reintenta traspasos `session_reconnect` sin soltar la conexión anterior al primer fallo.
+- RTMP detecta todos los rechazos de publicación del servidor sin esperar timeout ni reintentar en bucle, y valida el límite de 24 bits en mensajes salientes.
+- Al fallar la creación de una parte nueva en grabaciones partidas se vuelca el audio retenido en orden; se evita audio fuera de orden tras pausar y reanudar rápido y se acota la espera de keyframe.
+- Si una actualización automática no llega a instalarse, Mirilla avisa al volver a abrirse en vez de borrar el instalador en silencio.
+- Pulido de interfaz: nombre unificado «Juego» en el mezclador y la ventana de filtros, estado de ocultamiento más claro en reposo, manijas de tamaño correctas en Texto y Alertas, codificadores H.264 en Transmisión, vista previa de nombre de archivo actualizada y «Mostrar» independiente por cuenta extra.
+- Al cambiar de plataforma en una cuenta extra se limpia la clave anterior; se validan todas las cuentas extra antes de salir al aire y las capas de imagen se recargan si el archivo cambia en disco.
+- El monitoreo de audio ahora aplica desfase, ducking y limitador igual que las pistas grabadas.
+- Abrir Ajustes o el menú de micrófonos enumera los dispositivos de audio en segundo plano para no trabar la interfaz.
+
 ## [0.1.2] - 2026-12-26
 
 ### Nuevo

@@ -431,7 +431,9 @@ impl TwitchWorker {
 
     /// Reads the chat and the alerts of the account in `cfg` until dropped.
     pub fn start_eventsub(cfg: TwitchConfig, ctx: eframe::egui::Context) -> Self {
-        Self::start(ctx, move |link| Reader { cfg, link, seen: VecDeque::new(), checked: None, failures: 0 }.run())
+        Self::start(ctx, move |link| {
+            Reader { cfg, link, seen: VecDeque::new(), checked: None, renew_at: None, renew_failures: 0, failures: 0 }.run();
+        })
     }
 
     /// One request about the channel's category, on a thread that ends with the answer. With a 401
@@ -439,7 +441,7 @@ impl TwitchWorker {
     /// is the one that renews (the refresh token works once), and the answer says to try again.
     pub fn start_category(cfg: TwitchConfig, may_renew: bool, ask: CategoryAsk, ctx: eframe::egui::Context) -> Self {
         Self::start(ctx, move |link| {
-            let mut reader = Reader { cfg, link, seen: VecDeque::new(), checked: None, failures: 0 };
+            let mut reader = Reader { cfg, link, seen: VecDeque::new(), checked: None, renew_at: None, renew_failures: 0, failures: 0 };
             let event = match reader.category(&ask, may_renew) {
                 Ok(event) => event,
                 // Only the category is not known: the session goes on.
@@ -518,7 +520,7 @@ fn read_device_code(body: &str) -> Result<DeviceCode, String> {
 /// What Twitch answers when asked for tokens, with a code or with a refresh token.
 #[derive(Debug, PartialEq, Eq)]
 enum TokenReply {
-    Given { access: String, refresh: String },
+    Given { access: String, refresh: String, expires_in: Option<u64> },
     /// Not accepted in the browser yet, or Twitch is having trouble: ask again.
     NotYet,
     Refused(String),
@@ -529,13 +531,21 @@ fn read_tokens(body: &str) -> TokenReply {
     let text = |name: &str| val.get(name).and_then(|v| v.as_str()).unwrap_or("").to_owned();
     let access = text("access_token");
     if !access.is_empty() {
-        return TokenReply::Given { access, refresh: text("refresh_token") };
+        let expires_in = val.get("expires_in").and_then(|v| v.as_u64());
+        return TokenReply::Given { access, refresh: text("refresh_token"), expires_in };
     }
     let message = text("message");
     match val.get("status").and_then(|v| v.as_u64()) {
         Some(400 | 401 | 403) if !matches!(message.as_str(), "authorization_pending" | "slow_down") => TokenReply::Refused(message),
         _ => TokenReply::NotYet,
     }
+}
+
+/// Computes when to proactively renew a token given Twitch's `expires_in` seconds.
+fn renew_deadline(expires_in: Option<u64>) -> Instant {
+    let secs = expires_in.unwrap_or(4 * 3600);
+    let margin = if secs > 3600 { 1800 } else { secs / 2 };
+    Instant::now() + Duration::from_secs(secs.saturating_sub(margin).max(60))
 }
 
 /// Whose `access` token it is: login and user id. `None` when Twitch no longer accepts it.
@@ -595,18 +605,21 @@ fn sign_in(app_id: &str, own_app: bool, link: &Link) -> Result<(), String> {
         // Without a connection for a moment, the code is still good.
         let Ok(body) = crate::platform::sys::http_post_form(TOKEN_URL, &form) else { continue };
         let (access_token, refresh_token) = match read_tokens(&body) {
-            TokenReply::Given { access, refresh } => (access, refresh),
+            TokenReply::Given { access, refresh, .. } => (access, refresh),
             TokenReply::NotYet => continue,
             TokenReply::Refused(e) if e == "invalid device code" => return Err(expired()),
             TokenReply::Refused(e) => return Err(tr!("Twitch no dejó entrar. ({})", "Twitch refused the sign-in. ({})", e)),
         };
         // The code works only once, so losing the connection here must not waste it.
         let mut who = whose(&access_token);
-        for _ in 0..3 {
+        for _ in 0..5 {
             if who.is_ok() || link.stopped() {
                 break;
             }
             link.wait(Duration::from_secs(2));
+            if link.stopped() {
+                return Ok(());
+            }
             who = whose(&access_token);
         }
         let (login, user_id) = who
@@ -672,12 +685,35 @@ fn subscriptions(user_id: &str, session_id: &str) -> [serde_json::Value; 3] {
     ]
 }
 
-fn connect_wss(url: &str) -> Result<Socket, String> {
+fn connect_wss(url: &str, link: &Link) -> Result<Socket, String> {
+    use std::net::ToSocketAddrs;
     let rest = url.strip_prefix("wss://").ok_or_else(|| "URL must start with wss://".to_owned())?;
     let host_port = rest.split(['/', '?']).next().unwrap_or(rest);
     let (host, port) = host_port.split_once(':').unwrap_or((host_port, "443"));
-    let tcp = std::net::TcpStream::connect((host, port.parse::<u16>().unwrap_or(443))).map_err(|e| e.to_string())?;
+    let port_num = port.parse::<u16>().unwrap_or(443);
+    if link.stopped() {
+        return Err("stopped".to_owned());
+    }
+    let mut last_err = "no address resolved".to_owned();
+    let mut tcp = None;
+    for addr in (host, port_num).to_socket_addrs().map_err(|e| e.to_string())? {
+        if link.stopped() {
+            return Err("stopped".to_owned());
+        }
+        match std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(10)) {
+            Ok(stream) => {
+                tcp = Some(stream);
+                break;
+            }
+            Err(e) => last_err = e.to_string(),
+        }
+    }
+    let tcp = tcp.ok_or(last_err)?;
     let _ = tcp.set_read_timeout(Some(READ_TIMEOUT));
+    let _ = tcp.set_write_timeout(Some(Duration::from_secs(10)));
+    if link.stopped() {
+        return Err("stopped".to_owned());
+    }
     let cred = schannel::schannel_cred::SchannelCred::builder()
         .acquire(schannel::schannel_cred::Direction::Outbound)
         .map_err(|e| e.to_string())?;
@@ -694,10 +730,13 @@ fn timed_out(error: &tungstenite::Error) -> bool {
 }
 
 /// Opens the socket Twitch asked to go on in, up to its welcome. It keeps the subscriptions.
-fn follow(url: &str) -> Result<(Socket, Duration), String> {
-    let mut ws = connect_wss(url)?;
+fn follow(url: &str, link: &Link) -> Result<(Socket, Duration), String> {
+    let mut ws = connect_wss(url, link)?;
     let until = Instant::now() + Duration::from_secs(15);
     while Instant::now() < until {
+        if link.stopped() {
+            return Err("stopped".to_owned());
+        }
         match ws.read() {
             Ok(tungstenite::Message::Text(text)) => {
                 let val: serde_json::Value = serde_json::from_str(text.as_str()).map_err(|e| e.to_string())?;
@@ -719,8 +758,12 @@ struct Reader {
     link: Link,
     /// The last message ids: Twitch may send a message more than once.
     seen: VecDeque<String>,
-    /// When the token was last checked or renewed.
+    /// Next time the token should be validated or proactively renewed.
     checked: Option<Instant>,
+    /// When to proactively renew the token based on Twitch's `expires_in`.
+    renew_at: Option<Instant>,
+    /// Consecutive transient renewal failures (own counter, independent of WS `failures`).
+    renew_failures: u32,
     failures: u32,
 }
 
@@ -730,7 +773,7 @@ impl Reader {
         while !self.link.stopped() {
             let end = match moved.take() {
                 Some((ws, silence)) => self.listen(*ws, Some(silence)),
-                None => match self.check_session().and_then(|()| connect_wss(EVENTSUB_WS_URL).map_err(Trouble::Passing)) {
+                None => match self.check_session().and_then(|()| connect_wss(EVENTSUB_WS_URL, &self.link).map_err(Trouble::Passing)) {
                     Ok(ws) => self.listen(ws, None),
                     Err(Trouble::SignedOut) => End::SignedOut,
                     Err(Trouble::Passing(e)) => End::Dropped(e),
@@ -749,14 +792,33 @@ impl Reader {
         }
     }
 
-    /// Checks the token if it is time to, and renews it if it ran out (they last about four hours).
+    /// Checks the token when due (using `expires_in` when known), backing off on transient failures.
     fn check_session(&mut self) -> Result<(), Trouble> {
-        if self.checked.is_some_and(|at| at.elapsed() < CHECK_EVERY) {
+        let now = Instant::now();
+        let proactive_due = self.renew_at.is_some_and(|at| now >= at);
+        let check_due = self.checked.is_none_or(|at| now >= at);
+        if !proactive_due && !check_due {
             return Ok(());
         }
-        self.checked = Some(Instant::now());
-        // Without an answer nothing is known: what comes next will tell.
-        if matches!(whose(&self.cfg.access_token), Ok(None)) { self.renew() } else { Ok(()) }
+        let need_renew = proactive_due || matches!(whose(&self.cfg.access_token), Ok(None));
+        if !need_renew {
+            self.checked = Some(now + CHECK_EVERY);
+            self.renew_failures = 0;
+            return Ok(());
+        }
+        match self.renew() {
+            Ok(()) => {
+                self.checked = Some(Instant::now() + CHECK_EVERY);
+                self.renew_failures = 0;
+                Ok(())
+            }
+            Err(Trouble::Passing(e)) => {
+                self.renew_failures = self.renew_failures.saturating_add(1);
+                self.checked = Some(Instant::now() + pause_after(self.renew_failures));
+                Err(Trouble::Passing(e))
+            }
+            Err(e) => Err(e),
+        }
     }
 
     fn renew(&mut self) -> Result<(), Trouble> {
@@ -774,11 +836,12 @@ impl Reader {
         );
         let body = crate::platform::sys::http_post_form(TOKEN_URL, &form).map_err(Trouble::Passing)?;
         match read_tokens(&body) {
-            TokenReply::Given { access, refresh } => {
+            TokenReply::Given { access, refresh, expires_in } => {
                 self.cfg.access_token = access;
                 if !refresh.is_empty() {
                     self.cfg.refresh_token = refresh;
                 }
+                self.renew_at = Some(renew_deadline(expires_in));
                 self.link.say(TwitchEvent::Renewed { access_token: self.cfg.access_token.clone(), refresh_token: self.cfg.refresh_token.clone() });
                 Ok(())
             }
@@ -862,10 +925,27 @@ impl Reader {
         if subscribed {
             self.link.say(TwitchEvent::Connected);
         }
+        let mut pending_reconnect: Option<(String, u32, Instant)> = None;
         loop {
             if self.link.stopped() {
                 let _ = ws.close(None);
                 return End::Stopped;
+            }
+            if let Some((ref url, tries, at)) = pending_reconnect
+                && Instant::now() >= at
+            {
+                let url = url.clone();
+                match follow(&url, &self.link) {
+                    Ok((next, silence)) => {
+                        self.drain(ws);
+                        return End::Moved(Box::new(next), silence);
+                    }
+                    Err(e) if tries >= 2 => return End::Dropped(e),
+                    Err(e) => {
+                        self.link.say(TwitchEvent::Note(format!("EventSub reconnect retry: {e}")));
+                        pending_reconnect = Some((url, tries + 1, Instant::now() + Duration::from_secs(2)));
+                    }
+                }
             }
             if subscribed && matches!(self.check_session(), Err(Trouble::SignedOut)) {
                 return End::SignedOut;
@@ -886,15 +966,22 @@ impl Reader {
                             }
                         }
                         // The old socket stays open until the new one is ready, so nothing is missed.
-                        EventSubEvent::Reconnect { url } => match follow(&url) {
+                        EventSubEvent::Reconnect { url } => match follow(&url, &self.link) {
                             Ok((next, silence)) => {
                                 self.drain(ws);
                                 return End::Moved(Box::new(next), silence);
                             }
-                            Err(e) => return End::Dropped(e),
+                            Err(e) => {
+                                self.link.say(TwitchEvent::Note(format!("EventSub reconnect retry: {e}")));
+                                pending_reconnect = Some((url, 1, Instant::now() + Duration::from_secs(2)));
+                            }
                         },
                         EventSubEvent::Revoked { kind, status } => {
                             if matches!(status.as_str(), "authorization_revoked" | "user_removed") {
+                                // Try renewing once before signing out: an expired token can look revoked.
+                                if self.renew().is_ok() {
+                                    return End::Dropped("token renewed after revocation".to_owned());
+                                }
                                 return End::SignedOut;
                             }
                             self.link.say(TwitchEvent::Note(format!("EventSub {kind}: {status}")));
@@ -1064,7 +1151,7 @@ mod tests {
     #[test]
     fn tells_a_pending_code_from_a_refused_one() {
         let given = r#"{"access_token":"a","expires_in":14124,"refresh_token":"r","scope":["user:read:chat"],"token_type":"bearer"}"#;
-        assert_eq!(read_tokens(given), TokenReply::Given { access: "a".into(), refresh: "r".into() });
+        assert_eq!(read_tokens(given), TokenReply::Given { access: "a".into(), refresh: "r".into(), expires_in: Some(14124) });
         assert_eq!(read_tokens(r#"{"status":400,"message":"authorization_pending"}"#), TokenReply::NotYet);
         assert_eq!(read_tokens(r#"{"status":503,"message":"service unavailable"}"#), TokenReply::NotYet);
         assert_eq!(read_tokens("<html>"), TokenReply::NotYet);

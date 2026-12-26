@@ -129,11 +129,8 @@ fn selftest(args: &[String]) -> Result<(), String> {
             record: Some(capture::RecordConfig {
                 quality: config::Quality::Medium,
                 resolution,
-                stretch_16_9: false,
                 audio: true,
                 audio_tracks: tracks,
-                region,
-                overlay: webcam.then_some(camera::Place::default()),
                 bitrate_override: None,
                 cbr: false,
                 keyframe_secs: 2,
@@ -155,6 +152,7 @@ fn selftest(args: &[String]) -> Result<(), String> {
     let mixer = audio::Mixer::start(
         vec![system.shared.clone()],
         (0..tracks).collect(),
+        tracks > 1,
         shared.encoder_ready.clone(),
         shared.clock.clone(),
         move |pcm| {

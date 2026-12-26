@@ -244,13 +244,19 @@ impl App {
             return;
         }
         let same = self.monitor.as_ref().is_some_and(|m| {
-            m.device == self.config.monitor_device
+            m.is_alive()
+                && m.device == self.config.monitor_device
                 && m.inputs().len() == wanted.len()
                 && m.inputs().iter().zip(&wanted).all(|(a, b)| Arc::ptr_eq(a, b))
         });
         if !same {
-            self.monitor = None;
-            self.monitor = Some(Monitor::start(self.config.monitor_device.clone(), wanted));
+            let dead = self.monitor.as_ref().is_some_and(|m| !m.is_alive());
+            let retry_now = !dead || self.app_audio_checked.elapsed() >= Duration::from_secs(2);
+            let mics: Vec<Arc<InputShared>> = self.mic.iter().map(|m| m.shared.clone()).collect();
+            if retry_now {
+                self.monitor = None;
+                self.monitor = Some(Monitor::start(self.config.monitor_device.clone(), wanted, mics));
+            }
         }
     }
 
@@ -470,7 +476,8 @@ impl App {
                     .on_hover_text(tr!("El micrófono que se está usando. Clic para cambiarlo.", "The microphone in use. Click to change it."));
                 // Al abrirlo se vuelve a preguntar por los dispositivos: lo recién enchufado aparece.
                 if name.clicked() {
-                    self.refresh_devices();
+                    let ctx = ui.ctx().clone();
+                    self.refresh_devices_async(&ctx);
                 }
                 if let Some(chosen) = drop_menu(ui, &name, 260.0, |ui| device_menu(ui, &row)).flatten() {
                     act = Some((row.id.clone(), chosen));
@@ -555,7 +562,7 @@ impl App {
     pub(super) fn channel_row(&self, ui: &mut egui::Ui, chosen: &ChannelId) -> Option<ChannelId> {
         let channels = self.filter_channels();
         let mut n = channels.iter().position(|c| c == chosen).unwrap_or(0);
-        let name = |n: usize| if n == 0 { tr!("Audio de la PC", "PC audio").to_owned() } else { self.channel_label(&channels[n]) };
+        let name = |n: usize| self.channel_label(&channels[n]);
         setting(ui, tr!("Canal", "Channel"), |ui, width| {
             let shown = name(n);
             select(ui, "filters channel", width, &shown, |ui| {
@@ -570,7 +577,7 @@ impl App {
     /// Los filtros del canal elegido con el clic derecho, sin salir de la pantalla grande. Los mismos
     /// están en Ajustes › Audio.
     pub(super) fn audio_filters_window(&mut self, ctx: &egui::Context) {
-        let Some(id) = self.audio_filters.clone() else { return };
+        let Some(mut id) = self.audio_filters.clone() else { return };
         if self.channel_settings(&id).is_none() {
             self.audio_filters = None;
             return;
@@ -579,7 +586,8 @@ impl App {
         let open = tool_window(ctx, "audio filters", &title, 440.0, |ui| {
             // De un canal a otro sin cerrar la ventana.
             if let Some(picked) = self.channel_row(ui, &id) {
-                self.audio_filters = Some(picked);
+                self.audio_filters = Some(picked.clone());
+                id = picked;
             }
             if id == ChannelId::Mic {
                 let mut denoise = self.config.mic_denoise;
@@ -658,14 +666,16 @@ impl App {
             setting(ui, tr!("Escucharlo", "Listen to it"), |ui, width| {
                 combo(ui, "monitoring", &mut s.monitor, &MonitorMode::ALL, |m| m.label().to_owned(), width);
             });
-            setting(ui, tr!("Pistas", "Tracks"), |ui, _| {
-                for t in 0..TRACKS {
-                    let mut on = s.tracks.has(t);
-                    if check(ui, &mut on, &(t + 1).to_string()).changed() {
-                        s.tracks.set(t, on);
+            if self.config.multi_track_audio {
+                setting(ui, tr!("Pistas", "Tracks"), |ui, _| {
+                    for t in 0..TRACKS {
+                        let mut on = s.tracks.has(t);
+                        if check(ui, &mut on, &(t + 1).to_string()).changed() {
+                            s.tracks.set(t, on);
+                        }
                     }
-                }
-            })
+                });
+            }
         });
         if s != before {
             self.set_channel_settings(id, s.clamped());

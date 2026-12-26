@@ -11,7 +11,7 @@
 use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -114,10 +114,11 @@ impl Canvas {
                 ctx.Flush();
                 Ok(())
             })??;
-            for _ in 0..50 {
+            for _ in 0..250 {
                 let mut done = BOOL(0);
                 let data = Some((&raw mut done).cast());
-                if ctx.GetData(&self.converted.0, data, size_of::<BOOL>() as u32, 0).is_ok() && done.as_bool() {
+                ctx.GetData(&self.converted.0, data, size_of::<BOOL>() as u32, 0)?;
+                if done.as_bool() {
                     break;
                 }
                 thread::sleep(Duration::from_millis(1));
@@ -148,7 +149,7 @@ struct Inner {
 pub struct Encoder {
     inner: Arc<Inner>,
     /// The mixer's blocks, one per track.
-    audio_tx: Option<Sender<Vec<Vec<u8>>>>,
+    audio_tx: Option<mpsc::SyncSender<Vec<Vec<u8>>>>,
     threads: Vec<JoinHandle<()>>,
     /// Name of the H.264 encoder in use, for diagnostics.
     encoder_name: String,
@@ -217,7 +218,11 @@ impl Encoder {
                 Err(e) => {
                     inner.stop.store(true, Ordering::Release);
                     inner.queued.notify_all();
-                    for t in threads.drain(..) {
+                    let deadline = Instant::now() + STOP_WAIT;
+                    while threads.iter().any(|t| !t.is_finished()) && Instant::now() < deadline {
+                        thread::sleep(Duration::from_millis(10));
+                    }
+                    for t in threads.drain(..).filter(JoinHandle::is_finished) {
                         let _ = t.join();
                     }
                     Err(e.to_string())
@@ -233,7 +238,7 @@ impl Encoder {
             let inner = inner.clone();
             move || produce_frames(&inner)
         }))?;
-        let (audio_tx, audio_rx) = mpsc::channel();
+        let (audio_tx, audio_rx) = mpsc::sync_channel(256);
         let has_audio = !aacs.is_empty();
         if has_audio {
             let aacs = Com(aacs);
@@ -264,7 +269,7 @@ impl Encoder {
     /// The mixer's PCM, a block per track (Track 1 first).
     pub fn push_audio(&self, pcm: Vec<Vec<u8>>) {
         if let Some(tx) = &self.audio_tx {
-            let _ = tx.send(pcm);
+            let _ = tx.try_send(pcm);
         }
     }
 
