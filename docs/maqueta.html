@@ -210,7 +210,8 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       <path d="M168 150A72 84 0 0 1 312 150" fill="none" stroke="#ffd35c" stroke-width="12"/><rect x="154" y="132" width="26" height="54" rx="12" fill="#ffd35c"/><rect x="300" y="132" width="26" height="54" rx="12" fill="#ffd35c"/>
       <rect x="3" y="3" width="474" height="354" fill="none" stroke="#ffd35c" stroke-width="6"/>
     </svg></g>
-    <g id="d-alertas"><rect width="540" height="120" rx="20" fill="#0a2b2f" fill-opacity=".92"/><path d="M60 38c10-16 36-8 30 14c-4 14-20 24-30 32c-10-8-26-18-30-32c-6-22 20-30 30-14z" fill="#e5484d"/><text x="118" y="54" font-size="32" fill="#b9d0cc">Nuevo seguidor</text><text x="118" y="95" font-size="36" font-weight="700" fill="#f4f8f5">meli_juega</text></g>
+    <g id="d-alertas"><rect width="540" height="120" rx="20" fill="#0a2b2f" fill-opacity=".92" stroke="#ffd35c" stroke-opacity=".45" stroke-width="3"/><path id="alerta-icono" d="M60 38c10-16 36-8 30 14c-4 14-20 24-30 32c-10-8-26-18-30-32c-6-22 20-30 30-14z" fill="#e5484d"/><text id="alerta-titulo" x="118" y="54" font-size="30" fill="#b9d0cc">Nuevo seguidor</text><text id="alerta-nombre" x="118" y="95" font-size="36" font-weight="700" fill="#f4f8f5">meli_juega</text></g>
+    <g id="d-chat"><rect width="440" height="290" rx="18" fill="#0a2b2f" fill-opacity=".82" stroke="#35676e" stroke-width="2"/><text x="22" y="34" font-size="20" font-weight="700" fill="#ffd35c" letter-spacing="1">CHAT</text><line x1="22" y1="46" x2="418" y2="46" stroke="#224c52" stroke-width="2"/><g id="d-chat-filas"></g></g>
     <g id="d-texto"><rect width="640" height="96" rx="16" fill="#ffd35c"/><text x="320" y="64" font-size="46" font-weight="700" fill="#1b2a22" text-anchor="middle">Arrancamos en un rato</text></g>
     <g id="d-pantalla">
       <rect width="1920" height="1080" fill="#28606a"/><path d="M0 800Q480 520 960 760T1920 620V1080H0Z" fill="#1d454b"/>
@@ -345,6 +346,10 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
           <rect id="marco-chat" x="1" y="1" width="418" rx="16" fill="#0b2226" stroke="#ffd35c" stroke-width="2"/>
           <g id="mensajes"></g>
         </g>
+        <g id="toast-chat" role="status" hidden style="cursor:pointer">
+          <rect x="1" y="1" width="268" height="34" rx="12" fill="#0b2226" fill-opacity=".92" stroke="#ffd35c" stroke-width="1.5"/>
+          <text id="toast-texto" x="14" y="23" font-size="14" fill="#f4f8f5"></text>
+        </g>
       </svg>
     </div>
   </div>
@@ -400,13 +405,14 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     imagen: ["Imagen", "Imagen", 480, 320],
     texto: ["Texto", "Texto", 640, 96],
     alertas: ["Alertas", "Alertas", 540, 120],
+    chat: ["Chat en pantalla", "Chat", 440, 290],
   };
   let numero = 0;
   const fuente = (tipo, x, y, t = 1, se = true) => ({ id: ++numero, tipo, nombre: TIPOS[tipo][1], x, y, t, se });
   // Cada escena tiene sus fuentes. La primera de la lista es la que va adelante de todo.
   const crearEscena = (nombre, fuentes) => ({ id: ++numero, nombre, fuentes, elegida: fuentes.find(f => f.tipo === "camara")?.id });
   const escenas = [
-    crearEscena("Jugando", [fuente("texto", 60, 940, 1, false), fuente("alertas", 690, 40), fuente("camara", 1400, 680), fuente("juego", 0, 0)]),
+    crearEscena("Jugando", [fuente("texto", 60, 940, 1, false), fuente("alertas", 690, 40), fuente("chat", 40, 750), fuente("camara", 1400, 680), fuente("juego", 0, 0)]),
     crearEscena("Charla", [fuente("texto", 640, 940), fuente("camara", 420, 60, 2.25)]),
   ];
   let actual = escenas[0];
@@ -554,17 +560,23 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     }
     if (controles()) partes.push(["p-controles", alturaControles()]);
     if (chat()) partes.push(["p-chat", alturaChat()]);
+    const toastVis = !chat() && !solo() && toast.visible && !controles();
+    mostrar("toast-chat", toastVis);
+    if (toastVis) partes.push(["toast-chat", 36]);
     // Cada parte se alinea con el lado más cercano, sin salirse de la pantalla.
     const px = Math.max(m, Math.min(e.clientWidth - m - PANEL * k, lugar.x > .5 ? t.x + (ancho() - PANEL) * k : t.x));
     const x = (px - t.x) / k;
     let y = forma.abajo ? ALTO : 0;
     for (const [id, alto] of partes) {
       y += forma.abajo ? SEPARA : -SEPARA - alto;
-      $(id).setAttribute("transform", `translate(${x} ${y})`);
+      const dx = id === "toast-chat" ? (lugar.x > .5 ? ancho() - 270 : 0) : x;
+      $(id).setAttribute("transform", `translate(${dx} ${y})`);
       if (forma.abajo) y += alto;
     }
     // La tirita es el punto 0,0 del dibujo: lo demás crece alrededor.
-    const x0 = partes.length ? Math.min(0, x) : 0, x1 = partes.length ? Math.max(ancho(), x + PANEL) : ancho();
+    const wMax = toastVis && !controles() ? 270 : PANEL;
+    const x0 = partes.length ? Math.min(0, toastVis && !controles() ? (lugar.x > .5 ? ancho() - 270 : 0) : x) : 0;
+    const x1 = partes.length ? Math.max(ancho(), (toastVis && !controles() ? (lugar.x > .5 ? ancho() : 270) : x + wMax)) : ancho();
     const y0 = Math.min(0, y), y1 = Math.max(ALTO, y), v = $("ventana");
     v.setAttribute("viewBox", `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
     v.style.width = (x1 - x0) * k + "px"; v.style.height = (y1 - y0) * k + "px";
@@ -635,6 +647,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     imagen: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.6"/><path d="M21 16l-5-5-6 6-2-2-5 5"/>',
     texto: '<path d="M5 6h14M12 6v13M8 19h8"/>',
     alertas: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21a2 2 0 0 0 4 0"/>',
+    chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   };
   const dibujarFuentes = () => {
     const firma = actual.id + ":" + actual.fuentes.map(f => f.id).join(), f = elegida(), donde = actual.fuentes.indexOf(f), cambio = firma !== firmaFuentes;
@@ -861,8 +874,34 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       $("grande").animate([{ transform: e, opacity: .3 }, { transform: "none", opacity: 1 }], tiempo);
     }
   };
+  // Toast compacto de 1 línea para mensajes nuevos (no abre el chat ancho ni tapa el juego).
+  const toast = { visible: false, reloj: 0, enfriamientoHasta: 0 };
+  const mostrarToast = () => {
+    const mensajes = mensajesDe();
+    if (!mensajes.length || Date.now() < toast.enfriamientoHasta || toast.visible) return;
+    const [plataforma, nombre, texto] = mensajes[(ultimo - 1 + mensajes.length) % mensajes.length];
+    const el = $("toast-texto");
+    const recorte = (nombre + ": " + texto).slice(0, 31) + ((nombre + ": " + texto).length > 31 ? "…" : "");
+    el.textContent = recorte;
+    el.setAttribute("fill", "#f4f8f5");
+    toast.visible = true;
+    clearTimeout(toast.reloj);
+    toast.reloj = setTimeout(() => {
+      toast.visible = false;
+      toast.enfriamientoHasta = Date.now() + 8000;
+      dibujar();
+    }, 4000);
+  };
+  $("toast-chat").addEventListener("click", ev => {
+    ev.stopPropagation();
+    toast.visible = false;
+    clearTimeout(toast.reloj);
+    if (!estado.chat) abrir("chat");
+  });
+
   // Abre o cierra una sola parte. La otra queda como estaba.
   const abrir = parte => {
+    if (parte === "chat") { toast.visible = false; clearTimeout(toast.reloj); }
     estado[parte] = !estado[parte]; estado.lista = false;
     if (estado.chat) nuevos = 0;
     dibujar();
@@ -926,7 +965,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     const t = tirita(); llevar(t.x + p[0], t.y + p[1]); dibujar();
   });
   // Los controles se cierran solos a los 5 segundos de que el puntero sale de la ventanita, salvo que
-  // haya foco de teclado adentro. El chat no: abierto sirve para ver quién escribe.
+  // haya foco de teclado adentro. El chat abierto a mano queda abierto.
   let sinPuntero = 0;
   const vent = $("ventana");
   vent.addEventListener("pointerenter", () => clearTimeout(sinPuntero));
@@ -1343,7 +1382,8 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   setInterval(() => {
     if (document.hidden || !enVivo() || !mensajesDe().length) return;
     ultimo++;
-    if (!chat() && !solo()) { nuevos++; mover(); }
+    if (!chat() && !solo()) { nuevos++; mover(); mostrarToast(); }
+    dibujarChatWidget();
     dibujar();
   }, CADA);
   setInterval(() => {
@@ -1397,6 +1437,46 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     }
   });
   dibujarAvisos();
+
+  // Widgets nativos en vivo dentro de #salida (se ven en la vista previa y en "Lo que ve tu público").
+  const ALERTAS_EJ = [
+    ["Nuevo seguidor", "meli_juega", "#e5484d"],
+    ["Nueva suscripción", "nacho_77", "#ffd35c"],
+    ["100 bits", "agus.dev", "#5fcf9b"],
+    ["Raid de 24", "tomi.gg", "#9b87f5"],
+  ];
+  let alertaIdx = 0;
+  const dibujarChatWidget = () => {
+    const g = $("d-chat-filas");
+    if (!g) return;
+    const mensajes = mensajesDe();
+    const visibles = 4;
+    const filas = [];
+    for (let i = 0; i < visibles && mensajes.length; i++) {
+      const [plataforma, nombre, texto] = mensajes[(ultimo - visibles + i + mensajes.length * 4) % mensajes.length];
+      const y = 76 + i * 56;
+      const corto = texto.length > 26 ? texto.slice(0, 25) + "…" : texto;
+      filas.push(
+        crear("text", { x: 22, y, "font-size": 19, "font-weight": 700, fill: COLOR[plataforma] || "#ffd35c" }, nombre),
+        crear("text", { x: 22, y: y + 24, "font-size": 21, fill: "#f4f8f5" }, corto));
+    }
+    if (!mensajes.length) {
+      filas.push(crear("text", { x: 22, y: 120, "font-size": 20, fill: "#b9d0cc" }, "Conectá Twitch para ver el chat"));
+    }
+    g.replaceChildren(...filas);
+  };
+  const dibujarAlertaWidget = () => {
+    const [titulo, nombre, color] = ALERTAS_EJ[alertaIdx % ALERTAS_EJ.length];
+    $("alerta-titulo").textContent = titulo;
+    $("alerta-nombre").textContent = nombre;
+    $("alerta-icono").setAttribute("fill", color);
+  };
+  dibujarChatWidget();
+  dibujarAlertaWidget();
+  setInterval(() => {
+    alertaIdx = (alertaIdx + 1) % ALERTAS_EJ.length;
+    dibujarAlertaWidget();
+  }, 7000);
 
   // Escala la ventana 1280×720 de forma proporcional para mantener 16:9 en cualquier pantalla.
   const ajustarEscala = () => {

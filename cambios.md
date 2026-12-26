@@ -16,6 +16,7 @@ Estados: **decidido** y **por definir**.
 | 26/12/2026 | Mandar la transmisión a Twitch cifrada (RTMPS). Hoy la clave viaja sin cifrar. Hay que probarlo con una cuenta antes de cambiarlo | Por definir |
 | 26/12/2026 | Revisión de código y lotes 0–7 de correcciones/limpieza en `origin/revision` (`e1e70dc`): falta revisar y unir a `main` | Decidido |
 | 26/12/2026 | Unificar alertas, avisos y errores en una píldora del header con desplegable flotante (en lugar de apilar `warnings()` y mezclar `status` debajo de la vista previa en `src/app/main_ui.rs`), para no romper ni empujar contenedores. Prototipado en `docs/maqueta.html`; implementar en Rust después de unir `revision` | Decidido |
+| 26/12/2026 | Ventanita: cuando llega un mensaje nuevo con el chat cerrado, en lugar de abrir el chat ancho (`420px`), mostrar un aviso compacto de 1 línea (`270×36px`) durante `4 s` con pausa mínima de `8 s` antes de volver a asomar (el clic abre el chat completo; mientras tanto la campanita suma el contador). Los controles ya se cierran solos a los 5 s (`IDLE = 5.0` en `src/app/overlay_ui.rs`). Prototipado en `docs/maqueta.html`; falta pasarlo a Rust después de unir `revision` | Decidido |
 
 ## Mejoras
 
@@ -30,6 +31,7 @@ Estados: **decidido** y **por definir**.
 | Fecha | Qué | Estado |
 | --- | --- | --- |
 | 24/12/2026 | Más adelante, quizás, un sonido pequeño cuando entra un mensaje. No debería salir en la grabación ni en la transmisión | Por definir |
+| 26/12/2026 | Fuente nativa de **Chat en pantalla** (`LayerKind::Chat`, igual que `LayerKind::Alerts` en `src/scene.rs` y `src/app/scene_ui.rs`): un widget propio dibujado por Mirilla (sin navegador) para mostrar los mensajes del chat dentro de la transmisión/grabación | Por definir |
 | 25/12/2026 | Soporte para Stream Deck (investigación completa abajo, antes en `docs/streamdeck.md` de `origin/stream-deck`) | Por definir |
 | 26/12/2026 | Rediseñar la pantalla grande en 16:9 (`docs/maqueta.html`): tarjetas separadas para `ESCENA`, `FUENTES`, `AUDIO` y `DESTINOS/CALIDAD/ACCIONES`; `Grabar también` junto a `Solo grabar`; píldora de avisos/errores con panel flotante en el header. Listo en la maqueta; pasar a Rust después de unir `revision` | Decidido |
 | 26/12/2026 | Escenas: una sola fila de altura fija con scroll horizontal (`46px` en la maqueta), para que sumar escenas no empuje `FUENTES` ni `AUDIO` | Decidido |
