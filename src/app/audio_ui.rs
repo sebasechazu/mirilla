@@ -163,7 +163,7 @@ impl App {
 
     pub(super) fn channel_label(&self, id: &ChannelId) -> String {
         match id {
-            ChannelId::Desktop => tr!("Audio de la PC", "PC audio").to_owned(),
+            ChannelId::Desktop => tr!("Juego", "Game").to_owned(),
             ChannelId::Mic => tr!("Micrófono", "Mic").to_owned(),
             ChannelId::App(exe) => program_name(exe),
         }
@@ -562,7 +562,7 @@ impl App {
     pub(super) fn channel_row(&self, ui: &mut egui::Ui, chosen: &ChannelId) -> Option<ChannelId> {
         let channels = self.filter_channels();
         let mut n = channels.iter().position(|c| c == chosen).unwrap_or(0);
-        let name = |n: usize| if n == 0 { tr!("Audio de la PC", "PC audio").to_owned() } else { self.channel_label(&channels[n]) };
+        let name = |n: usize| self.channel_label(&channels[n]);
         setting(ui, tr!("Canal", "Channel"), |ui, width| {
             let shown = name(n);
             select(ui, "filters channel", width, &shown, |ui| {
