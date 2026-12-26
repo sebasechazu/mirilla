@@ -69,6 +69,19 @@ pub(super) fn drop_menu<R>(ui: &egui::Ui, button: &egui::Response, width: f32, a
     shown.map(|shown| shown.inner)
 }
 
+/// Igual que `drop_menu`, pero abriendo hacia arriba (para que el «+» de Audio no se corte abajo).
+pub(super) fn drop_menu_above<R>(ui: &egui::Ui, button: &egui::Response, width: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> Option<R> {
+    let k = scale(ui);
+    let shown = egui::Popup::menu(button)
+        .align(egui::RectAlign::TOP_END)
+        .width(width * k)
+        .show(|ui| {
+            menu_look(ui, k * 0.86);
+            add(ui)
+        });
+    shown.map(|shown| shown.inner)
+}
+
 /// Una opción de un menú que abre otro.
 pub(super) fn submenu<R>(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> Option<R> {
     let k = scale(ui);

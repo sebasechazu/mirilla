@@ -11,7 +11,7 @@
 use super::icons::{Icon, paint_icon};
 use super::main_ui::{labelled, title_row};
 use super::settings_ui::small_button;
-use super::widgets::{check, combo, decimals, drop_menu, field_look, icon_button, pill_button, select, slider, submenu, text_field, tool_window};
+use super::widgets::{check, combo, decimals, drop_menu, field_look, icon_button_sized, pill_button, select, slider, submenu, text_field, tool_window};
 use super::*;
 use crate::capture::CanvasSetup;
 use crate::overlay::{OverlayCache, TEXT_FILE_POLL};
@@ -426,7 +426,7 @@ impl App {
 
     // ------------------------------------------------------------------ la columna de la derecha
 
-    /// «Escena»: sus pestañas, el «+» y la transición entre ellas.
+    /// «Escena»: sus pestañas en una sola fila con scroll horizontal, el «+» y la transición.
     pub(super) fn scenes_part(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let k = scale(ui);
@@ -435,52 +435,57 @@ impl App {
         title_row(ui, tr!("Escena", "Scene"), |ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let tip = if count > 1 { tr!("Eliminar la escena", "Delete the scene") } else { tr!("Tiene que quedar una escena", "There must be one scene left") };
-                if icon_button(ui, Icon::Trash, false, count > 1, tip).clicked() {
+                if icon_button_sized(ui, Icon::Trash, false, count > 1, tip, 0.78).clicked() {
                     self.remove_scene(&ctx, active);
                 }
-                if icon_button(ui, Icon::Pencil, false, true, tr!("Cambiar el nombre de la escena", "Rename the scene")).clicked() {
+                if icon_button_sized(ui, Icon::Pencil, false, true, tr!("Cambiar el nombre de la escena", "Rename the scene"), 0.78).clicked() {
                     self.scene_ui.renaming = Some((active, self.config.scenes[active].name.clone()));
                 }
             });
         });
-        ui.add_space(6.0 * k);
+        ui.add_space(4.0 * k);
         let mut switch = None;
-        ui.scope(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::splat(8.0 * k);
-            ui.horizontal_wrapped(|ui| {
-                for i in 0..self.config.scenes.len() {
-                    if self.scene_ui.renaming.as_ref().is_some_and(|(at, _)| *at == i) {
-                        self.rename_field(ui, i);
-                        continue;
+        egui::ScrollArea::horizontal()
+            .id_salt("scenes strip")
+            .max_height(46.0 * k)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                ui.set_min_height(42.0 * k);
+                ui.spacing_mut().item_spacing.x = 6.0 * k;
+                ui.horizontal(|ui| {
+                    for i in 0..self.config.scenes.len() {
+                        if self.scene_ui.renaming.as_ref().is_some_and(|(at, _)| *at == i) {
+                            self.rename_field(ui, i);
+                            continue;
+                        }
+                        let Some(name) = self.config.scenes.get(i).map(|s| s.name.clone()) else { break };
+                        let pill = pill(ui, &name, i == active, 180.0 * k);
+                        if pill.double_clicked() {
+                            self.scene_ui.renaming = Some((i, name.clone()));
+                        } else if pill.clicked() {
+                            switch = Some(i);
+                        }
+                        pill.context_menu(|ui| {
+                            menu_look(ui, k * 0.86);
+                            self.scene_menu(ui, i);
+                        });
+                        if let Some(keys) = self.config.hotkeys.scene(i) {
+                            pill.on_hover_text(format!("{name} ({keys})"));
+                        }
                     }
-                    let Some(name) = self.config.scenes.get(i).map(|s| s.name.clone()) else { break };
-                    let pill = pill(ui, &name, i == active, 200.0 * k);
-                    if pill.double_clicked() {
-                        self.scene_ui.renaming = Some((i, name.clone()));
-                    } else if pill.clicked() {
-                        switch = Some(i);
+                    if self.config.scenes.len() < MAX_SCENES {
+                        let add = icon_button_sized(ui, Icon::Plus, true, true, tr!("Agregar una escena", "Add a scene"), 0.78);
+                        let chosen = drop_menu(ui, &add, 220.0, |ui| Preset::ALL.into_iter().find(|preset| ui.button(preset.label()).clicked()));
+                        if let Some(preset) = chosen.flatten() {
+                            self.add_scene(&ctx, preset);
+                        }
                     }
-                    pill.context_menu(|ui| {
-                        menu_look(ui, k * 0.86);
-                        self.scene_menu(ui, i);
-                    });
-                    if let Some(keys) = self.config.hotkeys.scene(i) {
-                        pill.on_hover_text(format!("{name} ({keys})"));
-                    }
-                }
-                if self.config.scenes.len() < MAX_SCENES {
-                    let add = icon_button(ui, Icon::Plus, true, true, tr!("Agregar una escena", "Add a scene"));
-                    let chosen = drop_menu(ui, &add, 220.0, |ui| Preset::ALL.into_iter().find(|preset| ui.button(preset.label()).clicked()));
-                    if let Some(preset) = chosen.flatten() {
-                        self.add_scene(&ctx, preset);
-                    }
-                }
+                });
             });
-        });
         if let Some(i) = switch {
             self.switch_scene(&ctx, i);
         }
-        ui.add_space(6.0 * k);
+        ui.add_space(4.0 * k);
         let label = |t: TransitionKind| match t {
             TransitionKind::Cut => tr!("Corte", "Cut").to_owned(),
             TransitionKind::Fade { duration_ms } => format!("{} {duration_ms} ms", tr!("Fundido", "Fade")),
@@ -595,19 +600,20 @@ impl App {
         self.apply_source_change(ctx, changed, self.config.transition.duration());
     }
 
-    /// «Fuentes»: lo que se ve en la escena, de adelante para atrás.
-    pub(super) fn sources_part(&mut self, ui: &mut egui::Ui) {
+    /// «Fuentes»: lo que se ve en la escena, de adelante para atrás, en un contenedor oscuro con
+    /// scroll interno (sin slider «Tamaño» debajo).
+    pub(super) fn sources_part(&mut self, ui: &mut egui::Ui, max_height: f32) {
         let ctx = ui.ctx().clone();
         let k = scale(ui);
         let selected = self.scene_ui.selected.filter(|&id| self.config.scene().find(id).is_some());
         let mut opener = None;
         title_row(ui, tr!("Fuentes", "Sources"), |ui| {
-            opener = Some(icon_button(ui, Icon::Plus, true, true, tr!("Agregar una fuente", "Add a source")));
+            opener = Some(icon_button_sized(ui, Icon::Plus, true, true, tr!("Agregar una fuente", "Add a source"), 0.78));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let items = &self.config.scene().items;
                 let at = selected.and_then(|id| items.iter().position(|i| i.id == id));
                 let last = items.len().saturating_sub(1);
-                if icon_button(ui, Icon::Trash, false, at.is_some(), tr!("Eliminar la fuente", "Delete the source")).clicked()
+                if icon_button_sized(ui, Icon::Trash, false, at.is_some(), tr!("Eliminar la fuente", "Delete the source"), 0.78).clicked()
                     && let Some(id) = selected
                 {
                     self.remove_item(&ctx, id);
@@ -617,32 +623,56 @@ impl App {
                     (Icon::Down, false, at.is_some_and(|at| at > 0), tr!("Mandar atrás", "Send back")),
                     (Icon::Up, true, at.is_some_and(|at| at < last), tr!("Traer adelante", "Bring forward")),
                 ] {
-                    if icon_button(ui, icon, false, can, tip).clicked()
+                    if icon_button_sized(ui, icon, false, can, tip, 0.78).clicked()
                         && let Some(id) = selected
                     {
                         self.config.scene_mut().move_item(id, up);
                     }
                 }
-                if icon_button(ui, Icon::Pencil, false, at.is_some(), tr!("Propiedades de la fuente", "Source properties")).clicked() {
+                if icon_button_sized(ui, Icon::Pencil, false, at.is_some(), tr!("Propiedades de la fuente", "Source properties"), 0.78).clicked() {
                     self.scene_ui.properties = selected;
                 }
             });
         });
-        ui.add_space(4.0 * k);
+        ui.add_space(6.0 * k);
         if let Some(opener) = &opener {
             self.add_source_menu(ui, opener);
         }
         let items: Vec<SceneItem> = self.config.scene().items.iter().rev().cloned().collect();
-        if items.is_empty() {
-            ui.add_space(4.0 * k);
-            let first = dashed_button(ui, tr!("Agregar una fuente", "Add a source"), 96.0 * k);
-            self.add_source_menu(ui, &first);
-            ui.add_space(4.0 * k);
+        let list_h = (max_height - 42.0 * k).max(60.0 * k);
+        egui::Frame::new()
+            .fill(LIST_BG)
+            .stroke(Stroke::new(1.0, LIST_BORDER))
+            .corner_radius(whole(10.0 * k))
+            .inner_margin(egui::Margin::same(0))
+            .show(ui, |ui| {
+                ui.set_min_size(vec2(ui.available_width(), list_h));
+                ui.set_max_height(list_h);
+                egui::ScrollArea::vertical().id_salt("sources list").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    if items.is_empty() {
+                        egui::Frame::new().inner_margin(egui::Margin::same(whole(8.0 * k) as i8)).show(ui, |ui| {
+                            let first = dashed_button(ui, tr!("Agregar una fuente", "Add a source"), (list_h - 16.0 * k).clamp(64.0 * k, 96.0 * k));
+                            self.add_source_menu(ui, &first);
+                        });
+                    } else {
+                        for (idx, item) in items.iter().enumerate() {
+                            self.source_row(ui, &ctx, item, idx + 1 < items.len());
+                        }
+                    }
+                });
+            });
+    }
+
+    fn source_icon(kind: &LayerKind) -> Icon {
+        match kind {
+            LayerKind::Display(_) => Icon::SourceDisplay,
+            LayerKind::Window(_) => Icon::SourceWindow,
+            LayerKind::Webcam(_) => Icon::SourceWebcam,
+            LayerKind::Image(_) => Icon::SourceImage,
+            LayerKind::Text(_) => Icon::SourceText,
+            LayerKind::Alerts => Icon::SourceAlerts,
         }
-        for item in &items {
-            self.source_row(ui, &ctx, item);
-        }
-        self.size_row(ui, selected);
     }
 
     /// El nombre corto de una fuente. El que tenía desde que se agregó («Captura de pantalla») dice
@@ -680,38 +710,49 @@ impl App {
         if detail.is_empty() { kind.to_owned() } else { format!("{kind} · {detail}") }
     }
 
-    /// Una fuente: su nombre (un clic la elige, dos abren sus propiedades) y «Se ve».
-    fn source_row(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, item: &SceneItem) {
+    /// Una fuente: ícono por tipo, nombre con acento amarillo si está elegida, y casilla de
+    /// visibilidad (sin el texto «Se ve» repetido).
+    fn source_row(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, item: &SceneItem, divider: bool) {
         let k = scale(ui);
         let selected = self.scene_ui.selected == Some(item.id);
         let error = match &item.kind {
             LayerKind::Webcam(_) => self.camera.as_ref().and_then(|c| c.shared.error.lock().unwrap().clone()).map(|e| tr!("Error de la cámara: {}", "Camera error: {}", e)),
             _ => self.scene_ui.overlays.error(item.id).map(|e| tr!("No se pudo cargar: {}", "Could not load: {}", e)),
         };
+        let row_h = 36.0 * k;
+        let full_rect = ui.available_rect_before_wrap();
+        let row_rect = Rect::from_min_size(full_rect.min, vec2(full_rect.width(), row_h));
         let row = ui
-            .allocate_ui_with_layout(vec2(ui.available_width(), 48.0 * k), Layout::left_to_right(Align::Center), |ui| {
-                ui.set_min_height(48.0 * k);
-                ui.spacing_mut().item_spacing.x = 10.0 * k;
-                let shown = tr!("Se ve", "Visible");
-                let ticks = 30.0 * k + text_width(ui, shown, egui::TextStyle::Body.resolve(ui.style()));
-                let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width() - ticks - 10.0 * k, 44.0 * k), Sense::click());
-                let rect = crisp(rect);
+            .allocate_ui_with_layout(vec2(ui.available_width(), row_h), Layout::left_to_right(Align::Center), |ui| {
+                ui.set_min_height(row_h);
+                ui.spacing_mut().item_spacing.x = 6.0 * k;
+                let check_area = 34.0 * k;
+                let (rect, row) = ui.allocate_exact_size(vec2((ui.available_width() - check_area - 6.0 * k).max(60.0 * k), row_h), Sense::click());
                 if selected {
-                    ui.painter().rect(rect, 10.0 * k, RAISED, Stroke::new(1.0, ACCENT), egui::StrokeKind::Inside);
+                    ui.painter().rect_filled(row_rect, 0.0, LIST_SELECTED);
+                    ui.painter().rect_filled(Rect::from_min_size(row_rect.min, vec2(3.0 * k, row_rect.height())), 0.0, ACCENT);
                 } else if row.hovered() {
-                    ui.painter().rect_filled(rect, 10.0 * k, RAISED);
+                    ui.painter().rect_filled(row_rect, 0.0, LIST_HOVER);
                 }
-                paint_focus(ui, &row, 10.0 * k);
-                let color = if error.is_some() { RED } else { TEXT };
-                let font = if selected { bold_font(16.0 * k) } else { FontId::proportional(16.0 * k) };
-                let lock = if item.locked { 26.0 * k } else { 0.0 };
-                let name = line(ui.painter(), &Self::source_name(item), font, color, rect.width() - 26.0 * k - lock);
-                ui.painter().galley(pos2(rect.left() + 13.0 * k, rect.center().y - name.size().y / 2.0), name, color);
+                if divider {
+                    let y = row_rect.bottom().round() - 0.5;
+                    ui.painter().hline(row_rect.x_range(), y, Stroke::new(1.0, LIST_DIVIDER));
+                }
+                paint_focus(ui, &row, 4.0 * k);
+                let alpha = if item.visible { 1.0 } else { 0.52 };
+                let icon_color = if selected { ACCENT } else { TEXT_SECONDARY }.gamma_multiply(alpha);
+                paint_icon(ui.painter(), Self::source_icon(&item.kind), pos2(rect.left() + 18.0 * k, rect.center().y), 0.72 * k, icon_color);
+                let color = if error.is_some() { RED } else { TEXT.gamma_multiply(alpha) };
+                let font = if selected { bold_font(15.0 * k) } else { FontId::proportional(15.0 * k) };
+                let lock = if item.locked { 24.0 * k } else { 0.0 };
+                let name = line(ui.painter(), &Self::source_name(item), font, color, (rect.width() - 36.0 * k - lock).max(20.0 * k));
+                ui.painter().galley(pos2(rect.left() + 34.0 * k, rect.center().y - name.size().y / 2.0), name, color);
                 if item.locked {
-                    paint_icon(ui.painter(), Icon::Lock, pos2(rect.right() - 20.0 * k, rect.center().y), 0.75 * k, TEXT_SECONDARY);
+                    paint_icon(ui.painter(), Icon::Lock, pos2(rect.right() - 14.0 * k, rect.center().y), 0.68 * k, TEXT_SECONDARY);
                 }
                 let mut visible = item.visible;
-                if check(ui, &mut visible, shown).changed()
+                let tip = if visible { tr!("Ocultar", "Hide") } else { tr!("Mostrar", "Show") };
+                if check(ui, &mut visible, "").on_hover_text(tip).changed()
                     && let Some(i) = self.config.scene_mut().find_mut(item.id)
                 {
                     i.visible = visible;
@@ -883,40 +924,6 @@ impl App {
         if added.is_some() {
             self.scene_ui.properties = added;
         }
-    }
-
-    /// «Tamaño»: agranda o achica la fuente elegida sin deformarla.
-    fn size_row(&mut self, ui: &mut egui::Ui, selected: Option<u64>) {
-        let item = selected.and_then(|id| self.config.scene().find(id)).filter(|i| !i.locked).cloned();
-        let size = item.as_ref().and_then(item_size);
-        labelled(ui, tr!("Tamaño", "Size"), |ui, width| {
-            let mut value = size.unwrap_or(0.25);
-            let changed = ui.add_enabled_ui(size.is_some(), |ui| slider(ui, &mut value, 0.05..=1.0, width, tr!("Tamaño", "Size"))).inner;
-            if changed && let Some(item) = item {
-                self.resize_item(ui.ctx(), item.id, value);
-            }
-        });
-    }
-
-    fn resize_item(&mut self, ctx: &egui::Context, id: u64, size: f32) {
-        let Some(item) = self.config.scene_mut().find_mut(id) else { return };
-        let Some(old) = item_size(item) else { return };
-        let by = size / old.max(0.001);
-        let grown = |t: Transform| {
-            let (w, h) = (t.w * by, t.h * by);
-            Transform { x: t.x + (t.w - w) / 2.0, y: t.y + (t.h - h) / 2.0, w, h, ..t }.clamped()
-        };
-        match &mut item.kind {
-            LayerKind::Webcam(w) => match &mut w.fill {
-                Some(fill) => *fill = grown(*fill),
-                None => w.place.width = size,
-            },
-            LayerKind::Text(t) => t.font_size = (size * TEXT_FULL).clamp(6.0, 512.0),
-            LayerKind::Alerts => {}
-            _ => item.transform = grown(item.transform),
-        }
-        self.load_scene_into_legacy();
-        self.push_composition(ctx);
     }
 
     /// La ayuda de abajo de la vista previa: qué se puede hacer con la fuente elegida.
@@ -1439,9 +1446,9 @@ fn item_size(item: &SceneItem) -> Option<f32> {
 /// La pestaña de una escena, de `most` de ancho como mucho: amarilla la que se ve.
 fn pill(ui: &mut egui::Ui, text: &str, on: bool, most: f32) -> egui::Response {
     let k = scale(ui);
-    let font = if on { bold_font(16.0 * k) } else { FontId::proportional(16.0 * k) };
-    let width = (text_width(ui, text, font) + 34.0 * k).min(most);
-    pill_button(ui, text, on, vec2(width, 44.0 * k))
+    let font = if on { bold_font(14.5 * k) } else { FontId::proportional(14.5 * k) };
+    let width = (text_width(ui, text, font) + 28.0 * k).min(most);
+    pill_button(ui, text, on, vec2(width, 34.0 * k))
 }
 
 /// El lugar vacío de las fuentes: un botón ancho de borde cortado.

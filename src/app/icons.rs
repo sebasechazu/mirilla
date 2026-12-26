@@ -34,6 +34,13 @@ pub(super) enum Icon {
     SignLoad,
     SignNetwork,
     SignDisk,
+    // Los tipos de fuente en la lista de la pantalla grande.
+    SourceDisplay,
+    SourceWindow,
+    SourceWebcam,
+    SourceImage,
+    SourceText,
+    SourceAlerts,
 }
 
 /// Dibuja en coordenadas de la maqueta: `at` es el origen y `k` cuánto mide cada unidad.
@@ -220,6 +227,37 @@ pub(super) fn paint_icon(painter: &Painter, icon: Icon, c: Pos2, k: f32, color: 
                 Lock => {
                     pen.frame(6.0, 11.0, 12.0, 9.0, 2.0);
                     pen.arc(12.0, 10.0, 4.0, PI, TAU);
+                }
+                SourceDisplay => {
+                    pen.frame(3.0, 4.0, 18.0, 12.0, 2.0);
+                    pen.open(&[(8.0, 20.0), (16.0, 20.0)]);
+                    pen.open(&[(12.0, 16.0), (12.0, 20.0)]);
+                }
+                SourceWindow => {
+                    pen.frame(3.0, 7.0, 18.0, 10.0, 4.0);
+                    pen.open(&[(7.0, 12.0), (11.0, 12.0)]);
+                    pen.open(&[(9.0, 10.0), (9.0, 14.0)]);
+                    pen.dot(15.5, 11.5, 0.9);
+                    pen.dot(17.5, 13.0, 0.9);
+                }
+                SourceWebcam => {
+                    pen.frame(3.0, 6.0, 13.0, 12.0, 2.0);
+                    pen.closed(&[(16.0, 10.0), (21.0, 7.0), (21.0, 17.0), (16.0, 14.0)]);
+                }
+                SourceImage => {
+                    pen.frame(3.0, 4.0, 18.0, 16.0, 2.0);
+                    pen.ring(9.0, 9.0, 1.6);
+                    pen.open(&[(21.0, 16.0), (16.0, 11.0), (10.0, 17.0), (8.0, 15.0), (3.0, 20.0)]);
+                }
+                SourceText => {
+                    pen.open(&[(5.0, 6.0), (19.0, 6.0)]);
+                    pen.open(&[(12.0, 6.0), (12.0, 19.0)]);
+                    pen.open(&[(8.0, 19.0), (16.0, 19.0)]);
+                }
+                SourceAlerts => {
+                    pen.arc(12.0, 8.0, 6.0, PI, TAU);
+                    pen.open(&[(6.0, 8.0), (6.0, 14.0), (3.0, 17.0), (21.0, 17.0), (18.0, 14.0), (18.0, 8.0)]);
+                    pen.arc(12.0, 19.5, 2.0, 0.0, PI);
                 }
                 _ => {
                     for x in [5.0, 12.0, 19.0] {

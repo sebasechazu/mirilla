@@ -2556,7 +2556,7 @@ impl App {
                 }
                 TwitchEvent::Note(text) => self.diag.log(text),
                 TwitchEvent::Chat(msg) => {
-                    self.overlay.message_arrived();
+                    self.overlay.message_arrived(&msg.user, &msg.text);
                     self.twitch_state.push_message(msg);
                 }
                 TwitchEvent::Alert(alert) => self.twitch_state.push_alert(alert),
@@ -2770,6 +2770,7 @@ impl App {
             current_alert: current_alert.as_ref(),
         };
         let ppp = ctx.pixels_per_point();
+        self.overlay.tick_toast(Instant::now());
         let shape = self.overlay.shape(&view);
         if let Some(window) = self.native_window {
             crate::platform::sys::set_floating(window, true);
@@ -2943,9 +2944,6 @@ impl App {
                 screenshot = true;
                 ui.close();
             }
-            if menu_check(ui, &mut self.config.preview, tr!("Vista previa", "Preview")).clicked() {
-                ui.close();
-            }
             // The layer right-clicked (selected by it), as in OBS's Transform menu.
             if let Some(id) = self.scene_ui.selected.filter(|&id| self.config.scene().find(id).is_some_and(|i| !i.locked)) {
                 ui.separator();
@@ -2974,7 +2972,10 @@ impl App {
             painter.text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(16.0 * k), TEXT_SECONDARY);
         };
         if !self.config.preview && !self.picking_region && self.selected.is_some() {
-            return say(tr!("Vista previa apagada. Clic derecho para prenderla.", "Preview off. Right-click to turn it on."));
+            if response.clicked() {
+                self.config.preview = true;
+            }
+            return say(tr!("Vista previa apagada. Clic para prenderla.", "Preview off. Click to turn it on."));
         }
         match &self.texture {
             Some(texture) => {
@@ -4589,7 +4590,7 @@ mod tests {
     /// One pass of the Sources dock with `events` as input; the texts drawn, and where.
     fn sources_pass(ctx: &egui::Context, app: &mut App, events: Vec<egui::Event>) -> Vec<(String, egui::Pos2)> {
         let input = egui::RawInput { events, screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 700.0))), ..Default::default() };
-        let mut output = ctx.run_ui(input, |ui| app.sources_part(ui));
+        let mut output = ctx.run_ui(input, |ui| app.sources_part(ui, 600.0));
         output.textures_delta.clear();
         let mut texts = Vec::new();
         let mut pending: Vec<egui::Shape> = output.shapes.into_iter().map(|c| c.shape).collect();

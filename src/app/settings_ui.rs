@@ -284,7 +284,6 @@ impl App {
         mark(ui, &mut c.notifications, tr!("Mostrar notificaciones", "Show notifications"));
         mark(ui, &mut c.confirm_stream_start, tr!("Preguntar antes de empezar a transmitir", "Ask before going live"));
         mark(ui, &mut c.confirm_stream_stop, tr!("Preguntar antes de terminar la transmisión", "Ask before ending the stream"));
-        mark(ui, &mut c.auto_record_when_streaming, tr!("Grabar también al transmitir", "Record too while streaming"));
         ui.add_enabled_ui(c.auto_record_when_streaming, |ui| {
             mark(ui, &mut c.keep_recording_when_stream_stops, tr!("Seguir grabando al cortar la transmisión", "Keep recording when the stream ends"));
         });
