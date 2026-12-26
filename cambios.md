@@ -12,7 +12,7 @@ Estados: **decidido** y **por definir**.
 | 25/12/2026 | Probar en Windows lo que no se ve en las imágenes: la forma de la ventanita, arrastrarla y que el público no la vea | Por definir |
 | 25/12/2026 | Probar las cuatro alertas de Twitch con una cuenta real | Por definir |
 | 26/12/2026 | Mandar la transmisión a Twitch cifrada (RTMPS). Hoy la clave viaja sin cifrar. Hay que probarlo con una cuenta antes de cambiarlo | Por definir |
-| 26/12/2026 | Revisión de código, lotes 0–7 y rediseño de UI en `revision`: falta revisar en Windows y unir a `main` | Decidido |
+| 26/12/2026 | Probar en Windows lo que trajo la 0.1.3: las correcciones de la revisión, la pantalla grande nueva, el chat de YouTube y el control local | Decidido |
 
 ## Mejoras
 
