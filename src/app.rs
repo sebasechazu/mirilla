@@ -411,6 +411,8 @@ pub struct App {
     youtube_state: crate::youtube::YouTubeState,
     youtube_worker: Option<crate::youtube::YouTubeWorker>,
     youtube_sign_in: Option<crate::youtube::YouTubeWorker>,
+    /// Local named-pipe control server for Stream Deck (only when `config.stream_deck` is enabled).
+    control: Option<crate::control::ControlServer>,
     adaptive: Option<crate::perf::AdaptiveBitrate>,
     last_stream_drops: u64,
     /// In-memory sanitized diagnostic log and performance report.
@@ -534,6 +536,7 @@ impl App {
             youtube_state: crate::youtube::YouTubeState::default(),
             youtube_worker: None,
             youtube_sign_in: None,
+            control: None,
             adaptive: None,
             last_stream_drops: 0,
             diag: crate::diag::DiagLog::new(),
@@ -2156,6 +2159,7 @@ impl App {
         c.minimize_to_tray = new.minimize_to_tray;
         c.notifications = new.notifications;
         c.chat_sound = new.chat_sound;
+        c.stream_deck = new.stream_deck;
         c.confirm_stream_start = new.confirm_stream_start;
         c.confirm_stream_stop = new.confirm_stream_stop;
         c.auto_record_when_streaming = new.auto_record_when_streaming;
@@ -2752,6 +2756,53 @@ impl App {
         self.change_youtube(crate::youtube::YouTubeConfig::sign_out);
     }
 
+    fn control_state(&self) -> crate::control::ControlState {
+        crate::control::ControlState {
+            recording: self.is_recording(),
+            streaming: self.is_streaming(),
+            paused: self.is_paused(),
+            mic_muted: self.config.mic_muted,
+            replaying: self.is_replaying(),
+            active_scene: self.config.active_scene,
+            scenes: self.config.scenes.iter().map(|s| s.name.clone()).collect(),
+        }
+    }
+
+    fn poll_control(&mut self, ctx: &egui::Context) {
+        if !self.config.stream_deck {
+            self.control = None;
+            return;
+        }
+        let state = self.control_state();
+        let server = self.control.get_or_insert_with(|| crate::control::ControlServer::start(state.clone(), Some(ctx.clone())));
+        server.update_state(state);
+        let commands: Vec<_> = server.rx.try_iter().collect();
+        for cmd in commands {
+            use crate::control::ControlCommand;
+            let action = match cmd {
+                ControlCommand::ToggleRecording => Some(Action::ToggleRecording),
+                ControlCommand::TogglePause => Some(Action::TogglePause),
+                ControlCommand::ToggleStream => Some(Action::ToggleStream),
+                ControlCommand::ToggleMicMute => Some(Action::ToggleMicMute),
+                ControlCommand::ToggleReplay => Some(Action::ToggleReplay),
+                ControlCommand::SaveReplay => Some(Action::SaveReplay),
+                ControlCommand::Screenshot => Some(Action::Screenshot),
+                ControlCommand::ToggleOverlay => Some(Action::ToggleOverlay),
+                ControlCommand::ToggleChat => Some(Action::ToggleChat),
+                ControlCommand::ToggleControls => Some(Action::ToggleControls),
+                ControlCommand::SceneIndex(i) => Some(Action::Scene(i)),
+                ControlCommand::SceneName(name) => self.config.scenes.iter().position(|s| s.name.eq_ignore_ascii_case(&name)).map(Action::Scene),
+                ControlCommand::Status => None,
+            };
+            if let Some(action) = action {
+                self.handle(ctx, action);
+            }
+        }
+        if let Some(server) = &self.control {
+            server.update_state(self.control_state());
+        }
+    }
+
     /// Pide algo de la categoría a Twitch, un pedido por vez, y dice si lo pidió. Uno en curso no
     /// se corta: puede estar renovando la sesión, y se perdería.
     fn ask_category(&mut self, ctx: &egui::Context, ask: crate::twitch::CategoryAsk) -> bool {
@@ -3342,6 +3393,7 @@ impl eframe::App for App {
         self.poll(ctx);
         self.poll_twitch();
         self.poll_youtube();
+        self.poll_control(ctx);
         self.audio_upkeep();
         self.save_changed_settings();
         // A session that ended puts the window back into captures; one that started takes it out.
@@ -3862,6 +3914,7 @@ mod tests {
             youtube_state: crate::youtube::YouTubeState::default(),
             youtube_worker: None,
             youtube_sign_in: None,
+            control: None,
             adaptive: None,
             last_stream_drops: 0,
             diag: crate::diag::DiagLog::new(),

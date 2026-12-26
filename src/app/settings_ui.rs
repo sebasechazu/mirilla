@@ -292,6 +292,10 @@ impl App {
             mark(ui, &mut c.keep_recording_when_stream_stops, tr!("Seguir grabando al cortar la transmisión", "Keep recording when the stream ends"));
         });
         mark(ui, &mut c.check_updates, tr!("Buscar versiones nuevas al abrir", "Check for new versions at startup"));
+        mark(ui, &mut c.stream_deck, tr!("Permitir control local (Stream Deck)", "Allow local control (Stream Deck)")).on_hover_text(tr!(
+            "Abre el canal local \\\\.\\pipe\\mirilla-control solo para tu usuario de Windows (sin red).",
+            "Opens the local named pipe \\\\.\\pipe\\mirilla-control for your Windows user only (no network)."
+        ));
     }
 
     fn stream_page(&mut self, ui: &mut egui::Ui, dialog: &mut SettingsDialog, locked: bool) {

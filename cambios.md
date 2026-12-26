@@ -26,22 +26,4 @@ Estados: **decidido** y **por definir**.
 
 | Fecha | Qué | Estado |
 | --- | --- | --- |
-| 25/12/2026 | Soporte para Stream Deck: avanzar con el canal *named pipe* en Rust + plugin oficial en TypeScript (detalles abajo) | Decidido |
-
-### Investigación: Mirilla y Stream Deck (25/12/2026)
-
-No hay nada programado ni probado con un Stream Deck real.
-
-- **Opción 1 (sin código, atajos de teclado):** el Stream Deck puede mandar combinaciones como `Ctrl+Alt+R`. Cubre grabar, pausar, transmitir, repetición, foto, micrófono, pulsar para hablar, chat, controles, ventanita y hasta 6 escenas. Sin tecla de fábrica: prender y guardar la repetición, controles, pulsar para hablar y escenas 4–6 (se asignan en **Ajustes › Atajos**). Límites: el botón no muestra estado; con Ajustes abiertos y sin sesión activa los atajos se sueltan (`hotkeys_wanted` en `src/app.rs`). Falta probar si un juego como administrador o un anti-trampas ignora teclas simuladas.
-- **Opción 2 (plugin propio, dificultad media):**
-  - Canal en Mirilla: un *named pipe* con mensajes JSON limitado al usuario de Windows (preferido a un WebSocket local para evitar conexiones desde páginas del navegador). Las acciones entrarían por la cola de atajos (`enum Action` y `on_key` en `src/app.rs`), y lo nuevo sería publicar el estado.
-  - Plugin en TypeScript con el [SDK oficial de Elgato](https://docs.elgato.com/streamdeck/sdk/introduction/getting-started/) (Node.js 24, Stream Deck 7.1+, `net.connect` al *named pipe*). Alternativa no oficial en Rust: [openaction](https://github.com/OpenActionAPI/rust). Con `ApplicationsToMonitor` detecta `mirilla.exe`.
-  - Primera versión (5 botones): grabar, transmitir, micrófono, escena (con lista) y guardar repetición. Afuera: perillas de Stream Deck +, chat en botones y control desde otra PC.
-  - Publicación: primero en GitHub Releases; en la tienda pide organización, acuerdo, [revisión](https://docs.elgato.com/maker-console/review-process) (4–10 días hábiles) y reglas de nombres/íconos. Los UUID no se pueden cambiar después de publicar.
-- **Por decidir:**
-  - [ ] ¿Hay un Stream Deck para probar?
-  - [ ] ¿TypeScript (recomendado, mantenido por Elgato) o Rust?
-  - [ ] ¿El plugin va en este repositorio o en uno aparte?
-  - [ ] ¿El canal viene prendido o se activa en Ajustes?
-  - [ ] ¿Cómo convive el DRM de la tienda (activado de fábrica en plugins nuevos) con la licencia MIT?
-- **Para retomar:** volver a mirar versiones del SDK y reglas de la tienda, resolver lo por decidir, hacer primero el canal con pruebas y nota en `SECURITY.md`, y después el plugin.
+| 26/12/2026 | Probar el plugin de Stream Deck (`streamdeck-plugin/`) con un Stream Deck real antes de publicarlo en la tienda | Decidido |

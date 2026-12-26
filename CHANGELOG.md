@@ -15,6 +15,7 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 - **Fuente nativa de Chat en pantalla**: nueva fuente «Chat en pantalla» (`LayerKind::Chat`) dibujada directamente por Mirilla (sin navegador) para mostrar los últimos mensajes del chat dentro del video.
 - **Sonido opcional al entrar un mensaje de chat**: configurable en Ajustes › General (apagado de fábrica), suena suave solo para vos y queda excluido de la grabación y de la transmisión.
 - **Chat de YouTube (solo lectura)**: conexión OAuth 2.0 de escritorio (loopback + PKCE S256, permiso `youtube.readonly`) desde Ajustes › Transmisión con ID de cliente propio en Avanzado; los mensajes se unifican en la ventanita (en coral `#ffb3a7`), disparan el toast/sonido y salen en la fuente «Chat en pantalla».
+- **Control local para Stream Deck**: nuevo ajuste «Permitir control local (Stream Deck)» en Ajustes › General (apagado de fábrica) que abre el *named pipe* local `\\.\pipe\mirilla-control` (sin red), acompañado del plugin inicial en TypeScript (`streamdeck-plugin/`) con 5 botones (grabar, transmitir, micrófono, escena y guardar repetición).
 - Se quitaron opciones repetidas: «Grabar también al transmitir» de Ajustes › General y «Vista previa» del menú «⋯» y del clic derecho.
 
 ### Arreglos

@@ -898,6 +898,8 @@ pub struct Config {
     pub notifications: bool,
     /// Soft chime when a new chat message arrives (off by default, excluded from capture).
     pub chat_sound: bool,
+    /// Local named-pipe control channel (`\\.\pipe\mirilla-control`) for Stream Deck (off by default).
+    pub stream_deck: bool,
     /// Show the capture in the preview; off, no preview pictures are made, as when minimized.
     pub preview: bool,
     /// Preview pictures a second: more is smoother and uses more CPU. Recordings are not affected.
@@ -1037,6 +1039,7 @@ impl Default for Config {
             minimize_to_tray: false,
             notifications: false,
             chat_sound: false,
+            stream_deck: false,
             preview: true,
             preview_fps: 30,
             preview_fps_upgraded: false,

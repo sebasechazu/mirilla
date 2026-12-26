@@ -1,0 +1,57 @@
+{
+  "Name": "Mirilla",
+  "Version": "0.1.0.0",
+  "Author": "sebasechazu",
+  "Description": "Controlá Mirilla desde tu Stream Deck (grabar, transmitir, micrófono, escenas y repetición).",
+  "Category": "Mirilla",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "6.6"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Nodejs": {
+    "Version": "20",
+    "Debug": "enabled"
+  },
+  "ApplicationsToMonitor": {
+    "windows": ["mirilla.exe"]
+  },
+  "Actions": [
+    {
+      "UUID": "com.sebasechazu.mirilla.record",
+      "Name": "Grabar",
+      "Tooltip": "Empezar o terminar de grabar en Mirilla",
+      "States": [{ "Title": "Grabar" }, { "Title": "REC" }]
+    },
+    {
+      "UUID": "com.sebasechazu.mirilla.stream",
+      "Name": "Transmitir",
+      "Tooltip": "Empezar o terminar la transmisión en Mirilla",
+      "States": [{ "Title": "Vivo" }, { "Title": "EN VIVO" }]
+    },
+    {
+      "UUID": "com.sebasechazu.mirilla.mic",
+      "Name": "Micrófono",
+      "Tooltip": "Silenciar o activar el micrófono en Mirilla",
+      "States": [{ "Title": "Mic" }, { "Title": "Mudo" }]
+    },
+    {
+      "UUID": "com.sebasechazu.mirilla.scene",
+      "Name": "Escena",
+      "Tooltip": "Cambiar a una escena de Mirilla",
+      "States": [{ "Title": "Escena" }, { "Title": "Activa" }]
+    },
+    {
+      "UUID": "com.sebasechazu.mirilla.savereplay",
+      "Name": "Guardar repetición",
+      "Tooltip": "Guardar la repetición instantánea en Mirilla",
+      "States": [{ "Title": "Replay" }]
+    }
+  ]
+}
