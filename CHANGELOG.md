@@ -21,6 +21,9 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 - Confirmar el fin de transmisión en modo tirita muestra la ventana si estaba oculta o minimizada; el cartel no queda colgado si la transmisión se corta con la grabación activa.
 - Los avisos de estado repetidos vuelven a mostrarse tras 12 segundos, los errores de captura se conservan al terminar el guardado, y el diálogo de conflicto de transmisión explica el motivo real (códec, bitrate, CBR o fotogramas clave).
 - Si una actualización termina de descargarse mientras hay una sesión activa, queda lista para instalar al terminar.
+- Al recuperar una grabación interrumpida, los errores de lectura/permisos ahora avisan y conservan el pendiente; los archivos dañados avisan una sola vez.
+- Pasar a lienzo vertical conserva el recorte manual de la captura.
+- Los atajos globales escritos a mano en `settings.json` ya no aceptan letras sueltas ni `Shift+letra`, y se admite la tecla Menú.
 
 ## [0.1.2] - 2026-12-26
 

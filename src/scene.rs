@@ -656,7 +656,7 @@ impl Scene {
                 VerticalLayout::FitBlur => (Transform::default(), Fit::Contain, true),
                 VerticalLayout::SplitScreen => (Transform::at(0.0, 0.0, 1.0, 0.5), Fit::Fill, false),
             };
-            item.transform = Transform { opacity: item.transform.opacity, ..transform };
+            item.transform = Transform { opacity: item.transform.opacity, crop: item.transform.crop, ..transform };
             if let Some(c) = item.kind.capture_mut() {
                 (c.fit, c.blur_fill, c.stretch_16_9) = (fit, blur, false);
             }
@@ -811,6 +811,10 @@ pub fn within_range(scenes: &mut Vec<Scene>, active: &mut usize) {
                 seen.insert(item.id);
             }
             item.transform = item.transform.clamped();
+            if let LayerKind::Webcam(w) = &mut item.kind {
+                w.place = w.place.clamped();
+                w.fill = w.fill.map(Transform::clamped);
+            }
         }
     }
     *active = (*active).min(scenes.len() - 1);

@@ -537,6 +537,14 @@ impl StreamConfig {
         Destination::ALL.into_iter().filter(|&to| self.streams_to(to)).collect()
     }
 
+    fn next_extra_id(&self) -> u64 {
+        let max = self.extra_targets.iter().map(|t| t.id).max().unwrap_or(0);
+        if let Some(id) = max.checked_add(1) {
+            return id;
+        }
+        (1..=u64::MAX).find(|id| !self.extra_targets.iter().any(|t| t.id == *id)).unwrap_or(1)
+    }
+
     /// Makes `to` have a target of its own, unticked, with the key it had when it was the main one.
     fn ensure(&mut self, to: Destination) {
         if to.is(self.service) || self.extra_of(to).is_some() {
@@ -546,8 +554,12 @@ impl StreamConfig {
         let saved = services.filter_map(|s| self.profiles.get(s.storage_key()).map(|p| (s, p.clone()))).find(|(_, p)| !p.key.is_empty());
         let (service, saved) = saved.unwrap_or_else(|| (to.service(), SavedStreamTarget::default()));
         let server = if saved.server.trim().is_empty() { service.default_server().unwrap_or("").to_owned() } else { saved.server };
-        let id = self.extra_targets.iter().map(|t| t.id).max().unwrap_or(0) + 1;
+        let id = self.next_extra_id();
         // Before the second accounts, so that it is the one found.
+        if self.extra_targets.len() >= MAX_EXTRA_TARGETS {
+            // Keep the reserved destination slot without pushing past MAX_EXTRA_TARGETS.
+            self.extra_targets.pop();
+        }
         self.extra_targets.insert(0, ExtraStreamTarget { id, name: String::new(), enabled: false, service, server, key: saved.key });
     }
 
@@ -640,7 +652,7 @@ impl StreamConfig {
         if self.extra_targets.len() >= MAX_EXTRA_TARGETS {
             return false;
         }
-        let id = self.extra_targets.iter().map(|t| t.id).max().unwrap_or(0) + 1;
+        let id = self.next_extra_id();
         self.extra_targets.push(ExtraStreamTarget { id, ..ExtraStreamTarget::default() });
         true
     }
@@ -659,13 +671,15 @@ impl StreamConfig {
         self.delay_secs = self.delay_secs.clamp(*DELAY_RANGE.start(), *DELAY_RANGE.end());
         self.extra_targets.truncate(MAX_EXTRA_TARGETS);
         let mut seen = Vec::new();
-        let mut next = self.extra_targets.iter().map(|t| t.id).max().unwrap_or(0);
-        for target in &mut self.extra_targets {
-            if target.id == 0 || seen.contains(&target.id) {
-                next += 1;
-                target.id = next;
+        for i in 0..self.extra_targets.len() {
+            let id = self.extra_targets[i].id;
+            if id == 0 || seen.contains(&id) {
+                let fresh = (1..=u64::MAX).find(|cand| !seen.contains(cand) && !self.extra_targets.iter().any(|t| t.id == *cand)).unwrap_or(1);
+                self.extra_targets[i].id = fresh;
+                seen.push(fresh);
+            } else {
+                seen.push(id);
             }
-            seen.push(target.id);
         }
     }
 

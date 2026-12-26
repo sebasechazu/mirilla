@@ -41,10 +41,14 @@ impl Place {
     const MIN_WIDTH: f32 = 0.05;
 
     /// Within 0–1 (a hand-edited file may say anything).
-    fn within(self) -> Self {
+    pub(crate) fn clamped(self) -> Self {
         let unit = |v: f32, default: f32| if v.is_finite() { v.clamp(0.0, 1.0) } else { default };
         let width = if self.width.is_finite() { self.width.clamp(Self::MIN_WIDTH, 1.0) } else { 0.3 };
         Self { x: unit(self.x, 1.0), y: unit(self.y, 1.0), width }
+    }
+
+    fn within(self) -> Self {
+        self.clamped()
     }
 
     /// The place of an overlay drawn at `left`, `top`, `width` × `height` pixels on `picture`
@@ -117,9 +121,9 @@ pub fn overlay_rect(picture: (u32, u32), camera: (u32, u32), place: Place) -> Pi
         h = max_h;
     }
     let (w, h) = ((w & !1).max(2), (h & !1).max(2));
-    let room = |size: u32, side: u32, at: f32| (size.saturating_sub(side + 2 * margin) as f32 * at) as u32;
-    let x = (margin + room(picture.0, w, place.x)).min(picture.0.saturating_sub(w));
-    let y = (margin + room(picture.1, h, place.y)).min(picture.1.saturating_sub(h));
+    let room = |size: u32, side: u32, at: f32| (size.saturating_sub(side.saturating_add(2 * margin)) as f32 * at) as u32;
+    let x = margin.saturating_add(room(picture.0, w, place.x)).min(picture.0.saturating_sub(w));
+    let y = margin.saturating_add(room(picture.1, h, place.y)).min(picture.1.saturating_sub(h));
     (x, y, w, h)
 }
 

@@ -630,7 +630,28 @@ impl App {
             }
             // Another Mirilla is still writing it: kept, in case that one stops before finishing it.
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => self.config.last_recording = Some(path),
-            _ => {}
+            // File deleted by the user: nothing left to recover or report.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            // Damaged beyond repair: warn once without restoring, so the notice does not loop every start.
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::InvalidData | std::io::ErrorKind::UnexpectedEof) => {
+                let shown = crate::platform::sys::display_path(&path);
+                self.set_status(
+                    tr!("No se pudo recuperar la grabación '{}': {}", "Could not recover recording '{}': {}", shown.display(), e),
+                    None,
+                    true,
+                );
+            }
+            // Other I/O errors (permissions, temporary lock): restore pending and tell the user.
+            Err(e) => {
+                let shown = crate::platform::sys::display_path(&path);
+                self.config.last_recording = Some(path);
+                self.set_status(
+                    tr!("No se pudo recuperar la grabación '{}': {}", "Could not recover recording '{}': {}", shown.display(), e),
+                    None,
+                    true,
+                );
+            }
+            Ok(false) => {}
         }
     }
 
