@@ -12,7 +12,7 @@ use super::theme::*;
 use super::widgets::{check, combo, icon_button, number, select, text_field};
 use super::{Action, App, hotkey_actions};
 use crate::audio::Device;
-use crate::config::{Config, DELAY_RANGE, Destination, HOTKEY_ACTIONS, MAX_EXTRA_TARGETS, Quality, RateControl, SECONDS_MOVE_UP};
+use crate::config::{Config, DELAY_RANGE, Destination, HOTKEY_ACTIONS, MAX_EXTRA_TARGETS, Quality, RateControl};
 use crate::hotkeys;
 use crate::i18n::{Language, tr};
 use crate::twitch::SignIn;
@@ -282,13 +282,20 @@ impl App {
         });
         mark(ui, &mut c.minimize_to_tray, tr!("Minimizar a la bandeja", "Minimize to the tray"));
         mark(ui, &mut c.notifications, tr!("Mostrar notificaciones", "Show notifications"));
+        mark(ui, &mut c.chat_sound, tr!("Sonido al entrar un mensaje de chat", "Play a sound on new chat messages")).on_hover_text(tr!(
+            "Suena solo para vos y no sale en la grabación ni en la transmisión.",
+            "Only you hear it; it stays out of recordings and streams."
+        ));
         mark(ui, &mut c.confirm_stream_start, tr!("Preguntar antes de empezar a transmitir", "Ask before going live"));
         mark(ui, &mut c.confirm_stream_stop, tr!("Preguntar antes de terminar la transmisión", "Ask before ending the stream"));
-        mark(ui, &mut c.auto_record_when_streaming, tr!("Grabar también al transmitir", "Record too while streaming"));
         ui.add_enabled_ui(c.auto_record_when_streaming, |ui| {
             mark(ui, &mut c.keep_recording_when_stream_stops, tr!("Seguir grabando al cortar la transmisión", "Keep recording when the stream ends"));
         });
         mark(ui, &mut c.check_updates, tr!("Buscar versiones nuevas al abrir", "Check for new versions at startup"));
+        mark(ui, &mut c.stream_deck, tr!("Permitir control local (Stream Deck)", "Allow local control (Stream Deck)")).on_hover_text(tr!(
+            "Abre el canal local \\\\.\\pipe\\mirilla-control solo para tu usuario de Windows (sin red).",
+            "Opens the local named pipe \\\\.\\pipe\\mirilla-control for your Windows user only (no network)."
+        ));
     }
 
     fn stream_page(&mut self, ui: &mut egui::Ui, dialog: &mut SettingsDialog, locked: bool) {
@@ -297,6 +304,8 @@ impl App {
             ui.add_enabled_ui(!locked, |ui| destination_rows(ui, c, n, to, shown_keys));
             if to == Destination::Twitch {
                 self.twitch_rows(ui, c);
+            } else if to == Destination::YouTube {
+                self.youtube_rows(ui, c);
             }
         }
         ui.add_enabled_ui(!locked, |ui| connection_rows(ui, c, shown_keys));
@@ -392,6 +401,84 @@ impl App {
         if connect {
             self.config.twitch.client_id.clone_from(&c.twitch.client_id);
             self.connect_twitch(ui.ctx());
+        }
+    }
+
+    /// El chat de YouTube, leído con OAuth de escritorio (`youtube.readonly`).
+    fn youtube_rows(&mut self, ui: &mut egui::Ui, c: &mut Config) {
+        use crate::youtube::YouTubeSignIn;
+        let k = scale(ui);
+        let title = tr!("Chat de YouTube", "YouTube chat");
+        if c.youtube.has_credentials() {
+            let leave = setting(ui, title, |ui, width| {
+                let leave = tr!("Desconectar", "Disconnect");
+                let room = width - small_button_width(ui, leave) - 8.0 * k;
+                let who = if c.youtube.channel_title.is_empty() { &c.youtube.channel_id } else { &c.youtube.channel_title };
+                let text = tr!("Conectado como {}", "Connected as {}", who);
+                ui.scope(|ui| {
+                    ui.set_max_width(room);
+                    ui.add(egui::Label::new(RichText::new(text).color(GREEN)).truncate());
+                });
+                small_button(ui, leave).clicked()
+            });
+            if leave {
+                self.disconnect_youtube();
+                c.youtube.sign_out();
+            }
+            return;
+        }
+        let state = self.youtube_state.sign_in.clone();
+        if state == YouTubeSignIn::Waiting {
+            let cancel = setting(ui, title, |ui, _| {
+                ui.label(RichText::new(tr!("Esperando al navegador…", "Waiting for browser…")).color(ACCENT));
+                small_button(ui, tr!("Cancelar", "Cancel")).clicked()
+            });
+            aside(
+                ui,
+                tr!(
+                    "Se abrió Google en tu navegador. Aceptá el permiso de solo lectura y volvé a Mirilla.",
+                    "Google opened in your browser. Accept the read-only permission and return to Mirilla."
+                ),
+                false,
+            );
+            if cancel {
+                self.cancel_youtube();
+            }
+            return;
+        }
+        let has_id = !c.youtube.client_id.trim().is_empty();
+        let connect = setting(ui, title, |ui, _| {
+            let text = match &state {
+                YouTubeSignIn::Failed(_) => tr!("Reintentar", "Try again"),
+                _ => tr!("Conectar", "Connect"),
+            };
+            ui.add_enabled_ui(has_id, |ui| small_button(ui, text)).inner.clicked()
+        });
+        if let YouTubeSignIn::Failed(text) = &state {
+            aside(ui, text, true);
+        } else if !has_id {
+            aside(
+                ui,
+                tr!(
+                    "Para leer el chat de YouTube, pegá tu ID de cliente OAuth de escritorio en Avanzado.",
+                    "To read YouTube chat, paste your desktop OAuth client ID in Advanced."
+                ),
+                false,
+            );
+        } else {
+            aside(
+                ui,
+                tr!(
+                    "Se abre Google en tu navegador con permiso de solo lectura. Mirilla no escribe en el chat.",
+                    "Google opens in your browser with read-only access. Mirilla does not write in chat."
+                ),
+                false,
+            );
+        }
+        if connect {
+            self.config.youtube.client_id.clone_from(&c.youtube.client_id);
+            self.config.youtube.client_secret.clone_from(&c.youtube.client_secret);
+            self.connect_youtube(ui.ctx());
         }
     }
 
@@ -513,9 +600,9 @@ fn destination_rows(ui: &mut egui::Ui, c: &mut Config, n: usize, to: Destination
 }
 
 /// Con qué se transmite, igual para todos los destinos.
-fn connection_rows(ui: &mut egui::Ui, c: &mut Config, shown_keys: &[bool; 2]) {
+fn connection_rows(ui: &mut egui::Ui, c: &mut Config, _shown_keys: &[bool; 2]) {
     heading(ui, tr!("Video y conexión", "Video and connection"));
-    output_ui::encoder_row(ui, c, "stream_video_encoder");
+    output_ui::encoder_row_for_codec(ui, c, "stream_video_encoder", crate::config::VideoCodec::H264);
     mark(ui, &mut c.stream.auto_reconnect, tr!("Reconectar si se corta", "Reconnect if it drops"));
     advanced(ui, SettingsPage::Stream, |ui| {
         setting(ui, tr!("Bitrate de video", "Video bitrate"), |ui, _| {
@@ -563,12 +650,26 @@ fn connection_rows(ui: &mut egui::Ui, c: &mut Config, shown_keys: &[bool; 2]) {
                 "Only if you registered an application of your own at Twitch. To change it, disconnect the account first."
             ));
         });
-        second_accounts(ui, c, shown_keys.iter().any(|&shown| shown));
+        setting(ui, tr!("ID propio de YouTube", "Your YouTube OAuth ID"), |ui, width| {
+            let free = !c.youtube.has_credentials();
+            text_field(ui, &mut c.youtube.client_id, width, "…apps.googleusercontent.com", |edit| edit.interactive(free)).on_hover_text(tr!(
+                "ID de cliente OAuth de escritorio de Google Cloud para leer el chat de YouTube.",
+                "Google Cloud desktop OAuth client ID for reading YouTube Live chat."
+            ));
+        });
+        setting(ui, tr!("Secreto de YouTube (opcional)", "YouTube OAuth secret (optional)"), |ui, width| {
+            let free = !c.youtube.has_credentials();
+            text_field(ui, &mut c.youtube.client_secret, width, "", |edit| edit.password(true).interactive(free)).on_hover_text(tr!(
+                "Solo si tu cliente de escritorio de Google Cloud lo exige al pedir el token.",
+                "Only if your Google Cloud desktop client requires it during token exchange."
+            ));
+        });
+        second_accounts(ui, c);
     });
 }
 
 /// Otras cuentas de Twitch o YouTube a donde va lo mismo, además de las dos de arriba.
-fn second_accounts(ui: &mut egui::Ui, c: &mut Config, show_keys: bool) {
+fn second_accounts(ui: &mut egui::Ui, c: &mut Config) {
     let k = scale(ui);
     c.stream.ensure_destinations();
     // La primera de cada lugar es la de arriba.
@@ -587,9 +688,18 @@ fn second_accounts(ui: &mut egui::Ui, c: &mut Config, show_keys: bool) {
                 if to != before {
                     let service = Destination::ALL[to].service();
                     (target.service, target.server) = (service, service.default_server().unwrap_or("").to_owned());
+                    target.key.clear();
                 }
-                let width = (ui.available_width() - 52.0 * k).max(0.0);
-                text_field(ui, &mut target.key, width, tr!("Clave", "Key"), |edit| edit.password(!show_keys));
+                let show_id = ui.scope_id().with(("show_extra_key", target.id));
+                let mut show = ui.data(|d| d.get_temp::<bool>(show_id).unwrap_or(false));
+                let toggle = if show { tr!("Ocultar", "Hide") } else { tr!("Mostrar", "Show") };
+                let toggle_w = small_button_width(ui, toggle);
+                let width = (ui.available_width() - 52.0 * k - toggle_w - 8.0 * k).max(0.0);
+                text_field(ui, &mut target.key, width, tr!("Clave", "Key"), |edit| edit.password(!show));
+                if small_button(ui, toggle).clicked() {
+                    show = !show;
+                    ui.data_mut(|d| d.insert_temp(show_id, show));
+                }
                 if icon_button(ui, Icon::Close, false, true, tr!("Quitar", "Remove")).clicked() {
                     remove = Some(n);
                 }
@@ -669,7 +779,7 @@ fn hotkeys_page(ui: &mut egui::Ui, dialog: &mut SettingsDialog) {
     let mut slots = c.hotkeys.slots_mut();
     // A second combination moves up when the first is cleared, or taken by another action.
     for (i, [first, second]) in slots.iter_mut().enumerate() {
-        if SECONDS_MOVE_UP && first.is_none() && second.is_some() && !matches!(*capturing, Some(row) if row % HOTKEY_ACTIONS == i) {
+        if first.is_none() && second.is_some() && !matches!(*capturing, Some(row) if row % HOTKEY_ACTIONS == i) {
             **first = second.take();
         }
     }

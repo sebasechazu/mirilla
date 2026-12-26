@@ -157,8 +157,6 @@ pub struct Shared {
     pub outputs: Arc<Mutex<Outputs>>,
     /// Canvas size and encoded size, known once the encoder exists.
     pub sizes: Mutex<Option<(Size, Size)>>,
-    /// The size the recording was set up for, known once the encoder exists.
-    pub recorded_area: Mutex<Option<(u32, u32)>>,
     /// The size of the capture's pictures, once one has arrived.
     capture_size: Mutex<Option<Size>>,
     /// The canvas and its compositor, once there is something to draw.
@@ -183,7 +181,6 @@ impl Shared {
             encoder: Mutex::new(None),
             outputs: Arc::default(),
             sizes: Mutex::new(None),
-            recorded_area: Mutex::new(None),
             capture_size: Mutex::new(None),
             stage: Mutex::new(None),
             composition: Mutex::new(composition),
@@ -222,8 +219,6 @@ impl Shared {
             None => device,
         };
         let made = Arc::new(Stage::new(device, wanted)?);
-        // A session that records (or streams, or keeps a replay) shows "only while recording"
-        // motion blur.
         made.set_composition(composition.on_canvas(wanted));
         if let Some(frame) = self.camera.lock().unwrap().take() {
             made.push_camera(&frame);
@@ -264,7 +259,7 @@ impl Shared {
         )?;
         *self.encoder.lock().unwrap() = Some(created);
         *self.sizes.lock().unwrap() = Some((input, output));
-        *self.recorded_area.lock().unwrap() = Some(input);
+        self.encoder_ready.store(true, Ordering::Release);
         Ok(())
     }
 
@@ -287,11 +282,13 @@ impl Shared {
 
 struct Flags {
     shared: Arc<Shared>,
+    active: Arc<AtomicBool>,
 }
 
 /// What is done with each captured picture, whichever way it was captured: it goes to the stage.
 struct Sink {
     flags: Flags,
+    push_failures: u32,
 }
 
 /// Windows Graphics Capture's side of a capture.
@@ -394,6 +391,13 @@ fn capture_window(window: HWND, options: &WindowOptions, sink: Sink, stop: &Atom
         apartmentType: DQTAT_COM_NONE,
     };
     let controller = unsafe { CreateDispatcherQueueController(queue) }.map_err(|e| e.to_string())?;
+    struct QueueGuard<'a>(&'a DispatcherQueueController);
+    impl Drop for QueueGuard<'_> {
+        fn drop(&mut self) {
+            shut_down(self.0);
+        }
+    }
+    let _queue_guard = QueueGuard(&controller);
     // On the graphics card of the window's screen, which can duplicate it (a laptop with two).
     let monitor = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) };
     let (device, context) = match device_for(monitor.0 as isize) {
@@ -418,6 +422,9 @@ fn capture_window(window: HWND, options: &WindowOptions, sink: Sink, stop: &Atom
     });
     // Looks four times a second whether the window fills its screen.
     let timer = unsafe { SetTimer(None, 0, 250, None) };
+    if timer == 0 {
+        return Err("could not start fullscreen check timer".into());
+    }
     let mut started = Some(started);
     let mut no_duplication: NoDuplication = None;
     let result = loop {
@@ -482,7 +489,6 @@ fn capture_window(window: HWND, options: &WindowOptions, sink: Sink, stop: &Atom
     unsafe {
         let _ = KillTimer(None, timer);
     }
-    shut_down(&controller);
     result
 }
 
@@ -633,11 +639,14 @@ fn click_through(window: HWND) -> bool {
 
 impl Sink {
     fn new(flags: Flags) -> Self {
-        Self { flags }
+        Self { flags, push_failures: 0 }
     }
 
     /// Hands a captured picture to the stage, making the stage and the encoder with the first one.
     fn frame(&mut self, device: &ID3D11Device, context: &ID3D11DeviceContext, texture: &ID3D11Texture2D) -> Result<(), BoxError> {
+        if !self.flags.active.load(Ordering::Acquire) {
+            return Ok(());
+        }
         let shared = self.flags.shared.clone();
         shared.frames.fetch_add(1, Ordering::Relaxed);
         let mut desc = D3D11_TEXTURE2D_DESC::default();
@@ -645,8 +654,15 @@ impl Sink {
         let size = (desc.Width, desc.Height);
         *shared.capture_size.lock().unwrap() = Some(size);
         let stage = shared.stage_for(device, Some(size))?;
-        // A picture that could not be copied over (a lost device) is skipped: the next one may be.
-        let _ = stage.push_capture(device, context, texture);
+        match stage.push_capture(device, context, texture) {
+            Ok(()) => self.push_failures = 0,
+            Err(e) => {
+                self.push_failures += 1;
+                if self.push_failures >= 30 {
+                    return Err(Box::new(e));
+                }
+            }
+        }
         shared.encoder_for(&stage)?;
         Ok(())
     }
@@ -810,7 +826,7 @@ impl Control {
 }
 
 pub struct Session {
-    control: Option<Control>,
+    control: Option<(Control, Arc<AtomicBool>)>,
     pub shared: Arc<Shared>,
     fps: u32,
     cursor: bool,
@@ -825,7 +841,7 @@ impl Session {
         let shared = Arc::new(Shared::new(repaint, setup, opts.composition.clone()));
         let mut session = Self { control: None, shared, fps: opts.fps, cursor: opts.cursor, source: opts.source, preview: None };
         match opts.source {
-            Some(source) => session.control = Some(start_capture(source, opts.fps, opts.cursor, &session.shared)?),
+            Some(source) => session.control = Some(start_capture(source, opts.fps, opts.cursor, &session.shared, true)?),
             // Nothing to wait for: the canvas, and the encoder, start now.
             None => session.without_capture()?,
         }
@@ -862,21 +878,67 @@ impl Session {
     /// file, the replay buffer and the stream going on: what changing scenes while recording or
     /// live does. The old capture's last picture goes at once.
     pub fn switch_source(&mut self, source: Option<SourceId>, cursor: bool) -> Result<(), String> {
-        if let Some(control) = self.control.take() {
-            let _ = control.stop();
-        }
-        *self.shared.capture_size.lock().unwrap() = None;
-        if let Some(stage) = self.shared.stage.lock().unwrap().clone() {
-            stage.clear_capture();
-        }
-        self.cursor = cursor;
-        self.source = source;
+        let (old_source, old_cursor) = (self.source, self.cursor);
+        let clear = || {
+            *self.shared.capture_size.lock().unwrap() = None;
+            if let Some(stage) = self.shared.stage.lock().unwrap().clone() {
+                stage.clear_capture();
+            }
+        };
+        let same_monitor = matches!((old_source, source), (Some(SourceId::Monitor(a)), Some(SourceId::Monitor(b))) if a == b);
         match source {
-            Some(source) => {
-                self.control = Some(start_capture(source, self.fps, cursor, &self.shared)?);
+            Some(new_source) if same_monitor => {
+                // Windows refuses two Desktop Duplications on the same monitor: stop old first.
+                if let Some((control, active)) = self.control.take() {
+                    active.store(false, Ordering::Release);
+                    let _ = control.stop();
+                }
+                clear();
+                match start_capture(new_source, self.fps, cursor, &self.shared, true) {
+                    Ok(started) => {
+                        self.control = Some(started);
+                        self.cursor = cursor;
+                        self.source = Some(new_source);
+                        Ok(())
+                    }
+                    Err(e) => {
+                        if let Some(prev) = old_source
+                            && let Ok(restored) = start_capture(prev, self.fps, old_cursor, &self.shared, true)
+                        {
+                            self.control = Some(restored);
+                        }
+                        Err(e)
+                    }
+                }
+            }
+            Some(new_source) => {
+                // Start the new capture inactive so it never draws alongside the old one.
+                let (new_control, new_active) = start_capture(new_source, self.fps, cursor, &self.shared, false)?;
+                if new_control.is_finished() {
+                    let err = new_control.stop().err().unwrap_or_else(|| tr!("la ventana se cerró", "the window was closed").to_owned());
+                    return Err(err);
+                }
+                if let Some((old_control, old_active)) = self.control.take() {
+                    old_active.store(false, Ordering::Release);
+                    let _ = old_control.stop();
+                }
+                clear();
+                new_active.store(true, Ordering::Release);
+                self.control = Some((new_control, new_active));
+                self.cursor = cursor;
+                self.source = Some(new_source);
                 Ok(())
             }
-            None => self.without_capture(),
+            None => {
+                if let Some((control, active)) = self.control.take() {
+                    active.store(false, Ordering::Release);
+                    let _ = control.stop();
+                }
+                clear();
+                self.cursor = cursor;
+                self.source = None;
+                self.without_capture()
+            }
         }
     }
 
@@ -907,20 +969,18 @@ impl Session {
     }
 
 
-    /// The capture thread exited (source closed or handler error); a scene without a capture
-    /// never ends so.
+    /// The capture thread exited (source closed or handler error), or switching failed leaving no
+    /// capture while one was expected; a scene without a capture never ends so.
     pub fn is_finished(&self) -> bool {
-        self.control.as_ref().is_some_and(Control::is_finished)
+        match &self.control {
+            Some((control, _)) => control.is_finished(),
+            None => self.source.is_some(),
+        }
     }
 
     /// Size of what the preview shows: the canvas, once there is one.
     pub fn source_size(&self) -> Option<(u32, u32)> {
         self.canvas_size()
-    }
-
-    /// The size the recording was set up for, once its encoder exists.
-    pub fn recorded_area(&self) -> Option<(u32, u32)> {
-        *self.shared.recorded_area.lock().unwrap()
     }
 
     /// The canvas as RGBA pixels, every layer on it: (width, height, pixels).
@@ -932,18 +992,15 @@ impl Session {
         stage.snapshot().map_err(|e| e.to_string())
     }
 
-    /// The preview is made from the canvas on its own clock: it shows a still canvas again by
-    /// itself once the window is shown.
-    pub fn refresh_preview_if_needed(&self) {}
-
     /// Stops capturing and hands back the encoder (if recording) so it can be finalized.
     /// The error is whatever made the capture thread exit, if anything.
     pub fn stop(mut self) -> (Option<Encoder>, Option<String>) {
         let mut error = None;
-        if let Some(control) = self.control.take()
-            && let Err(e) = control.stop()
-        {
-            error = Some(e);
+        if let Some((control, active)) = self.control.take() {
+            active.store(false, Ordering::Release);
+            if let Err(e) = control.stop() {
+                error = Some(e);
+            }
         }
         self.stop_preview();
         (self.shared.encoder.lock().unwrap().take(), error)
@@ -959,7 +1016,8 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        if let Some(control) = self.control.take() {
+        if let Some((control, active)) = self.control.take() {
+            active.store(false, Ordering::Release);
             let _ = control.stop();
         }
         self.stop_preview();
@@ -969,10 +1027,11 @@ impl Drop for Session {
 /// Starts capturing `source`. A screen is duplicated, as OBS Studio does: Windows Graphics
 /// Capture shows a game in exclusive full screen as one frozen picture. It is used where
 /// duplication cannot start.
-fn start_capture(source: SourceId, fps: u32, cursor: bool, shared: &Arc<Shared>) -> Result<Control, String> {
+fn start_capture(source: SourceId, fps: u32, cursor: bool, shared: &Arc<Shared>, initially_active: bool) -> Result<(Control, Arc<AtomicBool>), String> {
     let interval = update_interval(fps);
+    let active = Arc::new(AtomicBool::new(initially_active));
     if let SourceId::Monitor(monitor) = source {
-        let mut sink = Sink::new(Flags { shared: shared.clone() });
+        let mut sink = Sink::new(Flags { shared: shared.clone(), active: active.clone() });
         let on_frame = Box::new(move |device: &_, context: &_, texture: &_| sink.frame(device, context, texture));
         let repaint = shared.repaint.clone();
         let on_end = Box::new(move || {
@@ -981,19 +1040,19 @@ fn start_capture(source: SourceId, fps: u32, cursor: bool, shared: &Arc<Shared>)
             }
         });
         if let Ok(d) = Duplication::start(monitor, fps, cursor, on_frame, on_end) {
-            return Ok(Control::Duplication(d));
+            return Ok((Control::Duplication(d), active));
         }
     }
     if let SourceId::Window(window) = source {
         let options = WindowOptions { fps, cursor, interval };
-        return Ok(Control::Window(WindowCapture::start(window, options, Flags { shared: shared.clone() })?));
+        return Ok((Control::Window(WindowCapture::start(window, options, Flags { shared: shared.clone(), active: active.clone() })?), active));
     }
-    let control = match start_with_border(source, interval, cursor, shared, DrawBorderSettings::WithoutBorder) {
+    let control = match start_with_border(source, interval, cursor, shared, active.clone(), DrawBorderSettings::WithoutBorder) {
         Ok(c) => c,
         // Borderless capture needs Windows 11; fall back to the default border.
-        Err(_) => start_with_border(source, interval, cursor, shared, DrawBorderSettings::Default)?,
+        Err(_) => start_with_border(source, interval, cursor, shared, active.clone(), DrawBorderSettings::Default)?,
     };
-    Ok(Control::Wgc(control))
+    Ok((Control::Wgc(control), active))
 }
 
 /// Windows Graphics Capture of a screen that cannot be duplicated.
@@ -1002,6 +1061,7 @@ fn start_with_border(
     interval: MinimumUpdateIntervalSettings,
     cursor: bool,
     shared: &Arc<Shared>,
+    active: Arc<AtomicBool>,
     border: DrawBorderSettings,
 ) -> Result<CaptureControl<Handler, BoxError>, String> {
     let SourceId::Monitor(monitor) = source else { unreachable!("windows are captured by WindowCapture") };
@@ -1014,7 +1074,7 @@ fn start_with_border(
         interval,
         DirtyRegionSettings::Default,
         ColorFormat::Bgra8,
-        Flags { shared: shared.clone() },
+        Flags { shared: shared.clone(), active },
     ))
     .map_err(|e| e.to_string())
 }
@@ -1087,11 +1147,8 @@ mod tests {
         let record = record.then(|| RecordConfig {
             quality: crate::config::Quality::Low,
             resolution: crate::config::Resolution::Native,
-            stretch_16_9: false,
             audio: false,
             audio_tracks: 1,
-            region: None,
-            overlay: None,
             bitrate_override: None,
             cbr: false,
             keyframe_secs: 2,
@@ -1122,7 +1179,7 @@ mod tests {
             return eprintln!("skipped, no D3D11 device");
         };
         let shared = Arc::new(Shared::new(None, setup(false, CanvasSetup::FromSource), Composition::capture_only((1, 1), None, false, None)));
-        let mut sink = Sink::new(Flags { shared: shared.clone() });
+        let mut sink = Sink::new(Flags { shared: shared.clone(), active: Arc::new(AtomicBool::new(true)) });
         let stop = Arc::new(AtomicBool::new(false));
         let preview = thread::spawn({
             let (shared, stop) = (shared.clone(), stop.clone());
@@ -1157,7 +1214,7 @@ mod tests {
             return eprintln!("skipped, no D3D11 device");
         };
         let shared = Arc::new(Shared::new(None, setup(true, CanvasSetup::Fixed { size: (320, 568), scale: false }), Composition::capture_only((1, 1), None, false, None)));
-        let mut sink = Sink::new(Flags { shared: shared.clone() });
+        let mut sink = Sink::new(Flags { shared: shared.clone(), active: Arc::new(AtomicBool::new(true)) });
         if let Err(e) = sink.frame(&device, &context, &solid(&device, (640, 360), [0, 0, 255, 255])) {
             return eprintln!("skipped, no encoder here: {e}");
         }

@@ -5,6 +5,47 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 [cambios.md](cambios.md), y las versiones de RustKam, el proyecto del que parte el código, en
 [su historial](docs/historial-rustkam.md).
 
+## [0.1.3] - 2026-12-26
+
+### Cambios
+
+- **Pantalla grande en tarjetas**: `Escena`, `Fuentes`, `Audio` y `Destinos / Calidad / Acciones` quedan separados en tarjetas con altura acotada; las escenas se desplazan en una sola fila horizontal, las fuentes muestran ícono por tipo y acento amarillo al seleccionarse (sin el texto «Se ve» repetido ni el deslizador «Tamaño»), el audio tiene scroll propio con el menú «+» abriendo hacia arriba, y «Grabar también» pasa junto a «Solo grabar».
+- **Píldora única de avisos y errores en el encabezado**: los avisos y errores se agrupan en un desplegable flotante que se puede descartar sin empujar la vista previa.
+- **Aviso compacto de chat en la ventanita**: con el chat cerrado, los mensajes nuevos asoman en una línea compacta (`270×36 px`) durante 4 segundos (con 8 segundos de enfriamiento antes del siguiente); hacer clic abre el chat completo.
+- **Fuente nativa de Chat en pantalla**: nueva fuente «Chat en pantalla» (`LayerKind::Chat`) dibujada directamente por Mirilla (sin navegador) para mostrar los últimos mensajes del chat dentro del video.
+- **Sonido opcional al entrar un mensaje de chat**: configurable en Ajustes › General (apagado de fábrica), suena suave solo para vos y queda excluido de la grabación y de la transmisión.
+- **Chat de YouTube (solo lectura)**: conexión OAuth 2.0 de escritorio (loopback + PKCE S256, permiso `youtube.readonly`) desde Ajustes › Transmisión con ID de cliente propio en Avanzado; los mensajes se unifican en la ventanita (en coral `#ffb3a7`), disparan el toast/sonido y salen en la fuente «Chat en pantalla».
+- **Control local para Stream Deck**: nuevo ajuste «Permitir control local (Stream Deck)» en Ajustes › General (apagado de fábrica) que abre el *named pipe* local `\\.\pipe\mirilla-control` (sin red), acompañado del plugin inicial en TypeScript (`streamdeck-plugin/`) con 5 botones (grabar, transmitir, micrófono, escena y guardar repetición).
+- Se quitaron opciones repetidas: «Grabar también al transmitir» de Ajustes › General y «Vista previa» del menú «⋯» y del clic derecho.
+
+### Arreglos
+
+- Si una ventana con región elegida se achica y la región ya no cabe, se muestra en negro con aviso en lugar de exponer el resto de la ventana.
+- El lienzo horizontal ya no estira a 16:9 cuando se elige ajuste manual «Estirar» sin activar «Estirar a 16:9».
+- El bitrate propio de grabación ahora se guarda correctamente al aceptar Ajustes.
+- Con multipista apagado se oculta la fila «Pistas» y todos los canales activos entran en la pista 1.
+- Un campo inválido dentro de `stream`, `twitch`, `hotkeys` o `scenes` en `settings.json` ya no descarta el resto del objeto (claves, tokens o escenas).
+- Si `settings.json` no se puede leer al arrancar (por ejemplo, bloqueado), Mirilla avisa y evita sobrescribirlo con valores por defecto.
+- Cambiar de fuente en vivo ya no deja la sesión sin captura ni la corta cuando la ventana nueva ya se cerró; cambiar «Capturar el cursor» en el mismo monitor mantiene la duplicación de escritorio.
+- El bitrate adaptable ahora funciona también por debajo de 1000 kbps y cuando se empieza a transmitir sobre una grabación o repetición en curso.
+- Cambiar un atajo durante una sesión vuelve a registrarlo al cerrar Ajustes.
+- Confirmar el fin de transmisión en modo tirita muestra la ventana si estaba oculta o minimizada; el cartel no queda colgado si la transmisión se corta con la grabación activa.
+- Los avisos de estado repetidos vuelven a mostrarse tras 12 segundos, los errores de captura se conservan al terminar el guardado, y el diálogo de conflicto de transmisión explica el motivo real (códec, bitrate, CBR o fotogramas clave).
+- Si una actualización termina de descargarse mientras hay una sesión activa, queda lista para instalar al terminar.
+- Al recuperar una grabación interrumpida, los errores de lectura/permisos ahora avisan y conservan el pendiente; los archivos dañados avisan una sola vez.
+- Pasar a lienzo vertical conserva el recorte manual de la captura.
+- Los atajos globales escritos a mano en `settings.json` ya no aceptan letras sueltas ni `Shift+letra`, y se admite la tecla Menú.
+- Una cámara que deja de responder se apaga en un hilo aparte al cerrarla para no congelar la ventana, y ya no se reabre en bucle si solo entrega un cuadro.
+- Mejorada la recuperación de audio por defecto y del monitoreo al desenchufar dispositivos, el estado de la puerta de ruido en silencio y el puente de captura entre dos placas gráficas.
+- Twitch ahora renueva el token según `expires_in` con reintento progresivo, agrega timeouts en WebSocket y reintenta traspasos `session_reconnect` sin soltar la conexión anterior al primer fallo.
+- RTMP detecta todos los rechazos de publicación del servidor sin esperar timeout ni reintentar en bucle, y valida el límite de 24 bits en mensajes salientes.
+- Al fallar la creación de una parte nueva en grabaciones partidas se vuelca el audio retenido en orden; se evita audio fuera de orden tras pausar y reanudar rápido y se acota la espera de keyframe.
+- Si una actualización automática no llega a instalarse, Mirilla avisa al volver a abrirse en vez de borrar el instalador en silencio.
+- Pulido de interfaz: nombre unificado «Juego» en el mezclador y la ventana de filtros, estado de ocultamiento más claro en reposo, manijas de tamaño correctas en Texto y Alertas, codificadores H.264 en Transmisión, vista previa de nombre de archivo actualizada y «Mostrar» independiente por cuenta extra.
+- Al cambiar de plataforma en una cuenta extra se limpia la clave anterior; se validan todas las cuentas extra antes de salir al aire y las capas de imagen se recargan si el archivo cambia en disco.
+- El monitoreo de audio ahora aplica desfase, ducking y limitador igual que las pistas grabadas.
+- Abrir Ajustes o el menú de micrófonos enumera los dispositivos de audio en segundo plano para no trabar la interfaz.
+
 ## [0.1.2] - 2026-12-26
 
 ### Nuevo

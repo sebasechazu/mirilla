@@ -36,6 +36,10 @@ repara la última grabación si quedó cortada: lee y reescribe ese archivo, y p
 - **Actualizaciones:** consulta en GitHub las versiones de Mirilla (`sebasechazu/mirilla`). Al
   iniciar viene apagado. Una copia instalada puede descargar y ejecutar el instalador de Mirilla,
   solo si se lo pedís y después de comprobar su SHA-256.
+- **Control local (Stream Deck):** viene apagado de fábrica. Si lo activás en **Ajustes › General**,
+  Mirilla abre un *named pipe* local (`\\.\pipe\mirilla-control`) con `PIPE_REJECT_REMOTE_CLIENTS`
+  para recibir comandos básicos (grabar, transmitir, micrófono, escenas, repetición) y publicar su
+  estado en JSON. No abre ningún puerto de red ni acepta conexiones desde el navegador.
 
 ## Ocultar una ventana no es una protección
 

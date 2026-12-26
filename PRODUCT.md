@@ -39,18 +39,14 @@ El programa se dibuja como la maqueta. Cómo está hecho, y cómo compararlos, e
 
 ## El chat
 
-Es solo para leer. Se puede colapsar, y en ese caso una campanita sin sonido muestra cuántos mensajes nuevos
-entraron y se mueve con cada uno.
+Es solo para leer. Se puede colapsar: con el chat cerrado, una campanita muestra cuántos mensajes nuevos
+entraron, se mueve con cada uno y asoma un aviso compacto de 1 línea durante 4 segundos (con 8 segundos de pausa
+antes del siguiente). También se puede activar un sonido suave opcional en Ajustes (apagado de fábrica) que
+queda excluido de la grabación y de la transmisión, y sumar la fuente nativa **Chat en pantalla** al video.
 
 ### Cómo se conecta
 
-**Decidido:** el chat arranca por Twitch y el de YouTube se suma después. Transmitir a YouTube no cambia.
-
-El motivo es que Mirilla es para que la baje cualquiera, y el cupo de YouTube es para todo el programa.
-
-**Recomendación para YouTube, por definir:** sumarlo por la vía oficial y con la cuenta de cada
-usuario, y no ofrecerlo a todos hasta que Google dé más cupo. Si no lo da, queda mostrar la página de chat
-del propio YouTube, sin contador.
+**Implementado:** Twitch (OAuth Device Code + EventSub WebSocket) y YouTube (OAuth 2.0 de escritorio por loopback + PKCE S256, `youtube.readonly`, con ID propio en **Ajustes › Transmisión › Avanzado** para no compartir cuota global entre todos los usuarios). Ambos llegan al mismo chat en la ventanita y a la fuente **Chat en pantalla**.
 
 Lo que sigue se leyó en la documentación oficial el 24/12/2026. No se probó nada.
 

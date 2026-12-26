@@ -99,9 +99,11 @@ pub fn hide_new_windows(hide: bool) {
     use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::WindowsAndMessaging::{SetWindowsHookExW, WH_CBT};
     HIDE_NEW_WINDOWS.store(hide, Ordering::Release);
-    if hide && !HOOK_INSTALLED.replace(true) {
+    if hide && !HOOK_INSTALLED.get() {
         let thread = unsafe { GetCurrentThreadId() };
-        let _ = unsafe { SetWindowsHookExW(WH_CBT, Some(hide_created), None, thread) };
+        if unsafe { SetWindowsHookExW(WH_CBT, Some(hide_created), None, thread) }.is_ok() {
+            HOOK_INSTALLED.set(true);
+        }
     }
 }
 
@@ -217,8 +219,10 @@ pub fn place_overlay(window: isize, [x, y, w, h]: [i32; 4], parts: &[[i32; 4]], 
             CombineRgn(Some(shape), Some(shape), Some(part), RGN_OR);
             let _ = DeleteObject(part.into());
         }
-        // Windows se queda con la región: no hay que borrarla.
-        SetWindowRgn(hwnd, Some(shape), true);
+        // Windows se queda con la región solo si SetWindowRgn tiene éxito.
+        if SetWindowRgn(hwnd, Some(shape), true) == 0 {
+            let _ = DeleteObject(shape.into());
+        }
         let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, w, h, SWP_NOACTIVATE);
     }
 }

@@ -34,10 +34,11 @@ silenciar el micrófono.
 
 ## Descargar
 
-En la **[última versión](https://github.com/sebasechazu/mirilla/releases/latest)** hay dos archivos para elegir:
+En la **[última versión](https://github.com/sebasechazu/mirilla/releases/latest)** hay tres archivos para elegir:
 
 - **Instalador** (`.msi`, recomendado): se instala para tu usuario, sin permisos de administrador.
 - **Portable** (`.zip`): lo descomprimís y abrís `mirilla.exe`.
+- **Plugin de Stream Deck** (`.streamDeckPlugin`, opcional): se instala con doble clic en Elgato Stream Deck.
 
 Todavía no está firmada, así que Windows puede mostrar «Windows protegió su PC». Para abrirla, tocá **Más información** y
 después **Ejecutar de todas formas**.
@@ -51,10 +52,11 @@ después **Ejecutar de todas formas**.
   conexión no alcanza.
 - **Graba** en MP4 con H.264, HEVC o AV1, hasta 120 fps. Si se corta la luz, al volver a abrirla repara la última grabación.
 - **Repetición instantánea:** guarda los últimos segundos de lo que acaba de pasar.
-- **Escenas y fuentes:** pantalla, ventana o juego, cámara (con fondo verde), imágenes, texto y alertas de Twitch.
+- **Escenas y fuentes:** pantalla, ventana o juego, cámara (con fondo verde), imágenes, texto, alertas de Twitch y **chat en pantalla** nativo (sin navegador).
 - **Audio:** la PC, el micrófono y hasta 8 programas por separado, con reducción de ruido,
   ecualizador, compresor y varias pistas.
-- **Chat y alertas de Twitch** en la ventanita, sin abrir un navegador. También se elige la categoría del canal.
+- **Chat de Twitch y YouTube** en la ventanita, sin abrir un navegador: con el chat cerrado, los mensajes nuevos asoman en un aviso compacto de 1 línea y (si lo activás) un sonido suave que no sale en el video. En Twitch también trae alertas y selector de categoría.
+- **Stream Deck:** canal local opcional (`\\.\pipe\mirilla-control`, sin puertos de red) y plugin oficial en TypeScript para grabar, transmitir, silenciar el micrófono, cambiar de escena y guardar repeticiones.
 - **Probar mi PC:** mira tu placa y la subida que le digas, y te recomienda una calidad.
 
 Está en español e inglés.
@@ -96,13 +98,23 @@ Andan con el juego adelante y se cambian en **Ajustes › Atajos**.
 | `Ctrl+Alt+F` | Sacar una foto |
 | `Ctrl+Shift+1`, `2`, `3` | Cambiar de escena |
 
-## El chat de Twitch
+## El chat de Twitch y YouTube
 
+**Twitch:**
 1. En **Ajustes › Transmisión › Chat y alertas**, tocá **Conectar**. Se abre Twitch en tu navegador.
 2. Entrá con tu cuenta, fijate que el código sea el que muestra Mirilla y aceptá.
 3. En Ajustes queda «Conectado como» y tu usuario. Los mensajes y las alertas aparecen cuando transmitís a Twitch.
 
-El chat es solo para leer. El de YouTube todavía no está, aunque sí podés transmitir ahí.
+**YouTube (solo lectura):**
+1. En **Ajustes › Transmisión › Avanzado**, pegá tu **ID propio de YouTube** (cliente OAuth de escritorio de Google Cloud; y el secreto si tu proyecto lo exige).
+2. En **Ajustes › Transmisión › Chat de YouTube**, tocá **Conectar** y aceptá el permiso de solo lectura en el navegador.
+
+El chat es solo para leer y unifica los mensajes de ambas plataformas en la ventanita y en la fuente «Chat en pantalla».
+
+## Stream Deck
+
+1. En **Ajustes › General**, activá **Permitir control local (Stream Deck)**.
+2. Instalá el archivo `.streamDeckPlugin` de la [última versión](https://github.com/sebasechazu/mirilla/releases/latest) con doble clic (o compilalo desde [streamdeck-plugin/](streamdeck-plugin/README.md)).
 
 ## Qué falta probar
 
@@ -116,7 +128,7 @@ Si la usás en alguno de esos casos, [contanos cómo te fue](https://github.com/
 
 ## Tus datos
 
-Mirilla se conecta solo a donde transmitís, a Twitch si activás el chat, y a GitHub si buscás versiones nuevas. No junta
+Mirilla se conecta solo a donde transmitís, a Twitch y/o YouTube si activás sus chats, y a GitHub si buscás versiones nuevas. No junta
 estadísticas de uso. Las claves de transmisión se guardan cifradas en tu PC. Más detalles en [SECURITY.md](SECURITY.md).
 
 ## Por dentro

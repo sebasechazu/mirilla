@@ -88,6 +88,10 @@ pub(super) fn encoder_name(name: &str) -> &str {
 
 /// «Codificador», el mismo en Transmisión y en Grabación.
 pub(super) fn encoder_row(ui: &mut egui::Ui, c: &mut Config, id: &str) {
+    encoder_row_for_codec(ui, c, id, c.video_codec);
+}
+
+pub(super) fn encoder_row_for_codec(ui: &mut egui::Ui, c: &mut Config, id: &str, codec: VideoCodec) {
     let catalog = encoder_catalog(ui.ctx());
     let auto = tr!("Automático", "Automatic");
     let software = tr!("Procesador", "CPU");
@@ -104,7 +108,7 @@ pub(super) fn encoder_row(ui: &mut egui::Ui, c: &mut Config, id: &str) {
                     ui.label(RichText::new(tr!("Buscando codificadores…", "Looking for encoders…")).color(TEXT_SECONDARY));
                 }
                 Some(catalog) => {
-                    for encoder in catalog.encoders(c.video_codec, c.gpu_adapter).iter().filter(|e| e.hardware) {
+                    for encoder in catalog.encoders(codec, c.gpu_adapter).iter().filter(|e| e.hardware) {
                         ui.selectable_value(&mut c.video_encoder, EncoderPreference::Named(encoder.name.clone()), encoder_name(&encoder.name)).on_hover_text(&encoder.name);
                     }
                 }

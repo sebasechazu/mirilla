@@ -108,13 +108,28 @@ jobs:
           & '.\installer\test.ps1' -Msi $msi -UpgradeMsi $upgradeMsi
           Remove-Item $upgradeMsi -Force -ErrorAction SilentlyContinue
 
-      - name: Package portable ZIP and checksums
+      - name: Package portable ZIP, Stream Deck plugin and checksums
         run: |
           $ver = '${{ steps.meta.outputs.version }}'
           $zip = "release\mirilla-$ver-portable-windows-x64.zip"
           $msi = "release\mirilla-$ver-windows-x64.msi"
           Compress-Archive -Path 'dist\mirilla.exe','dist\LICENSE','dist\THIRD-PARTY-LICENSES.html' -DestinationPath $zip -Force
-          $sums = foreach ($file in @($msi, $zip)) {
+          Push-Location 'streamdeck-plugin'
+          npm install --no-audit --no-fund
+          npm run build
+          $stage = Join-Path $env:TEMP 'mirilla-sd-stage'
+          Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+          $pluginDir = Join-Path $stage 'com.sebasechazu.mirilla.sdPlugin'
+          Copy-Item 'com.sebasechazu.mirilla.sdPlugin' $pluginDir -Recurse -Force
+          npm prune --omit=dev --no-audit --no-fund
+          Copy-Item 'node_modules' (Join-Path $pluginDir 'node_modules') -Recurse -Force
+          Pop-Location
+          $sdZip = Join-Path (Resolve-Path 'release').Path "mirilla-$ver-streamdeck.zip"
+          $sdPkg = Join-Path (Resolve-Path 'release').Path "mirilla-$ver-streamdeck.streamDeckPlugin"
+          Compress-Archive -Path $pluginDir -DestinationPath $sdZip -Force
+          Move-Item $sdZip $sdPkg -Force
+          Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+          $sums = foreach ($file in @($msi, $zip, "release\mirilla-$ver-streamdeck.streamDeckPlugin")) {
             $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $(Split-Path $file -Leaf)"
           }
@@ -129,6 +144,7 @@ jobs:
           $ver = '${{ steps.meta.outputs.version }}'
           $msi = "release\mirilla-$ver-windows-x64.msi"
           $zip = "release\mirilla-$ver-portable-windows-x64.zip"
+          $sd = "release\mirilla-$ver-streamdeck.streamDeckPlugin"
           $sums = 'release\SHA256SUMS.txt'
           $checksumText = (Get-Content $sums -Raw).Trim()
           # Las notas son la sección de esta versión en CHANGELOG.md; si falta, las arma GitHub.
@@ -148,6 +164,7 @@ jobs:
 
           - **Instalador (recomendado):** ``mirilla-$ver-windows-x64.msi``. No pide permisos de administrador.
           - **Portable:** ``mirilla-$ver-portable-windows-x64.zip``. Se descomprime y se abre ``mirilla.exe``.
+          - **Plugin de Stream Deck (opcional):** ``mirilla-$ver-streamdeck.streamDeckPlugin``. Se instala con doble clic y se activa en **Ajustes › General**.
 
           ### SHA-256
 
@@ -157,4 +174,4 @@ jobs:
           "@
           $notesFile = Join-Path $env:TEMP 'release-notes.md'
           $notes | Set-Content -Path $notesFile -Encoding utf8
-          gh release create $tag $msi $zip $sums --target $env:GITHUB_SHA --latest --title "Mirilla $ver" --notes-file $notesFile
+          gh release create $tag $msi $zip $sd $sums --target $env:GITHUB_SHA --latest --title "Mirilla $ver" --notes-file $notesFile

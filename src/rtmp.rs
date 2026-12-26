@@ -1234,6 +1234,9 @@ impl RtmpSession {
     }
 
     fn send_chunked(&mut self, csid: u32, timestamp: u32, msg_type: u8, stream_id: u32, payload: &[u8]) -> io::Result<()> {
+        if payload.len() > 0x00FF_FFFF {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, format!("RTMP message exceeds 24-bit limit ({} bytes)", payload.len())));
+        }
         let ext_ts = timestamp >= 0x00FF_FFFF;
         let ts24 = if ext_ts { 0x00FF_FFFF } else { timestamp };
         let msg_len = payload.len() as u32;
@@ -1305,11 +1308,11 @@ impl RtmpSession {
                 return Err(ConnectError::Rejected(desc));
             }
             if name == "onStatus" {
-                let code = vals.get(3).and_then(|v| v.get("code")).and_then(Amf0Value::as_str).unwrap_or("");
+                let code = vals.iter().skip(2).find_map(|v| v.get("code").and_then(Amf0Value::as_str)).unwrap_or("");
                 if code == "NetStream.Publish.Start" {
                     return Ok(());
                 }
-                if code.contains("BadName") || code.contains("Failed") || code.contains("Rejected") || code.contains("Unauthorized") {
+                if is_fatal_status(code) || code.contains("Failed") {
                     let desc = extract_status_description(&vals).unwrap_or_else(|| code.to_owned());
                     return Err(ConnectError::Rejected(format!("Stream rejected ({code}): {desc}")));
                 }

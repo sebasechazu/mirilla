@@ -61,47 +61,59 @@ pub(super) fn column<R>(ui: &mut egui::Ui, id: &str, rect: Rect, add: impl FnOnc
     add(&mut child)
 }
 
-/// Un renglón con su nombre a la izquierda, como los de Transición, Tamaño y Calidad. `add` recibe el
-/// ancho que queda.
+/// Un renglón con su nombre a la izquierda, como los de Transición, Audio y Categoría. `add` recibe
+/// el ancho que queda.
 pub(super) fn labelled<R>(ui: &mut egui::Ui, name: &str, add: impl FnOnce(&mut egui::Ui, f32) -> R) -> R {
     let k = scale(ui);
-    ui.allocate_ui_with_layout(vec2(ui.available_width(), 48.0 * k), Layout::left_to_right(Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = 10.0 * k;
-        ui.set_min_height(48.0 * k);
-        let (rect, _) = ui.allocate_exact_size(vec2(88.0 * k, 44.0 * k), Sense::hover());
-        let galley = line(ui.painter(), name, egui::TextStyle::Body.resolve(ui.style()), TEXT, rect.width());
-        ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, TEXT);
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 38.0 * k), Layout::left_to_right(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = 8.0 * k;
+        ui.set_min_height(38.0 * k);
+        let (rect, _) = ui.allocate_exact_size(vec2(78.0 * k, 34.0 * k), Sense::hover());
+        let galley = line(ui.painter(), name, FontId::proportional(14.5 * k), TEXT_SECONDARY, rect.width());
+        ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, TEXT_SECONDARY);
         let rest = ui.available_width();
         add(ui, rest)
     })
     .inner
 }
 
-/// El título de una parte, con lo que `add` ponga a su derecha.
+/// El título de una tarjeta, con lo que `add` ponga a su derecha.
 pub(super) fn title_row<R>(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let k = scale(ui);
-    ui.allocate_ui_with_layout(vec2(ui.available_width(), 44.0 * k), Layout::left_to_right(Align::Center), |ui| {
-        ui.set_min_height(44.0 * k);
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0 * k), Layout::left_to_right(Align::Center), |ui| {
+        ui.set_min_height(34.0 * k);
         ui.spacing_mut().item_spacing.x = 4.0 * k;
-        ui.label(bold(title).size(18.0 * k));
-        ui.add_space(6.0 * k);
+        ui.label(bold(title).size(15.5 * k).color(TEXT_SECONDARY));
+        ui.add_space(4.0 * k);
         add(ui)
     })
     .inner
 }
 
-/// La raya entre dos partes de la columna derecha.
-pub(super) fn part_line(ui: &mut egui::Ui) {
+/// Una tarjeta interior de la pantalla grande (Escena, Fuentes, Audio o Salida).
+pub(super) fn panel_card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let k = scale(ui);
-    ui.add_space(14.0 * k);
-    let y = ui.cursor().min.y.round() + 0.5;
-    ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, LINE));
-    ui.add_space(8.0 * k);
+    egui::Frame::new()
+        .fill(PANEL_CARD)
+        .stroke(Stroke::new(1.0, PANEL_BORDER))
+        .corner_radius(whole(12.0 * k))
+        .inner_margin(egui::Margin::symmetric(whole(12.0 * k) as i8, whole(8.0 * k) as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui)
+        })
+        .inner
 }
 
-/// Un aviso en amarillo, en los renglones que haga falta.
-pub(super) fn notice(ui: &mut egui::Ui, text: &str) -> egui::Response {
-    ui.add(egui::Label::new(RichText::new(text).small().color(ACCENT)).wrap())
+/// Un aviso o error que se muestra en la píldora del encabezado.
+struct HeaderNotice {
+    key: String,
+    error: bool,
+    text: String,
+}
+
+fn dismissed_notices_id() -> egui::Id {
+    egui::Id::unique("mirilla dismissed header notices")
 }
 
 impl App {
@@ -147,19 +159,19 @@ impl App {
             dress(ui, k);
             let card = crisp(full.shrink(8.0 * k));
             ui.painter().rect(card, 14.0 * k, CARD, Stroke::new(2.0, ACCENT), egui::StrokeKind::Inside);
-            let inner = card.shrink(22.0 * k);
+            let inner = card.shrink2(vec2(18.0 * k, 14.0 * k));
             let moment = self.moment();
-            let header = Rect::from_min_size(inner.min - vec2(0.0, 2.0 * k), vec2(inner.width(), 44.0 * k));
+            let header = Rect::from_min_size(inner.min, vec2(inner.width(), 40.0 * k));
             self.header(ui, header, &moment);
-            let body = Rect::from_min_max(pos2(inner.left(), header.bottom() + 12.0 * k), inner.max);
+            let body = Rect::from_min_max(pos2(inner.left(), header.bottom() + 10.0 * k), inner.max);
             // Lo que hay debajo de la vista previa se mide con lo que ocupó la última vez: la vista
             // previa se queda con el resto, y las dos columnas terminan parejas.
             let below_id = egui::Id::unique("mirilla below the preview");
-            let below = ui.data(|d| d.get_temp::<f32>(below_id)).unwrap_or(238.0) * k;
-            let gap = 28.0 * k;
+            let below = ui.data(|d| d.get_temp::<f32>(below_id)).unwrap_or(178.0) * k;
+            let gap = 20.0 * k;
             let ideal = (body.height() - below).max(120.0 * k) * 16.0 / 9.0;
             let room = body.width() - gap;
-            let left_width = ideal.clamp(room - 520.0 * k, room - 360.0 * k);
+            let left_width = ideal.clamp(room - 480.0 * k, room - 356.0 * k);
             let left = Rect::from_min_size(body.min, vec2(left_width, body.height()));
             let right = Rect::from_min_max(pos2(left.right() + gap, body.top()), body.max);
             let used = column(ui, "left", left, |ui| {
@@ -174,17 +186,38 @@ impl App {
                 ui.data_mut(|d| d.insert_temp(below_id, used / k));
                 ui.ctx().request_repaint();
             }
-            // Con el mismo aire arriba que el resto: el título va centrado en su renglón.
-            let right = Rect::from_min_max(right.min - vec2(0.0, 8.0 * k), right.max);
-            column(ui, "right", right, |ui| {
-                egui::ScrollArea::vertical().id_salt("right column").auto_shrink([false, false]).show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    ui.set_width(right.width());
+            // Columna derecha en tres tarjetas separadas: Escena fija arriba, Audio acotado abajo
+            // con scroll interno, y Fuentes con el resto en el medio.
+            let card_gap = 10.0 * k;
+            let scene_h = 148.0 * k;
+            let audio_h = (right.height() * 0.34).clamp(146.0 * k, 236.0 * k);
+            let sources_h = (right.height() - scene_h - audio_h - 2.0 * card_gap).max(110.0 * k);
+            let scene_rect = Rect::from_min_size(right.min, vec2(right.width(), scene_h));
+            let sources_rect = Rect::from_min_size(pos2(right.left(), scene_rect.bottom() + card_gap), vec2(right.width(), sources_h));
+            let audio_rect = Rect::from_min_max(pos2(right.left(), sources_rect.bottom() + card_gap), right.max);
+            column(ui, "right_scene", scene_rect, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                panel_card(ui, |ui| {
+                    ui.set_min_height((scene_h - 16.0 * k).max(0.0));
                     self.scenes_part(ui);
-                    part_line(ui);
-                    self.sources_part(ui);
-                    part_line(ui);
-                    self.audio_part(ui);
+                });
+            });
+            column(ui, "right_sources", sources_rect, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                panel_card(ui, |ui| {
+                    let inner_h = (sources_h - 16.0 * k).max(0.0);
+                    ui.set_min_height(inner_h);
+                    ui.set_max_height(inner_h);
+                    self.sources_part(ui, inner_h);
+                });
+            });
+            column(ui, "right_audio", audio_rect, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                panel_card(ui, |ui| {
+                    let inner_h = (audio_rect.height() - 16.0 * k).max(0.0);
+                    ui.set_min_height(inner_h);
+                    ui.set_max_height(inner_h);
+                    self.audio_part(ui, inner_h);
                 });
             });
         });
@@ -207,6 +240,7 @@ impl App {
             ui.painter().rect_filled(pill, 8.0 * k, if moment.healthy { LIVE } else { ACCENT });
             ui.painter().galley(pill.center() - galley.size() / 2.0, galley, ink);
         }
+        self.notices_pill(ui, moment);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if icon_button(ui, Icon::Gear, false, true, tr!("Ajustes", "Settings")).clicked() {
                 self.open_settings();
@@ -218,10 +252,12 @@ impl App {
             });
             ui.add_space(4.0 * k);
             // Windows la esconde de la captura solo mientras hay algo saliendo.
-            let (text, color) = if self.overlay.capture_hidden_ok {
+            let (text, color) = if !self.overlay.capture_hidden_ok {
+                (tr!("Windows no pudo ocultarla", "Windows could not hide it"), RED)
+            } else if moment.on {
                 (tr!("Solo la ves vos", "Only you can see it"), ACCENT)
             } else {
-                (tr!("Windows no pudo ocultarla", "Windows could not hide it"), RED)
+                (tr!("Se oculta al grabar o transmitir", "Hidden while recording or streaming"), TEXT_SECONDARY)
             };
             ui.label(RichText::new(text).size(15.0 * k).color(color)).on_hover_text(tr!(
                 "Mientras grabás o transmitís, esta ventana y la ventanita no salen en el video.",
@@ -270,9 +306,6 @@ impl App {
             self.handle(&ctx, action);
         }
         ui.separator();
-        if menu_check(ui, &mut self.config.preview, tr!("Vista previa", "Preview")).clicked() {
-            ui.close();
-        }
         if menu_check(ui, &mut self.stream_ui.stats_open, tr!("Estadísticas", "Stats")).clicked() {
             ui.close();
         }
@@ -295,40 +328,204 @@ impl App {
         }
     }
 
-    /// Lo que va debajo de la vista previa: la ayuda, los botones y a dónde se transmite.
+    /// Lo que va debajo de la vista previa: la ayuda y la tarjeta unificada de salida y acciones.
     fn below_preview(&mut self, ui: &mut egui::Ui, moment: &Moment) {
         let k = scale(ui);
-        ui.add_space(8.0 * k);
-        self.help_line(ui, moment);
-        for text in self.warnings(moment) {
-            ui.add_space(4.0 * k);
-            notice(ui, &text);
-        }
-        ui.add_space(12.0 * k);
-        self.start_buttons(ui, moment);
-        ui.add_space(12.0 * k);
-        // Al solo grabar no hay a dónde.
-        if moment.on && !moment.streaming {
-            return;
-        }
-        ui.label(bold(tr!("A dónde transmitís", "Where you stream")).size(18.0 * k));
         ui.add_space(4.0 * k);
-        ui.add_enabled_ui(!moment.on, |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 24.0 * k;
-                for to in Destination::ALL {
-                    let mut on = self.config.stream.streams_to(to);
-                    if check(ui, &mut on, to.name()).changed() {
-                        self.config.stream.stream_to(to, on);
-                    }
+        self.help_line(ui, moment);
+        ui.add_space(6.0 * k);
+        panel_card(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            // Al solo grabar no hay a dónde transmitir ni calidad de transmisión.
+            if !moment.on || moment.streaming {
+                self.output_grid(ui, moment);
+                if self.config.stream.streams_to(Destination::Twitch) && self.config.twitch.has_credentials() {
+                    ui.add_space(4.0 * k);
+                    self.category_row(ui);
                 }
-                check(ui, &mut self.config.auto_record_when_streaming, tr!("Grabar también", "Record too"));
+                ui.add_space(8.0 * k);
+                let y = ui.cursor().min.y.round() + 0.5;
+                ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, PANEL_LINE));
+                ui.add_space(8.0 * k);
+            }
+            self.start_buttons(ui, moment);
+        });
+    }
+
+    /// Destinos a la izquierda y Calidad + «Probar mi PC» a la derecha, separados por una raya.
+    fn output_grid(&mut self, ui: &mut egui::Ui, moment: &Moment) {
+        let k = scale(ui);
+        self.pc_test_tick(ui.ctx());
+        let total = ui.available_width();
+        let left_w = (196.0 * k).min(total * 0.42);
+        let divider_gap = 12.0 * k;
+        let right_w = (total - left_w - divider_gap * 2.0).max(160.0 * k);
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            // Destinos
+            let left_rect = ui.allocate_ui_with_layout(vec2(left_w, 56.0 * k), Layout::top_down(Align::Min), |ui| {
+                ui.spacing_mut().item_spacing.y = 4.0 * k;
+                ui.label(bold(tr!("Destinos", "Destinations")).size(12.5 * k).color(TEXT_SECONDARY));
+                ui.add_enabled_ui(!moment.on, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 14.0 * k;
+                        for to in Destination::ALL {
+                            let mut on = self.config.stream.streams_to(to);
+                            if check(ui, &mut on, to.name()).changed() {
+                                self.config.stream.stream_to(to, on);
+                            }
+                        }
+                    });
+                });
+            }).response.rect;
+            ui.add_space(divider_gap);
+            let x = ui.cursor().min.x.round() + 0.5;
+            ui.painter().vline(x, left_rect.top()..=left_rect.bottom(), Stroke::new(1.0, PANEL_LINE));
+            ui.add_space(divider_gap);
+            // Calidad + Probar mi PC
+            ui.allocate_ui_with_layout(vec2(right_w, 56.0 * k), Layout::top_down(Align::Min), |ui| {
+                ui.spacing_mut().item_spacing.y = 4.0 * k;
+                ui.label(bold(tr!("Calidad", "Quality")).size(12.5 * k).color(TEXT_SECONDARY));
+                self.quality_controls(ui, moment, right_w);
             });
         });
-        self.quality_row(ui, moment);
-        if self.config.stream.streams_to(Destination::Twitch) && self.config.twitch.has_credentials() {
-            self.category_row(ui);
+        if let PcTest::Running(since) = self.pc_test {
+            ui.add_space(6.0 * k);
+            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0 * k), Sense::hover());
+            let done = (since.elapsed().as_secs_f32() / TEST_FOR.as_secs_f32()).min(0.95);
+            ui.painter().rect_filled(rect, 3.0 * k, RAISED);
+            ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(rect.width() * done, rect.height())), 3.0 * k, ACCENT);
+        } else if !moment.on
+            && let Some((text, short)) = self.pc_test_result(ui.ctx())
+        {
+            ui.add_space(4.0 * k);
+            ui.add(egui::Label::new(RichText::new(text).size(13.0 * k).color(if short { ACCENT } else { TEXT_SECONDARY })).wrap());
         }
+    }
+
+    /// Píldora compacta de avisos y errores en el encabezado con desplegable flotante.
+    fn notices_pill(&mut self, ui: &mut egui::Ui, moment: &Moment) {
+        let k = scale(ui);
+        let dismissed: HashSet<String> = ui.data(|d| d.get_temp(dismissed_notices_id())).unwrap_or_default();
+        let notices = self.header_notices(moment, &dismissed);
+        if notices.is_empty() {
+            return;
+        }
+        let errors = notices.iter().filter(|n| n.error).count();
+        let warns = notices.len() - errors;
+        let summary = if errors > 0 {
+            let err_txt = if errors == 1 { tr!("1 error", "1 error").to_owned() } else { tr!("{} errores", "{} errors", errors) };
+            if warns > 0 {
+                let warn_txt = if warns == 1 { tr!("1 aviso", "1 notice").to_owned() } else { tr!("{} avisos", "{} notices", warns) };
+                format!("{err_txt} · {warn_txt}")
+            } else {
+                err_txt
+            }
+        } else if warns == 1 {
+            tr!("1 aviso", "1 notice").to_owned()
+        } else {
+            tr!("{} avisos", "{} notices", warns)
+        };
+        ui.add_space(8.0 * k);
+        let font = bold_font(13.0 * k);
+        let (bg, hover_bg, border, ink) = if errors > 0 {
+            (PILL_ERR_BG, PILL_ERR_HOVER, LIVE.gamma_multiply(0.7), PILL_ERR_TEXT)
+        } else {
+            (PILL_WARN_BG, PILL_WARN_HOVER, ACCENT.gamma_multiply(0.55), ACCENT)
+        };
+        let galley = ui.painter().layout_no_wrap(summary.clone(), font, ink);
+        let size = vec2(galley.size().x + 36.0 * k, 30.0 * k);
+        let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+        let rect = crisp(rect);
+        let radius = rect.height() / 2.0;
+        let fill = if response.hovered() { hover_bg } else { bg };
+        ui.painter().rect(rect, radius, fill, Stroke::new(1.0, border), egui::StrokeKind::Inside);
+        ui.painter().circle_filled(pos2(rect.left() + 14.0 * k, rect.center().y), 4.0 * k, ink);
+        ui.painter().galley(pos2(rect.left() + 24.0 * k, rect.center().y - galley.size().y / 2.0), galley, ink);
+        paint_focus(ui, &response, radius);
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, summary.clone()));
+
+        let mut newly_dismissed: Vec<String> = Vec::new();
+        let mut clear_all = false;
+        egui::Popup::menu(&response)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .width(420.0 * k)
+            .show(|ui| {
+                dress(ui, k * 0.86);
+                ui.spacing_mut().item_spacing.y = 6.0 * k;
+                ui.horizontal(|ui| {
+                    ui.label(bold(tr!("Avisos y errores", "Notices and errors")).size(13.0 * k).color(TEXT_SECONDARY));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.add(Button::new(RichText::new(tr!("Descartar todo", "Dismiss all")).size(12.0 * k)).min_size(vec2(0.0, 26.0 * k))).clicked() {
+                            clear_all = true;
+                            ui.close();
+                        }
+                    });
+                });
+                let y = ui.cursor().min.y.round() + 0.5;
+                ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, PANEL_LINE));
+                egui::ScrollArea::vertical().max_height(260.0 * k).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0 * k;
+                    for item in &notices {
+                        let accent = if item.error { LIVE } else { ACCENT };
+                        let tag = if item.error { tr!("Error", "Error") } else { tr!("Aviso", "Notice") };
+                        let tag_color = if item.error { RED } else { ACCENT };
+                        let frame_resp = egui::Frame::new()
+                            .fill(LIST_BG)
+                            .corner_radius(whole(8.0 * k))
+                            .inner_margin(egui::Margin { left: whole(13.0 * k) as i8, right: whole(8.0 * k) as i8, top: whole(7.0 * k) as i8, bottom: whole(7.0 * k) as i8 })
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.horizontal_top(|ui| {
+                                    let text_w = (ui.available_width() - 30.0 * k).max(80.0 * k);
+                                    ui.allocate_ui_with_layout(vec2(text_w, 0.0), Layout::top_down(Align::Min), |ui| {
+                                        ui.spacing_mut().item_spacing.y = 2.0 * k;
+                                        ui.label(bold(tag).size(11.0 * k).color(tag_color));
+                                        ui.add(egui::Label::new(RichText::new(&item.text).size(13.0 * k).color(TEXT)).wrap());
+                                    });
+                                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                                        if super::widgets::icon_button_sized(ui, Icon::Close, false, true, tr!("Descartar", "Dismiss"), 0.58).clicked() {
+                                            newly_dismissed.push(item.key.clone());
+                                        }
+                                    });
+                                });
+                            })
+                            .response;
+                        let bar = Rect::from_min_size(frame_resp.rect.min, vec2(3.0 * k, frame_resp.rect.height()));
+                        ui.painter().rect_filled(bar, 2.0 * k, accent);
+                    }
+                });
+            });
+        if clear_all || !newly_dismissed.is_empty() {
+            let mut updated = dismissed;
+            if clear_all {
+                for item in &notices {
+                    updated.insert(item.key.clone());
+                }
+            } else {
+                updated.extend(newly_dismissed);
+            }
+            ui.data_mut(|d| d.insert_temp(dismissed_notices_id(), updated));
+        }
+    }
+
+    fn header_notices(&self, moment: &Moment, dismissed: &HashSet<String>) -> Vec<HeaderNotice> {
+        let mut out = Vec::new();
+        if let Some(status) = &self.status
+            && status.error
+        {
+            let key = format!("status:{}", status.seq);
+            if !dismissed.contains(&key) {
+                out.push(HeaderNotice { key, error: true, text: status.text.clone() });
+            }
+        }
+        for (error, text) in self.warnings(moment) {
+            let key = format!("warn:{text}");
+            if !dismissed.contains(&key) {
+                out.push(HeaderNotice { key, error, text });
+            }
+        }
+        out
     }
 
     /// La categoría del canal de Twitch, y la ventana para elegir otra.
@@ -436,20 +633,24 @@ impl App {
             ui.painter().galley(rect.min, galley, ACCENT);
             return;
         }
-        // El aviso que no es un error deja su lugar a la ayuda después de un rato.
+        // Los errores van a la píldora del encabezado; acá solo quedan los avisos informativos
+        // (como una grabación o foto guardada) durante unos segundos antes de volver a la ayuda.
         let now = ui.input(|i| i.time);
         let seen_id = egui::Id::unique("mirilla status seen");
         let status = self.status.as_ref().filter(|status| {
-            let seen = ui.data(|d| d.get_temp::<(String, f64)>(seen_id)).filter(|(text, _)| *text == status.text);
+            if status.error {
+                return false;
+            }
+            let seen = ui.data(|d| d.get_temp::<(u64, f64)>(seen_id)).filter(|(seq, _)| *seq == status.seq);
             let since = seen.map_or(now, |(_, at)| at);
             if since == now {
-                ui.data_mut(|d| d.insert_temp(seen_id, (status.text.clone(), now)));
+                ui.data_mut(|d| d.insert_temp(seen_id, (status.seq, now)));
                 ui.ctx().request_repaint_after(Duration::from_secs_f64(NOTICE_FOR + 0.1));
             }
-            status.error || now - since < NOTICE_FOR
+            now - since < NOTICE_FOR
         });
         let (text, color) = match status {
-            Some(status) => (status.text.clone(), if status.error { RED } else { TEXT_SECONDARY }),
+            Some(status) => (status.text.clone(), TEXT_SECONDARY),
             None => (self.source_help(), TEXT_SECONDARY),
         };
         let galley = line(ui.painter(), &text, font, color, width);
@@ -489,37 +690,54 @@ impl App {
         lagged + stream.as_ref().map_or(0, |client| client.status().dropped_frames)
     }
 
-    fn warnings(&self, moment: &Moment) -> Vec<String> {
+    fn warnings(&self, moment: &Moment) -> Vec<(bool, String)> {
         let mut out = Vec::new();
         if let Some(free) = *self.telemetry.disk_free.lock().unwrap()
             && disk_level(free) != DiskLevel::Ok
         {
-            out.push(tr!("Queda poco lugar en el disco: {}.", "The disk is running low: {}.", disk_text(free)));
+            out.push((false, tr!("Queda poco lugar en el disco: {}.", "The disk is running low: {}.", disk_text(free))));
         }
         if moment.on {
             return out;
         }
         if self.overlay.fullscreen_warning {
-            out.push(
+            out.push((
+                false,
                 tr!(
                     "El juego está en pantalla completa: ponelo en «ventana sin bordes» para ver la ventanita encima.",
                     "The game is in exclusive fullscreen: set it to 'borderless window' to see the floating bar over it."
                 )
                 .to_owned(),
-            );
+            ));
+        }
+        if let Some(region) = self.config.scene().capture().and_then(|i| i.kind.capture()).and_then(|c| c.region)
+            && let Some(size) = self.shown_session().and_then(crate::capture::Session::capture_size)
+            && region.fit(size).is_none()
+        {
+            out.push((
+                false,
+                tr!(
+                    "La región elegida ya no cabe en la fuente: se muestra en negro para no exponer el resto de la ventana.",
+                    "The selected region no longer fits in the source: showing black so the rest of the window is not exposed."
+                )
+                .to_owned(),
+            ));
         }
         if !self.overlay.capture_hidden_ok {
-            out.push(
+            out.push((
+                true,
                 tr!(
                     "Windows no pudo ocultar Mirilla: el público puede ver la ventanita.",
                     "Windows could not hide Mirilla: viewers may see the floating bar."
                 )
                 .to_owned(),
-            );
+            ));
         }
-        out.extend(self.hotkey_warning.clone());
+        if let Some(warning) = &self.hotkey_warning {
+            out.push((false, warning.clone()));
+        }
         if self.config.video_encoder == crate::config::EncoderPreference::Software || self.telemetry.encoder.as_deref().is_some_and(crate::perf::is_software_encoder) {
-            out.push(tr!("El video lo arma el procesador: el juego puede andar más lento.", "The video is encoded on the CPU: the game may run slower.").to_owned());
+            out.push((false, tr!("El video lo arma el procesador: el juego puede andar más lento.", "The video is encoded on the CPU: the game may run slower.").to_owned()));
         }
         out
     }
@@ -527,47 +745,53 @@ impl App {
     fn start_buttons(&mut self, ui: &mut egui::Ui, moment: &Moment) {
         let k = scale(ui);
         let ctx = ui.ctx().clone();
-        let height = 52.0 * k;
+        let height = 44.0 * k;
         let hint = |hotkey: &Option<String>, second: &Option<String>| hotkey_hint(hotkey, second);
         let keys = self.config.hotkeys.clone();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0 * k;
-            let small = |ui: &egui::Ui, text: &str| (text_width(ui, text, bold_font(16.0 * k)) + 34.0 * k).max(110.0 * k);
-            let big = |text: &str| Button::new(bold(text).size(19.0 * k));
+            let small = |ui: &egui::Ui, text: &str| (text_width(ui, text, bold_font(14.5 * k)) + 28.0 * k).max(102.0 * k);
+            let big = |text: &str| Button::new(bold(text).size(16.5 * k));
             if moment.on {
                 let end = tr!("Terminar", "End");
                 let width = small(ui, end);
                 let back = toned(ui, Tone::Primary, |ui| {
-                    ui.add_sized(vec2(ui.available_width() - width - 10.0 * k, height), Button::new(bold(tr!("Volver a la ventanita", "Back to the floating bar"))))
+                    ui.add_sized(vec2(ui.available_width() - width - 10.0 * k, height), Button::new(bold(tr!("Volver a la ventanita", "Back to the floating bar")).size(15.5 * k)))
                 });
                 if back.on_hover_text(hint(&keys.toggle_overlay, &keys.second.toggle_overlay)).clicked() {
                     self.overlay.collapse_to_bar();
                     self.apply_overlay_mode(&ctx);
                 }
-                if ui.add_sized(vec2(width, height), Button::new(bold(end))).clicked() {
+                if ui.add_sized(vec2(width, height), Button::new(bold(end).size(14.5 * k))).clicked() {
                     self.end_session(&ctx);
                 }
                 return;
             }
             let record = if moment.saving { tr!("Guardando…", "Saving…") } else { tr!("Solo grabar", "Just record") };
-            let width = small(ui, record);
+            let record_w = small(ui, record);
+            let also_text = tr!("Grabar también", "Record too");
+            let also_w = 22.0 * k + 8.0 * k + text_width(ui, also_text, egui::TextStyle::Body.resolve(ui.style()));
             let ready = self.config.stream.primary_enabled;
             let text = if ready { tr!("Empezar a transmitir", "Go live") } else { tr!("Elegí Twitch o YouTube", "Choose Twitch or YouTube") };
-            let wide = vec2(ui.available_width() - width - 10.0 * k, height);
+            let wide = vec2((ui.available_width() - record_w - also_w - 20.0 * k).max(150.0 * k), height);
             let start = if ready {
                 ui.add_enabled_ui(!moment.saving, |ui| toned(ui, Tone::Live, |ui| ui.add_sized(wide, big(text)))).inner
             } else {
                 // Apagado, pero se lee: dice qué falta.
                 let (rect, response) = ui.allocate_exact_size(wide, Sense::hover());
-                ui.painter().rect_filled(rect, 12.0 * k, RAISED);
-                ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, bold_font(19.0 * k), TEXT_SECONDARY);
+                ui.painter().rect_filled(rect, 10.0 * k, RAISED);
+                ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, bold_font(16.5 * k), TEXT_SECONDARY);
                 response
             };
             if start.on_hover_text(hint(&keys.stream, &keys.second.stream)).clicked() && ready {
                 self.handle(&ctx, Action::ToggleStream);
             }
-            let button = Button::new(bold(record));
-            let record = ui.add_enabled_ui(!moment.saving, |ui| ui.add_sized(vec2(width, height), button)).inner;
+            check(ui, &mut self.config.auto_record_when_streaming, also_text).on_hover_text(tr!(
+                "Graba también un archivo MP4 local mientras transmitís.",
+                "Also records a local MP4 file while streaming."
+            ));
+            let button = Button::new(bold(record).size(14.5 * k));
+            let record = ui.add_enabled_ui(!moment.saving, |ui| ui.add_sized(vec2(record_w, height), button)).inner;
             if record.on_hover_text(hint(&keys.record, &keys.second.record)).clicked() {
                 self.handle(&ctx, Action::ToggleRecording);
             }
@@ -588,11 +812,10 @@ impl App {
         }
     }
 
-    /// Las cuatro calidades comunes. Con otra puesta en Ajustes › Video, se ve esa.
-    fn quality_row(&mut self, ui: &mut egui::Ui, moment: &Moment) {
+    /// Las cuatro calidades comunes, con «Probar mi PC» al lado.
+    fn quality_controls(&mut self, ui: &mut egui::Ui, moment: &Moment, width: f32) {
         const COMMON: [(Resolution, u32); 4] = [(Resolution::P1080, 60), (Resolution::P1080, 30), (Resolution::P720, 60), (Resolution::P720, 30)];
         let k = scale(ui);
-        self.pc_test_tick(ui.ctx());
         let advised = match self.pc_test {
             PcTest::Done { resolution, fps, .. } => Some((resolution, fps)),
             _ => None,
@@ -610,10 +833,11 @@ impl App {
             _ => name(now),
         };
         let mut chosen = None;
-        labelled(ui, tr!("Calidad", "Quality"), |ui, width| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0 * k;
             let test = if matches!(self.pc_test, PcTest::Running(_)) { tr!("Probando…", "Testing…") } else { tr!("Probar mi PC", "Test my PC") };
-            let button = if moment.on { 0.0 } else { text_width(ui, tr!("Probar mi PC", "Test my PC"), egui::TextStyle::Button.resolve(ui.style())) + 34.0 * k };
-            let list = width - button - if moment.on { 0.0 } else { 10.0 * k };
+            let button = if moment.on { 0.0 } else { text_width(ui, tr!("Probar mi PC", "Test my PC"), FontId::proportional(13.5 * k)) + 26.0 * k };
+            let list = (width - button - if moment.on { 0.0 } else { 8.0 * k }).max(110.0 * k);
             ui.add_enabled_ui(!moment.on, |ui| {
                 select(ui, "quality list", list, &shown, |ui| {
                     for option in COMMON {
@@ -624,7 +848,7 @@ impl App {
                 })
             });
             if !moment.on
-                && ui.add_sized(vec2(button, 44.0 * k), Button::new(test)).on_hover_text(tr!("Mira si tu placa puede armar el video y elige una calidad que ande bien.", "Checks whether your graphics card can encode the video and picks a quality that runs well.")).clicked()
+                && ui.add_sized(vec2(button, 36.0 * k), Button::new(RichText::new(test).size(13.5 * k))).on_hover_text(tr!("Mira si tu placa puede armar el video y elige una calidad que ande bien.", "Checks whether your graphics card can encode the video and picks a quality that runs well.")).clicked()
                 && !matches!(self.pc_test, PcTest::Running(_))
             {
                 self.pc_test = PcTest::Running(Instant::now());
@@ -632,18 +856,6 @@ impl App {
         });
         if let Some((resolution, fps)) = chosen {
             self.set_quality(ui.ctx(), resolution, fps);
-        }
-        if let PcTest::Running(since) = self.pc_test {
-            ui.add_space(8.0 * k);
-            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0 * k), Sense::hover());
-            let done = (since.elapsed().as_secs_f32() / TEST_FOR.as_secs_f32()).min(0.95);
-            ui.painter().rect_filled(rect, 3.0 * k, RAISED);
-            ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(rect.width() * done, rect.height())), 3.0 * k, ACCENT);
-        } else if !moment.on
-            && let Some((text, short)) = self.pc_test_result(ui.ctx())
-        {
-            ui.add_space(8.0 * k);
-            ui.add(egui::Label::new(RichText::new(text).size(15.0 * k).color(if short { ACCENT } else { TEXT_SECONDARY })).wrap());
         }
     }
 

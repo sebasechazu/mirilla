@@ -5,7 +5,7 @@
 use super::icons::Icon;
 use super::main_ui::{labelled, title_row};
 use super::settings_ui::{mark, setting, small_button, unit};
-use super::widgets::{check, combo, decimals, drop_menu, icon_button, meter, number, pill_button, select, tool_window, volume_slider};
+use super::widgets::{check, combo, decimals, drop_menu, drop_menu_above, icon_button_sized, meter, number, pill_button, select, tool_window, volume_slider};
 use super::*;
 use crate::audio::{ChannelSettings, InputShared, MonitorMode, Monitor, TRACKS};
 use crate::dsp::{CompressorConfig, DuckingConfig, EqualizerConfig, SYNC_OFFSET_RANGE};
@@ -180,9 +180,16 @@ impl App {
         self.config.monitoring() && same_output(self.config.monitor_device.as_deref(), self.system_device(), self.default_output.as_deref())
     }
 
+    /// Whether Mirilla's own audio output (monitoring or chat sound) plays on the output desktop
+    /// audio records, so desktop audio should leave Mirilla out (`SystemExcept(self)`).
+    pub(super) fn self_audio_echoes(&self) -> bool {
+        (self.config.monitoring() || self.config.chat_sound)
+            && same_output(self.config.monitor_device.as_deref(), self.system_device(), self.default_output.as_deref())
+    }
+
     /// The kind desktop audio should run as now.
     pub(super) fn wanted_system_kind(&self) -> InputKind {
-        system_kind(&self.app_kinds(), self.system_device(), self.monitor_echoes())
+        system_kind(&self.app_kinds(), self.system_device(), self.self_audio_echoes())
     }
 
     /// Monitoring may be heard again by desktop audio: it records the output monitored on and
@@ -244,13 +251,19 @@ impl App {
             return;
         }
         let same = self.monitor.as_ref().is_some_and(|m| {
-            m.device == self.config.monitor_device
+            m.is_alive()
+                && m.device == self.config.monitor_device
                 && m.inputs().len() == wanted.len()
                 && m.inputs().iter().zip(&wanted).all(|(a, b)| Arc::ptr_eq(a, b))
         });
         if !same {
-            self.monitor = None;
-            self.monitor = Some(Monitor::start(self.config.monitor_device.clone(), wanted));
+            let dead = self.monitor.as_ref().is_some_and(|m| !m.is_alive());
+            let retry_now = !dead || self.app_audio_checked.elapsed() >= Duration::from_secs(2);
+            let mics: Vec<Arc<InputShared>> = self.mic.iter().map(|m| m.shared.clone()).collect();
+            if retry_now {
+                self.monitor = None;
+                self.monitor = Some(Monitor::start(self.config.monitor_device.clone(), wanted, mics));
+            }
         }
     }
 
@@ -315,9 +328,8 @@ impl App {
         rows
     }
 
-    /// «Audio»: un volumen por canal, con su nivel debajo. Los dispositivos y los filtros están en
-    /// Ajustes; acá, con el clic derecho.
-    pub(super) fn audio_part(&mut self, ui: &mut egui::Ui) {
+    /// «Audio»: un volumen por canal con scroll interno y el menú «+» abriendo hacia arriba.
+    pub(super) fn audio_part(&mut self, ui: &mut egui::Ui, max_height: f32) {
         let k = scale(ui);
         let mut added = None;
         title_row(ui, tr!("Audio", "Audio"), |ui| {
@@ -327,17 +339,17 @@ impl App {
             }
             let room = self.config.app_audios.len() < crate::config::MAX_APP_AUDIO;
             let tip = if room { tr!("Agregar el audio de un programa", "Add a program's audio") } else { tr!("No entran más programas", "No room for more programs") };
-            let add = icon_button(ui, Icon::Plus, true, room, tip);
+            let add = icon_button_sized(ui, Icon::Plus, true, room, tip, 0.78);
             if add.clicked() {
                 self.audio_apps = capture::list_audio_apps();
             }
-            added = drop_menu(ui, &add, 260.0, |ui| {
+            added = drop_menu_above(ui, &add, 260.0, |ui| {
                 let free = |exe: &str| !self.config.app_audios.iter().any(|a| a.exe.eq_ignore_ascii_case(exe));
                 let apps: Vec<_> = self.audio_apps.iter().filter(|app| free(&app.exe)).collect();
                 if apps.is_empty() {
                     ui.label(RichText::new(tr!("No hay otro programa con sonido", "No other program with sound")).color(TEXT_SECONDARY));
                 }
-                let listed = egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                let listed = egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                     apps.into_iter().find(|app| ui.add(Button::new(program_name(&app.exe)).truncate()).on_hover_text(&app.title).clicked()).map(|app| app.exe.clone())
                 })
                 .inner;
@@ -361,6 +373,7 @@ impl App {
         }
         ui.add_space(4.0 * k);
 
+        let list_h = (max_height - 40.0 * k).max(60.0 * k);
         let dt = self.meter_last.elapsed().as_secs_f32().clamp(0.0, 0.1);
         self.meter_last = Instant::now();
         let rows = self.rows();
@@ -369,124 +382,158 @@ impl App {
         let waiting_to_talk = self.mic_waiting_to_talk();
         let mic_warning = self.telemetry.mic_warning;
         let mut problems = Vec::new();
-        for (i, row) in rows.into_iter().enumerate() {
-            // Waiting for the push-to-talk hotkey: shown and mixed as muted, but the mute button
-            // keeps saying what it was set to.
-            let waiting = row.id == ChannelId::Mic && waiting_to_talk;
-            let (mut volume, mut muted) = (row.volume, row.muted);
-            let live = row.input.as_ref().filter(|_| row.enabled);
-            let state = &mut self.meters[i];
-            match live {
-                Some(input) => {
-                    let gain = channel_gain(volume, muted || waiting);
-                    let (left, right) = input.stereo_peaks();
-                    state.update([left * gain, right * gain], dt);
+        egui::ScrollArea::vertical().id_salt("audio list").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0 * k;
+            for (i, row) in rows.into_iter().enumerate() {
+                // Waiting for the push-to-talk hotkey: shown and mixed as muted, but the mute button
+                // keeps saying what it was set to.
+                let waiting = row.id == ChannelId::Mic && waiting_to_talk;
+                let (mut volume, mut muted) = (row.volume, row.muted);
+                let live = row.input.as_ref().filter(|_| row.enabled);
+                let state = &mut self.meters[i];
+                match live {
+                    Some(input) => {
+                        let gain = channel_gain(volume, muted || waiting);
+                        let (left, right) = input.stereo_peaks();
+                        state.update([left * gain, right * gain], dt);
+                    }
+                    None => *state = ChannelMeter::default(),
                 }
-                None => *state = ChannelMeter::default(),
-            }
-            let level = state.db;
-            let whole_row = ui.push_id(i, |ui| {
-                labelled(ui, &row.label, |ui, width| {
-                    // «Silenciar» está siempre en el micrófono; en los demás, solo para deshacerlo.
-                    let text = if muted { tr!("Silenciado", "Muted") } else { tr!("Silenciar", "Mute") };
-                    let font = if muted { bold_font(16.0 * k) } else { FontId::proportional(16.0 * k) };
-                    let button = if !row.enabled {
-                        Some(tr!("Prender", "Turn on"))
-                    } else if muted || row.id == ChannelId::Mic {
-                        Some(text)
-                    } else {
-                        None
-                    };
-                    let button_width = button.map_or(0.0, |text| text_width(ui, text, font) + 34.0 * k);
-                    let close = if matches!(row.id, ChannelId::App(_)) { 44.0 * k } else { 0.0 };
-                    let gaps = 10.0 * k * (f32::from(u8::from(button.is_some())) + f32::from(u8::from(close > 0.0)));
-                    let width = (width - button_width - close - gaps).max(40.0 * k);
-                    let silent = muted || waiting || live.is_none();
-                    let at = ui.cursor().min;
-                    let changed = ui.add_enabled_ui(live.is_some(), |ui| volume_slider(ui, &mut volume, silent, width, &row.label)).inner;
-                    let center = ui.max_rect().center().y;
-                    meter(ui, Rect::from_min_size(pos2(at.x, center + 13.0 * k), vec2(width, 3.0 * k)), level, silent);
-                    let mut toggled = false;
-                    if let Some(text) = button {
-                        let rounded = pill_button(ui, text, muted && row.enabled, vec2(button_width, 44.0 * k));
-                        if row.enabled {
-                            toggled = rounded.clicked();
-                        } else if rounded.clicked() {
-                            act = Some((row.id.clone(), Act::Device(row.device.clone(), true)));
+                let level = state.db;
+                let whole_row = ui.push_id(i, |ui| {
+                    labelled(ui, &row.label, |ui, width| {
+                        // «Silenciar» está siempre en el micrófono; en los demás, solo para deshacerlo.
+                        let text = if muted { tr!("Silenciado", "Muted") } else { tr!("Silenciar", "Mute") };
+                        let font = if muted { bold_font(16.0 * k) } else { FontId::proportional(16.0 * k) };
+                        let button = if !row.enabled {
+                            Some(tr!("Prender", "Turn on"))
+                        } else if muted || row.id == ChannelId::Mic {
+                            Some(text)
+                        } else {
+                            None
+                        };
+                        let button_width = button.map_or(0.0, |text| text_width(ui, text, font) + 32.0 * k);
+                        let close = if matches!(row.id, ChannelId::App(_)) { 34.0 * k } else { 0.0 };
+                        let gaps = 8.0 * k * (f32::from(u8::from(button.is_some())) + f32::from(u8::from(close > 0.0)));
+                        let width = (width - button_width - close - gaps).max(40.0 * k);
+                        let silent = muted || waiting || live.is_none();
+                        let at = ui.cursor().min;
+                        let changed = ui.add_enabled_ui(live.is_some(), |ui| volume_slider(ui, &mut volume, silent, width, &row.label)).inner;
+                        let center = ui.max_rect().center().y;
+                        meter(ui, Rect::from_min_size(pos2(at.x, center + 12.0 * k), vec2(width, 3.0 * k)), level, silent);
+                        let mut toggled = false;
+                        if let Some(text) = button {
+                            let rounded = pill_button(ui, text, muted && row.enabled, vec2(button_width, 30.0 * k));
+                            if row.enabled {
+                                toggled = rounded.clicked();
+                            } else if rounded.clicked() {
+                                act = Some((row.id.clone(), Act::Device(row.device.clone(), true)));
+                            }
                         }
+                        if close > 0.0 && icon_button_sized(ui, Icon::Close, false, true, tr!("Quitar", "Remove"), 0.72).clicked() {
+                            act = Some((row.id.clone(), Act::Remove));
+                        }
+                        if toggled {
+                            muted = !muted;
+                        }
+                        if (changed || toggled)
+                            && let Some(input) = live
+                        {
+                            input.set_gain(channel_gain(volume, muted || waiting));
+                        }
+                    });
+                    ui.min_rect()
+                });
+                // El nombre: con el puntero dice qué es, y con el clic derecho da lo demás.
+                let label = Rect::from_min_size(whole_row.inner.min, vec2(78.0 * k, whole_row.inner.height()));
+                let label = ui.interact(label, ui.scope_id().with(("channel", i)), Sense::click());
+                label.context_menu(|ui| {
+                    menu_look(ui, k * 0.86);
+                    if row.enabled && menu_check(ui, &mut muted, tr!("Silenciar", "Mute")).clicked() {
+                        if let Some(input) = live {
+                            input.set_gain(channel_gain(volume, muted || waiting));
+                        }
+                        ui.close();
                     }
-                    if close > 0.0 && icon_button(ui, Icon::Close, false, true, tr!("Quitar", "Remove")).clicked() {
-                        act = Some((row.id.clone(), Act::Remove));
+                    if ui.button(tr!("Filtros…", "Filters…")).clicked() {
+                        act = Some((row.id.clone(), Act::Filters));
+                        ui.close();
                     }
-                    if toggled {
-                        muted = !muted;
+                    if matches!(row.id, ChannelId::App(_)) {
+                        return;
                     }
-                    if (changed || toggled)
-                        && let Some(input) = live
-                    {
-                        input.set_gain(channel_gain(volume, muted || waiting));
+                    ui.separator();
+                    if let Some(chosen) = device_menu(ui, &row) {
+                        act = Some((row.id.clone(), chosen));
                     }
                 });
-                ui.min_rect()
-            });
-            // El nombre: con el puntero dice qué es, y con el clic derecho da lo demás.
-            let label = Rect::from_min_size(whole_row.inner.min, vec2(88.0 * k, whole_row.inner.height()));
-            let label = ui.interact(label, ui.scope_id().with(("channel", i)), Sense::click());
-            label.context_menu(|ui| {
-                menu_look(ui, k * 0.86);
-                if row.enabled && menu_check(ui, &mut muted, tr!("Silenciar", "Mute")).clicked() {
-                    if let Some(input) = live {
-                        input.set_gain(channel_gain(volume, muted || waiting));
+                let about = match &row.id {
+                    ChannelId::Desktop => tr!("Todo lo que suena en la PC", "Everything the PC plays").to_owned(),
+                    ChannelId::Mic => tr!("Tu micrófono", "Your microphone").to_owned(),
+                    ChannelId::App(exe) => exe.clone(),
+                };
+                label.on_hover_text(format!("{about} · {}\n{}", volume_text(volume), tr!("Clic derecho para ver sus opciones", "Right-click for its options")));
+                // El micrófono abierto: su nombre, y un clic para cambiarlo aunque se esté grabando.
+                if row.id == ChannelId::Mic
+                    && row.enabled
+                    && let Some(name) = row.input.as_ref().and_then(|input| input.device_name())
+                {
+                    let drawn = ui.add(egui::Label::new(RichText::new(name).small().color(TEXT_SECONDARY)).truncate());
+                    let name = ui
+                        .interact(drawn.rect, ui.scope_id().with("mic device"), Sense::click())
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text(tr!("El micrófono que se está usando. Clic para cambiarlo.", "The microphone in use. Click to change it."));
+                    // Al abrirlo se vuelve a preguntar por los dispositivos: lo recién enchufado aparece.
+                    if name.clicked() {
+                        let ctx = ui.ctx().clone();
+                        self.refresh_devices_async(&ctx);
                     }
-                    ui.close();
+                    if let Some(chosen) = drop_menu(ui, &name, 260.0, |ui| device_menu(ui, &row)).flatten() {
+                        act = Some((row.id.clone(), chosen));
+                    }
                 }
-                if ui.button(tr!("Filtros…", "Filters…")).clicked() {
-                    act = Some((row.id.clone(), Act::Filters));
-                    ui.close();
+                if let Some(e) = live.and_then(|input| input.error()) {
+                    problems.push((format!("{}: {e}", row.label), RED));
                 }
-                if matches!(row.id, ChannelId::App(_)) {
-                    return;
+                if row.not_running {
+                    problems.push((tr!("{} no está abierto.", "{} is not running.", row.label), TEXT_SECONDARY));
                 }
-                ui.separator();
-                if let Some(chosen) = device_menu(ui, &row) {
-                    act = Some((row.id.clone(), chosen));
+                if row.id == ChannelId::Mic && mic_warning {
+                    problems.push((tr!("Estás hablando con el micrófono silenciado.", "You are talking with the microphone muted.").to_owned(), ACCENT));
                 }
-            });
-            let about = match &row.id {
-                ChannelId::Desktop => tr!("Todo lo que suena en la PC", "Everything the PC plays").to_owned(),
-                ChannelId::Mic => tr!("Tu micrófono", "Your microphone").to_owned(),
-                ChannelId::App(exe) => exe.clone(),
-            };
-            label.on_hover_text(format!("{about} · {}\n{}", volume_text(volume), tr!("Clic derecho para ver sus opciones", "Right-click for its options")));
-            // El micrófono abierto: su nombre, y un clic para cambiarlo aunque se esté grabando.
-            if row.id == ChannelId::Mic
-                && row.enabled
-                && let Some(name) = row.input.as_ref().and_then(|input| input.device_name())
-            {
-                let drawn = ui.add(egui::Label::new(RichText::new(name).small().color(TEXT_SECONDARY)).truncate());
-                let name = ui
-                    .interact(drawn.rect, ui.scope_id().with("mic device"), Sense::click())
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text(tr!("El micrófono que se está usando. Clic para cambiarlo.", "The microphone in use. Click to change it."));
-                // Al abrirlo se vuelve a preguntar por los dispositivos: lo recién enchufado aparece.
-                if name.clicked() {
-                    self.refresh_devices();
-                }
-                if let Some(chosen) = drop_menu(ui, &name, 260.0, |ui| device_menu(ui, &row)).flatten() {
-                    act = Some((row.id.clone(), chosen));
-                }
+                self.set_volume(&row.id, volume, muted);
             }
-            if let Some(e) = live.and_then(|input| input.error()) {
-                problems.push((format!("{}: {e}", row.label), RED));
+            if matches!(&self.rec, RecState::Active { mixer: Some(mixer), .. } if mixer.limiting()) {
+                problems.push((tr!("El sonido está al límite: bajá algún volumen.", "The sound is at its limit: lower a volume.").to_owned(), RED));
             }
-            if row.not_running {
-                problems.push((tr!("{} no está abierto.", "{} is not running.", row.label), TEXT_SECONDARY));
+            if self.echo_risk() {
+                problems.push((
+                    tr!(
+                        "Te estás escuchando por la misma salida que se graba: puede hacer eco. Elegí otra en Ajustes › Audio.",
+                        "You are monitoring on the output being recorded: it may echo. Choose another in Settings › Audio."
+                    )
+                    .to_owned(),
+                    ACCENT,
+                ));
             }
-            if row.id == ChannelId::Mic && mic_warning {
-                problems.push((tr!("Estás hablando con el micrófono silenciado.", "You are talking with the microphone muted.").to_owned(), ACCENT));
+            if let Some(e) = self.monitor.as_ref().and_then(Monitor::error) {
+                problems.push((tr!("No te podés escuchar: {}", "Audio monitoring: {}", e), RED));
             }
-            self.set_volume(&row.id, volume, muted);
-        }
+            if self.apps_doubled() {
+                problems.push((
+                    tr!(
+                        "Con varios programas aparte, algunos se oyen dos veces. Silenciá «Juego» para que no pase.",
+                        "With several programs captured apart, some are heard twice. Mute 'Game' to avoid it."
+                    )
+                    .to_owned(),
+                    ACCENT,
+                ));
+            }
+            for (text, color) in problems {
+                ui.add_space(4.0 * k);
+                ui.add(egui::Label::new(RichText::new(text).small().color(color)).wrap());
+            }
+        });
         match act {
             Some((ChannelId::Desktop, Act::Device(device, enabled))) => {
                 (self.config.system_audio, self.config.system_device) = (enabled, device);
@@ -499,36 +546,6 @@ impl App {
             Some((ChannelId::App(exe), Act::Remove)) => self.remove_app_audio(&exe),
             Some((id, Act::Filters)) => self.audio_filters = Some(id),
             _ => {}
-        }
-        if matches!(&self.rec, RecState::Active { mixer: Some(mixer), .. } if mixer.limiting()) {
-            problems.push((tr!("El sonido está al límite: bajá algún volumen.", "The sound is at its limit: lower a volume.").to_owned(), RED));
-        }
-        if self.echo_risk() {
-            problems.push((
-                tr!(
-                    "Te estás escuchando por la misma salida que se graba: puede hacer eco. Elegí otra en Ajustes › Audio.",
-                    "You are monitoring on the output being recorded: it may echo. Choose another in Settings › Audio."
-                )
-                .to_owned(),
-                ACCENT,
-            ));
-        }
-        if let Some(e) = self.monitor.as_ref().and_then(Monitor::error) {
-            problems.push((tr!("No te podés escuchar: {}", "Audio monitoring: {}", e), RED));
-        }
-        if self.apps_doubled() {
-            problems.push((
-                tr!(
-                    "Con varios programas aparte, algunos se oyen dos veces. Silenciá «Juego» para que no pase.",
-                    "With several programs captured apart, some are heard twice. Mute 'Game' to avoid it."
-                )
-                .to_owned(),
-                ACCENT,
-            ));
-        }
-        for (text, color) in problems {
-            ui.add_space(4.0 * k);
-            ui.add(egui::Label::new(RichText::new(text).small().color(color)).wrap());
         }
     }
 
@@ -555,7 +572,7 @@ impl App {
     pub(super) fn channel_row(&self, ui: &mut egui::Ui, chosen: &ChannelId) -> Option<ChannelId> {
         let channels = self.filter_channels();
         let mut n = channels.iter().position(|c| c == chosen).unwrap_or(0);
-        let name = |n: usize| if n == 0 { tr!("Audio de la PC", "PC audio").to_owned() } else { self.channel_label(&channels[n]) };
+        let name = |n: usize| self.channel_label(&channels[n]);
         setting(ui, tr!("Canal", "Channel"), |ui, width| {
             let shown = name(n);
             select(ui, "filters channel", width, &shown, |ui| {
@@ -570,7 +587,7 @@ impl App {
     /// Los filtros del canal elegido con el clic derecho, sin salir de la pantalla grande. Los mismos
     /// están en Ajustes › Audio.
     pub(super) fn audio_filters_window(&mut self, ctx: &egui::Context) {
-        let Some(id) = self.audio_filters.clone() else { return };
+        let Some(mut id) = self.audio_filters.clone() else { return };
         if self.channel_settings(&id).is_none() {
             self.audio_filters = None;
             return;
@@ -579,7 +596,8 @@ impl App {
         let open = tool_window(ctx, "audio filters", &title, 440.0, |ui| {
             // De un canal a otro sin cerrar la ventana.
             if let Some(picked) = self.channel_row(ui, &id) {
-                self.audio_filters = Some(picked);
+                self.audio_filters = Some(picked.clone());
+                id = picked;
             }
             if id == ChannelId::Mic {
                 let mut denoise = self.config.mic_denoise;
@@ -658,14 +676,16 @@ impl App {
             setting(ui, tr!("Escucharlo", "Listen to it"), |ui, width| {
                 combo(ui, "monitoring", &mut s.monitor, &MonitorMode::ALL, |m| m.label().to_owned(), width);
             });
-            setting(ui, tr!("Pistas", "Tracks"), |ui, _| {
-                for t in 0..TRACKS {
-                    let mut on = s.tracks.has(t);
-                    if check(ui, &mut on, &(t + 1).to_string()).changed() {
-                        s.tracks.set(t, on);
+            if self.config.multi_track_audio {
+                setting(ui, tr!("Pistas", "Tracks"), |ui, _| {
+                    for t in 0..TRACKS {
+                        let mut on = s.tracks.has(t);
+                        if check(ui, &mut on, &(t + 1).to_string()).changed() {
+                            s.tracks.set(t, on);
+                        }
                     }
-                }
-            })
+                });
+            }
         });
         if s != before {
             self.set_channel_settings(id, s.clamped());

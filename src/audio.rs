@@ -314,12 +314,21 @@ impl InputShared {
         }
     }
 
-    /// Nothing was captured this time: the meter drops to zero.
+    pub(crate) fn set_error(&self, error: Option<String>) {
+        *self.error.lock().unwrap() = error;
+    }
+
+    /// Nothing was captured this time: the meter drops to zero and the DSP settles to silence.
     pub(crate) fn silent(&self) {
         self.peak.store(0, Ordering::Relaxed);
         self.peak_l.store(0, Ordering::Relaxed);
         self.peak_r.store(0, Ordering::Relaxed);
         self.raw_peak.store(0, Ordering::Relaxed);
+        let settings = self.settings();
+        let mut silence = vec![0.0f32; (SAMPLE_RATE as usize / 100) * CHANNELS];
+        let meter = self.dsp.lock().unwrap().process(&settings.filters, &mut silence);
+        self.gate_open.store(meter.gate_open, Ordering::Relaxed);
+        self.gain_reduction.store(meter.gain_reduction_db.to_bits(), Ordering::Relaxed);
     }
 }
 
@@ -444,6 +453,7 @@ impl Mixer {
     pub fn start(
         inputs: Vec<Arc<InputShared>>,
         tracks: Vec<usize>,
+        multi_track: bool,
         ready: Arc<AtomicBool>,
         clock: Arc<Clock>,
         mut sink: impl FnMut(Vec<Vec<u8>>) + Send + 'static,
@@ -465,7 +475,7 @@ impl Mixer {
                     let mut current = inputs.lock().unwrap().clone();
                     current.iter().for_each(|i| i.buffer.lock().unwrap().clear());
                     let mut produced: u64 = 0;
-                    let mut state = MixState::new(current.len(), tracks);
+                    let mut state = MixState::new(current.len(), tracks, multi_track);
                     while !stop.load(Ordering::Relaxed) {
                         thread::sleep(Duration::from_millis(10));
                         let due = (clock.elapsed().as_secs_f64() * SAMPLE_RATE as f64) as u64;
@@ -599,6 +609,7 @@ struct MixState {
     duckers: Vec<Ducker>,
     blocks: Vec<Vec<f32>>,
     tracks: Vec<usize>,
+    multi_track: bool,
     outs: Vec<Vec<f32>>,
     limiters: Vec<Limiter>,
 }
@@ -616,7 +627,7 @@ impl MixState {
         self.blocks = vec![Vec::new(); now.len()];
     }
 
-    fn new(inputs: usize, tracks: Vec<usize>) -> Self {
+    fn new(inputs: usize, tracks: Vec<usize>, multi_track: bool) -> Self {
         let tracks = if tracks.is_empty() { vec![0] } else { tracks };
         Self {
             backlogs: vec![Backlog::default(); inputs],
@@ -626,6 +637,7 @@ impl MixState {
             outs: vec![Vec::new(); tracks.len()],
             limiters: tracks.iter().map(|_| Limiter::new()).collect(),
             tracks,
+            multi_track,
         }
     }
 }
@@ -664,7 +676,7 @@ fn mix_block(inputs: &[Arc<InputShared>], samples: usize, state: &mut MixState) 
         drop(buf);
         state.delays[i].process(block);
     }
-    // Mic/Aux as heard (filtered, at its volume, muted or not) is what ducks the others.
+    // Mic/Aux as heard (filtered, at its volume; muted/PTT-waiting gives 0) is what ducks the others.
     let trigger = inputs
         .iter()
         .zip(&state.blocks)
@@ -680,7 +692,7 @@ fn mix_block(inputs: &[Arc<InputShared>], samples: usize, state: &mut MixState) 
         out.clear();
         out.resize(samples, 0.0);
         for (block, s) in state.blocks.iter().zip(&settings) {
-            if s.monitor.output() && s.tracks.has(track) {
+            if s.monitor.output() && (!state.multi_track || s.tracks.has(track)) {
                 for (o, v) in out.iter_mut().zip(block) {
                     *o += v;
                 }
@@ -689,9 +701,31 @@ fn mix_block(inputs: &[Arc<InputShared>], samples: usize, state: &mut MixState) 
     }
 }
 
+/// Per-monitor DSP state (independent from the mixer's clock and state).
+struct MonitorState {
+    delays: Vec<DelayLine>,
+    duckers: Vec<Ducker>,
+    blocks: Vec<Vec<f32>>,
+    limiter: Limiter,
+}
+
+impl MonitorState {
+    fn new(inputs: usize) -> Self {
+        Self {
+            delays: vec![DelayLine::default(); inputs],
+            duckers: vec![Ducker::default(); inputs],
+            blocks: vec![Vec::new(); inputs],
+            limiter: Limiter::new(),
+        }
+    }
+}
+
 /// The monitored channels, as the monitor's output thread reads them.
 pub struct MonitorFeed {
     inputs: Vec<Arc<InputShared>>,
+    /// Microphone inputs used as ducking trigger even when the mic itself is not monitored.
+    mics: Vec<Arc<InputShared>>,
+    state: Mutex<MonitorState>,
     stop: AtomicBool,
 }
 
@@ -700,27 +734,64 @@ impl MonitorFeed {
         self.stop.load(Ordering::Relaxed)
     }
 
-    /// `frames` of the monitored channels mixed at their volume, into `out` (interleaved
-    /// stereo); silence where they have nothing yet. A channel more than `MONITOR_LATENCY`
-    /// behind is brought back to `MONITOR_TARGET` first.
+    /// `frames` of the monitored channels mixed at their volume, with their sync delay, ducking
+    /// and a limiter matching the recorded tracks, into `out` (interleaved stereo).
     pub(crate) fn fill(&self, frames: usize, out: &mut Vec<f32>) {
+        let samples = frames * CHANNELS;
         out.clear();
-        out.resize(frames * CHANNELS, 0.0);
-        for input in &self.inputs {
-            if !input.settings().monitor.monitored() {
-                continue;
+        out.resize(samples, 0.0);
+        let settings: Vec<ChannelSettings> = self.inputs.iter().map(|i| i.settings()).collect();
+        let offsets: Vec<i32> = settings.iter().map(|s| s.filters.sync_offset_ms).collect();
+        let mut state_guard = self.state.lock().unwrap();
+        let state = &mut *state_guard;
+        for (delay, frames) in state.delays.iter_mut().zip(dsp::sync_delays(&offsets)) {
+            if delay.delay() != frames {
+                delay.set_delay(frames);
             }
+        }
+        for (i, input) in self.inputs.iter().enumerate() {
+            let block = &mut state.blocks[i];
+            block.clear();
+            block.resize(samples, 0.0);
             let gain = input.gain();
             let mut buf = input.monitor.lock().unwrap();
             if buf.len() > MONITOR_LATENCY {
                 let late = buf.len() - MONITOR_TARGET;
                 buf.drain(..late - late % CHANNELS);
             }
-            let take = buf.len().min(out.len());
-            for (o, s) in out.iter_mut().zip(buf.drain(..take)) {
-                *o += s * gain;
+            let take = buf.len().min(samples);
+            for (o, s) in block.iter_mut().zip(buf.drain(..take)) {
+                *o = s * gain;
+            }
+            drop(buf);
+            state.delays[i].process(block);
+        }
+        // Trigger from monitored mics' blocks when available, or their peak atomic otherwise.
+        let mut trigger = self
+            .inputs
+            .iter()
+            .zip(&state.blocks)
+            .filter(|(input, _)| input.kind == InputKind::Microphone)
+            .map(|(_, block)| dsp::peak(block))
+            .fold(0f32, f32::max);
+        for mic in &self.mics {
+            if !self.inputs.iter().any(|i| Arc::ptr_eq(i, mic)) {
+                trigger = trigger.max(f32::from_bits(mic.peak.load(Ordering::Relaxed)) * mic.gain());
             }
         }
+        for (i, input) in self.inputs.iter().enumerate() {
+            if input.kind != InputKind::Microphone {
+                state.duckers[i].process(&settings[i].filters.ducking, trigger, &mut state.blocks[i]);
+            }
+        }
+        for (i, block) in state.blocks.iter().enumerate() {
+            if settings[i].monitor.monitored() {
+                for (o, v) in out.iter_mut().zip(block) {
+                    *o += v;
+                }
+            }
+        }
+        state.limiter.process(out);
         out.iter_mut().for_each(|s| *s = s.clamp(-1.0, 1.0));
     }
 }
@@ -735,10 +806,11 @@ pub struct Monitor {
 }
 
 impl Monitor {
-    pub fn start(device: Option<String>, inputs: Vec<Arc<InputShared>>) -> Self {
-        let feed = Arc::new(MonitorFeed { inputs, stop: AtomicBool::new(false) });
+    pub fn start(device: Option<String>, inputs: Vec<Arc<InputShared>>, mics: Vec<Arc<InputShared>>) -> Self {
+        let state = Mutex::new(MonitorState::new(inputs.len()));
+        let feed = Arc::new(MonitorFeed { inputs, mics, state, stop: AtomicBool::new(false) });
         let error: Arc<Mutex<Option<String>>> = Arc::default();
-        let thread = thread::Builder::new()
+        let thread = match thread::Builder::new()
             .name("audio-monitor".into())
             .spawn({
                 let (feed, error, device) = (feed.clone(), error.clone(), device.clone());
@@ -749,9 +821,19 @@ impl Monitor {
                         *error.lock().unwrap() = Some(e.to_string());
                     }
                 }
-            })
-            .ok();
+            }) {
+            Ok(t) => Some(t),
+            Err(e) => {
+                *error.lock().unwrap() = Some(e.to_string());
+                None
+            }
+        };
         Self { device, feed, error, thread }
+    }
+
+    /// Whether the monitor's output thread is still running.
+    pub fn is_alive(&self) -> bool {
+        self.thread.as_ref().is_some_and(|t| !t.is_finished())
     }
 
     /// The inputs it plays (to tell whether another set needs another monitor).
@@ -773,9 +855,75 @@ impl Drop for Monitor {
     }
 }
 
+/// Minimum pause between chat message chimes so a fast burst does not spam audio.
+const CHAT_CHIME_COOLDOWN: Duration = Duration::from_secs(2);
+
+/// Synthesizes a short, soft two-note stereo chime (~140 ms, low volume, smooth envelope) for
+/// incoming chat messages. Played from Mirilla's own process so desktop capture can exclude it.
+pub fn chat_chime_pcm() -> Vec<f32> {
+    let sr = SAMPLE_RATE as f32;
+    let notes: [(f32, f32); 2] = [(880.0, 0.060), (1318.5, 0.080)];
+    let total_frames: usize = notes.iter().map(|(_, dur)| (dur * sr).round() as usize).sum();
+    let mut pcm = Vec::with_capacity(total_frames * CHANNELS);
+    for (freq, dur) in notes {
+        let frames = (dur * sr).round() as usize;
+        let fade = ((0.008 * sr).round() as usize).min(frames / 2).max(1);
+        for i in 0..frames {
+            let t = i as f32 / sr;
+            let env = if i < fade {
+                0.5 * (1.0 - (std::f32::consts::PI * i as f32 / fade as f32).cos())
+            } else if i + fade >= frames {
+                let rem = frames - 1 - i;
+                0.5 * (1.0 - (std::f32::consts::PI * rem as f32 / fade as f32).cos())
+            } else {
+                1.0
+            };
+            let sample = (std::f32::consts::TAU * freq * t).sin() * env * 0.14;
+            pcm.push(sample);
+            pcm.push(sample);
+        }
+    }
+    pcm
+}
+
+/// Plays the subtle chat chime on a detached background thread (at most once every 2 s).
+pub fn play_chat_chime(device: Option<String>) {
+    static PLAYING: AtomicBool = AtomicBool::new(false);
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let now = Instant::now();
+    {
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        if last.is_some_and(|t| now.duration_since(t) < CHAT_CHIME_COOLDOWN) {
+            return;
+        }
+        if PLAYING.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
+            return;
+        }
+        *last = Some(now);
+    }
+    let spawned = thread::Builder::new().name("chat-chime".into()).spawn(move || {
+        let pcm = chat_chime_pcm();
+        let _ = crate::platform::audio::play_chime(device.as_deref(), &pcm);
+        PLAYING.store(false, Ordering::Release);
+    });
+    if spawned.is_err() {
+        PLAYING.store(false, Ordering::Release);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chat_chime_is_short_stereo_and_gentle() {
+        let pcm = chat_chime_pcm();
+        assert!(pcm.len() >= CHANNELS * 4000 && pcm.len() <= CHANNELS * 12000);
+        assert_eq!(pcm.len() % CHANNELS, 0);
+        let peak = pcm.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(peak > 0.05 && peak <= 0.15, "gentle peak: {peak}");
+        assert!(pcm[0].abs() < 1e-4 && pcm[pcm.len() - 1].abs() < 1e-4, "smooth fade prevents clicks");
+    }
     use crate::dsp::DuckingConfig;
 
     fn input_with(samples: &[f32], gain: f32) -> Arc<InputShared> {
@@ -840,7 +988,7 @@ mod tests {
     fn a_sleep_of_the_computer_is_not_mixed_as_one_block() {
         let clock = Arc::new(Clock::new());
         let blocks = Arc::new(Mutex::new(Vec::new()));
-        let mixer = Mixer::start(vec![input_with(&[], 1.0)], vec![0], Arc::new(AtomicBool::new(true)), clock.clone(), {
+        let mixer = Mixer::start(vec![input_with(&[], 1.0)], vec![0], false, Arc::new(AtomicBool::new(true)), clock.clone(), {
             let blocks = blocks.clone();
             move |pcm: Vec<Vec<u8>>| blocks.lock().unwrap().push(pcm[0].len())
         });
@@ -858,7 +1006,7 @@ mod tests {
     fn mixes_with_gain_and_pads_silence() {
         let a = input_with(&[0.5, 0.5], 1.0);
         let b = input_with(&[0.2, 0.2, 0.2, 0.2], 0.5);
-        let mut state = MixState::new(2, vec![0]);
+        let mut state = MixState::new(2, vec![0], false);
         assert_eq!(mix_one(&[a.clone(), b], 4, &mut state), vec![0.6, 0.6, 0.1, 0.1]);
         assert!(a.buffer.lock().unwrap().is_empty());
     }
@@ -868,7 +1016,7 @@ mod tests {
         let desktop = input_with(&[0.1, 0.1], 1.0);
         let mic = input_with(&[0.2, 0.2], 1.0);
         let other_mic = input_with(&[0.4, 0.4], 1.0);
-        let mut state = MixState::new(2, vec![0]);
+        let mut state = MixState::new(2, vec![0], false);
         let before = [desktop.clone(), mic];
         assert_eq!(mix_one(&before, 2, &mut state), vec![0.3, 0.3]);
         // Another microphone takes the first one's place mid-session: the new one is heard and
@@ -892,7 +1040,7 @@ mod tests {
         // Two inputs at 0.7 add up to 1.4.
         let samples = sine(0.7, 0.5).len();
         let inputs = [input_with(&sine(0.7, 0.5), 1.0), input_with(&sine(0.7, 0.5), 1.0)];
-        let mut mix = mix_one(&inputs, samples, &mut MixState::new(2, vec![0]));
+        let mut mix = mix_one(&inputs, samples, &mut MixState::new(2, vec![0], false));
         let summed = mix.clone();
         let limited = Limiter::new().process(&mut mix);
         assert!(mix.iter().all(|s| s.abs() <= 1.0), "nothing left over full scale");
@@ -943,7 +1091,7 @@ mod tests {
     #[test]
     fn a_stall_does_not_leave_the_input_late_for_good() {
         let input = input_with(&[], 1.0);
-        let mut state = MixState::new(1, vec![0]);
+        let mut state = MixState::new(1, vec![0], false);
         let block = SAMPLE_RATE as usize * CHANNELS / 100; // 10 ms, as the mixer runs
         let deliver = |blocks: usize| input.buffer.lock().unwrap().extend(vec![0.5f32; block * blocks]);
         // Steady, then the input's thread stalls for 50 ms and catches up all at once: from then
@@ -964,7 +1112,7 @@ mod tests {
     fn drops_oldest_samples_beyond_latency_bound() {
         let data: Vec<f32> = (0..(MAX_LATENCY + 10)).map(|i| i as f32).collect();
         let a = input_with(&data, 1.0);
-        let out = mix_one(std::slice::from_ref(&a), 4, &mut MixState::new(1, vec![0]));
+        let out = mix_one(std::slice::from_ref(&a), 4, &mut MixState::new(1, vec![0], false));
         // Six oldest samples dropped, then four consumed.
         assert_eq!(out[0], 6.0);
         assert_eq!(a.buffer.lock().unwrap().len(), MAX_LATENCY);
@@ -982,7 +1130,7 @@ mod tests {
         let mic = input_of(InputKind::Microphone, &[0.2; 4], 1.0, routed(0b0101, MonitorMode::Off));
         let app = input_of(InputKind::Application(7), &[0.4; 4], 1.0, routed(0b1001, MonitorMode::MonitorAndOutput));
         let music = input_of(InputKind::Application(8), &[0.05; 4], 1.0, routed(0b0001, MonitorMode::Off));
-        let mut state = MixState::new(4, vec![0, 1, 2, 3]);
+        let mut state = MixState::new(4, vec![0, 1, 2, 3], true);
         mix_block(&[desktop, mic, app, music], 4, &mut state);
         let first = |t: usize| state.outs[t][0];
         assert!((first(0) - 0.75).abs() < 1e-6, "Track 1 has them all: {}", first(0));
@@ -990,10 +1138,26 @@ mod tests {
     }
 
     #[test]
+    fn single_track_mode_mixes_channels_even_if_track_1_is_unchecked() {
+        let channel = input_of(InputKind::Application(3), &[0.4; 4], 1.0, routed(0b1000, MonitorMode::Off));
+        let mut state = MixState::new(1, vec![0], false);
+        mix_block(&[channel], 4, &mut state);
+        assert_eq!(state.outs[0][0], 0.4);
+    }
+
+    #[test]
+    fn single_track_mode_still_respects_monitor_only() {
+        let channel = input_of(InputKind::Application(3), &[0.4; 4], 1.0, routed(0b1000, MonitorMode::MonitorOnly));
+        let mut state = MixState::new(1, vec![0], false);
+        mix_block(&[channel], 4, &mut state);
+        assert_eq!(state.outs[0][0], 0.0);
+    }
+
+    #[test]
     fn a_monitor_only_channel_stays_out_of_every_track() {
         let heard = input_of(InputKind::Application(1), &[0.3; 4], 1.0, routed(0b1111, MonitorMode::MonitorOnly));
         let desktop = input_of(InputKind::System, &[0.1; 4], 1.0, ChannelSettings::default());
-        let mut state = MixState::new(2, vec![0, 1]);
+        let mut state = MixState::new(2, vec![0, 1], true);
         mix_block(&[heard, desktop], 4, &mut state);
         assert_eq!((state.outs[0][0], state.outs[1][0]), (0.1, 0.0));
     }
@@ -1015,7 +1179,7 @@ mod tests {
         let block = |v: f32| vec![v; frames * CHANNELS];
         let late = input_of(InputKind::System, &[], 1.0, ChannelSettings { filters: ChannelFilters { sync_offset_ms: 50, ..ChannelFilters::default() }, ..ChannelSettings::default() });
         let early = input_of(InputKind::Microphone, &[], 1.0, ChannelSettings { filters: ChannelFilters { sync_offset_ms: -50, ..ChannelFilters::default() }, ..ChannelSettings::default() });
-        let mut state = MixState::new(2, vec![0, 1]);
+        let mut state = MixState::new(2, vec![0, 1], true);
         // Separate tracks, to see each channel on its own.
         late.set_settings(ChannelSettings { tracks: TrackMask(0b01), ..late.settings() });
         early.set_settings(ChannelSettings { tracks: TrackMask(0b10), ..early.settings() });
@@ -1038,7 +1202,7 @@ mod tests {
         let ducking = ChannelFilters { ducking: DuckingConfig { enabled: true, ..DuckingConfig::default() }, ..ChannelFilters::default() };
         let game = input_of(InputKind::System, &[], 1.0, ChannelSettings { filters: ducking, tracks: TrackMask(0b01), ..ChannelSettings::default() });
         let mic = input_of(InputKind::Microphone, &[], 1.0, ChannelSettings { filters: ducking, tracks: TrackMask(0b10), ..ChannelSettings::default() });
-        let mut state = MixState::new(2, vec![0, 1]);
+        let mut state = MixState::new(2, vec![0, 1], true);
         let block = 480 * CHANNELS;
         let mut run = |mic_level: f32, blocks: usize| {
             for _ in 0..blocks {
@@ -1092,7 +1256,7 @@ mod tests {
         heard.deliver(vec![0.8; 960]);
         unheard.deliver(vec![0.8; 960]);
         assert!(unheard.monitor.lock().unwrap().is_empty(), "nothing is kept for a monitor off");
-        let feed = MonitorFeed { inputs: vec![heard.clone(), unheard], stop: AtomicBool::new(false) };
+        let feed = MonitorFeed { inputs: vec![heard.clone(), unheard], mics: Vec::new(), state: Mutex::new(MonitorState::new(2)), stop: AtomicBool::new(false) };
         let mut out = Vec::new();
         feed.fill(600, &mut out);
         assert_eq!(out.len(), 1200);

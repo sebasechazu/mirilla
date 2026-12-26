@@ -37,6 +37,18 @@ const CELLS: usize = 6;
 const CELL: f32 = 52.0;
 /// Lo que tarda la campanita en quedarse quieta.
 const SWING: Duration = Duration::from_millis(650);
+/// Aviso compacto de chat (1 línea) cuando llega un mensaje con el chat cerrado.
+const TOAST_WIDTH: f32 = 270.0;
+const TOAST_HEIGHT: f32 = 36.0;
+const TOAST_SHOW: Duration = Duration::from_secs(4);
+const TOAST_COOLDOWN: Duration = Duration::from_secs(8);
+
+/// Aviso breve de 1 línea para un mensaje nuevo de chat con el panel cerrado.
+#[derive(Clone, Debug)]
+pub(super) struct ChatToast {
+    pub text: String,
+    pub until: Instant,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(super) enum OverlayMode {
@@ -127,6 +139,9 @@ pub(super) struct OverlayState {
     pub animated: bool,
     /// Cuándo empezó a moverse la campanita.
     pub swing: Option<Instant>,
+    /// Aviso compacto de chat visible (dura 4 s) y enfriamiento mínimo de 8 s antes del próximo.
+    pub toast: Option<ChatToast>,
+    pub toast_cooldown_until: Option<Instant>,
     /// True when the user asked to see the full window without ending the session.
     pub expanded_during_session: bool,
     /// Whether Windows allowed hiding the window from screen captures.
@@ -165,6 +180,7 @@ pub(super) struct Shape {
     pub strip: Rect,
     pub controls: Option<Rect>,
     pub chat: Option<Rect>,
+    pub toast: Option<Rect>,
     /// Las partes se abren para abajo de la tirita.
     pub down: bool,
     pub radius: f32,
@@ -172,7 +188,7 @@ pub(super) struct Shape {
 
 impl Shape {
     pub fn parts(&self) -> impl Iterator<Item = Rect> {
-        [Some(self.strip), self.controls, self.chat].into_iter().flatten()
+        [Some(self.strip), self.controls, self.chat, self.toast].into_iter().flatten()
     }
 }
 
@@ -184,6 +200,7 @@ impl OverlayState {
     fn close_all(&mut self) {
         (self.controls_open, self.chat_open, self.scenes_open, self.asking_to_end) = (false, false, false, false);
         (self.unread_chat, self.swing, self.expanded_during_session) = (0, None, false);
+        (self.toast, self.toast_cooldown_until) = (None, None);
         (self.blocked_notice, self.closed_notice, self.grab) = (None, None, None);
     }
 
@@ -217,15 +234,43 @@ impl OverlayState {
         self.chat_open = streaming && !self.chat_open;
         if self.chat_open {
             self.unread_chat = 0;
+            self.toast = None;
         }
     }
 
-    /// Llegó un mensaje: con el chat cerrado, suma uno a la campanita y la mueve.
-    pub(super) fn message_arrived(&mut self) {
+    /// Llegó un mensaje: con el chat cerrado, suma uno a la campanita, la mueve y, si no está en
+    /// enfriamiento, asoma el aviso compacto de 1 línea durante 4 s.
+    pub(super) fn message_arrived(&mut self, user: &str, text: &str) {
+        self.message_arrived_at(user, text, Instant::now());
+    }
+
+    pub(super) fn message_arrived_at(&mut self, user: &str, text: &str, now: Instant) {
         if !self.chat_open {
             self.unread_chat = self.unread_chat.saturating_add(1);
             // Con las animaciones de Windows apagadas, solo cambia el número.
-            self.swing = self.animated.then(Instant::now);
+            self.swing = self.animated.then_some(now);
+            let cooling = self.toast_cooldown_until.is_some_and(|until| now < until);
+            if self.toast.is_none() && !cooling && (!user.is_empty() || !text.is_empty()) {
+                let line = if user.is_empty() { text.to_owned() } else { format!("{user}: {text}") };
+                self.toast = Some(ChatToast { text: line, until: now + TOAST_SHOW });
+            }
+        }
+    }
+
+    /// Expira el aviso compacto de chat a los 4 s y deja una pausa mínima de 8 s antes del
+    /// siguiente. Devuelve cuánto falta si sigue visible.
+    pub(super) fn tick_toast(&mut self, now: Instant) -> Option<Duration> {
+        if self.chat_open {
+            self.toast = None;
+            return None;
+        }
+        let toast = self.toast.as_ref()?;
+        if now >= toast.until {
+            self.toast = None;
+            self.toast_cooldown_until = Some(now + TOAST_COOLDOWN);
+            None
+        } else {
+            Some(toast.until.saturating_duration_since(now))
         }
     }
 
@@ -298,14 +343,29 @@ impl OverlayState {
             })
         };
         let (controls, chat) = (place(controls), place(chat));
+        let toast = (view.streaming && !self.chat_open && self.toast.is_some()).then(|| {
+            let tw = px(TOAST_WIDTH);
+            let th = px(TOAST_HEIGHT);
+            let wanted = if self.place[0] > 0.5 { strip.x + strip_size.x - tw } else { strip.x };
+            let tx = wanted.min(right - margin - tw).max(left + margin);
+            if !down {
+                y -= px(GAP) + th;
+                Rect::from_min_size(pos2(tx, y), vec2(tw, th))
+            } else {
+                let rect = Rect::from_min_size(pos2(tx, y + px(GAP)), vec2(tw, th));
+                y = rect.bottom();
+                rect
+            }
+        });
         let strip = Rect::from_min_size(strip, strip_size);
-        let all = [controls, chat].into_iter().flatten().fold(strip, Rect::union);
+        let all = [controls, chat, toast].into_iter().flatten().fold(strip, Rect::union);
         let inside = |r: Rect| r.translate(-all.min.to_vec2());
         Shape {
             window: [all.left(), all.top(), all.width(), all.height()].map(|v| v as i32),
             strip: inside(strip),
             controls: controls.map(inside),
             chat: chat.map(inside),
+            toast: toast.map(inside),
             down,
             radius: px(16.0),
         }
@@ -433,10 +493,29 @@ pub(super) fn draw_overlay(ui: &mut egui::Ui, state: &mut OverlayState, view: &B
         if let Some(rect) = shape.chat {
             draw_chat(ui, view, points(rect), k, &mut action);
         }
+        if let Some(rect) = shape.toast {
+            draw_toast(ui, state, points(rect), k);
+        }
     });
+    if let Some(left) = state.tick_toast(Instant::now()) {
+        ui.ctx().request_repaint_after(left);
+    }
     let (pointed, now) = ui.input(|i| (i.pointer.latest_pos().is_some(), i.time));
     state.close_idle_controls(pointed, now);
     action
+}
+
+fn draw_toast(ui: &egui::Ui, state: &mut OverlayState, rect: Rect, k: f32) {
+    let Some(text) = state.toast.as_ref().map(|t| t.text.clone()) else { return };
+    let d = Draw { ui, at: rect.min, k };
+    let response = d.touch("chat toast", rect, &text);
+    let edge = rect.shrink(k);
+    let fill = if response.hovered() { RAISED } else { CARD };
+    ui.painter().rect(edge, 12.0 * k, fill, Stroke::new(1.5 * k, ACCENT), StrokeKind::Middle);
+    d.text((14.0, TOAST_HEIGHT / 2.0), Align2::LEFT_CENTER, &text, FontId::proportional(14.0), TEXT, TOAST_WIDTH - 28.0);
+    if response.clicked() {
+        state.toggle_chat(true);
+    }
 }
 
 fn draw_strip(ui: &egui::Ui, state: &mut OverlayState, view: &BarView<'_>, rect: Rect, down: bool, k: f32) {
@@ -502,9 +581,10 @@ fn draw_controls(ui: &egui::Ui, state: &mut OverlayState, view: &BarView<'_>, re
     let list = state.list_height(view);
     let notice = state.notice(view).map(str::to_owned);
     let base = Draw { ui, at: rect.min + vec2(0.0, if down { 0.0 } else { list * k }), k };
-    if state.asking_to_end {
+    if state.asking_to_end && view.streaming {
         ask_to_end(&base, state, action);
     } else {
+        state.asking_to_end = false;
         buttons(&base, state, view, action);
     }
 
@@ -676,7 +756,11 @@ fn draw_chat(ui: &mut egui::Ui, view: &BarView<'_>, rect: Rect, k: f32, action: 
             for message in view.chat_messages {
                 let (row, _) = ui.allocate_exact_size(vec2(room.width(), 22.0 * k), Sense::hover());
                 let d = Draw { ui, at: row.min, k };
-                d.text((0.0, 11.0), Align2::LEFT_CENTER, &message.user, bold_font(16.0), TWITCH, 372.0);
+                let color = match message.platform {
+                    crate::twitch::ChatPlatform::Twitch => TWITCH,
+                    crate::twitch::ChatPlatform::YouTube => YOUTUBE,
+                };
+                d.text((0.0, 11.0), Align2::LEFT_CENTER, &message.user, bold_font(16.0), color, 372.0);
                 ui.add(
                     egui::Label::new(
                         RichText::new(&message.text).size(18.0 * k).color(TEXT).line_height(Some(26.0 * k)).extra_letter_spacing(0.4 * k),
@@ -822,14 +906,46 @@ mod tests {
     #[test]
     fn unread_chat_counts_only_while_closed_and_resets_when_opened() {
         let mut s = state();
-        s.message_arrived();
-        s.message_arrived();
+        s.message_arrived("lucho_mdz", "hola");
+        s.message_arrived("meli_juega", "todo bien");
         assert_eq!(s.unread_chat, 2);
         assert!(s.swing.is_some(), "the bell moves");
         s.toggle_chat(true);
         assert_eq!(s.unread_chat, 0);
-        s.message_arrived();
+        assert!(s.toast.is_none(), "opening chat clears any toast");
+        s.message_arrived("tomi.gg", "en vivo");
         assert_eq!(s.unread_chat, 0, "no counting while chat is open");
+    }
+
+    #[test]
+    fn compact_chat_toast_shows_for_4s_and_respects_8s_cooldown() {
+        let (names, messages) = (Vec::new(), VecDeque::new());
+        let view = view(true, Signs::default(), &names, &messages);
+        let mut s = state();
+        let t0 = Instant::now();
+        s.message_arrived_at("lucho_mdz", "¡Cuidado!", t0);
+        assert_eq!(s.toast.as_ref().map(|t| t.text.as_str()), Some("lucho_mdz: ¡Cuidado!"));
+        let shape = s.shape(&view);
+        let toast_rect = shape.toast.expect("toast rect present while streaming with chat closed");
+        assert_eq!((toast_rect.width(), toast_rect.height()), (TOAST_WIDTH, TOAST_HEIGHT));
+        assert!(!toast_rect.intersects(shape.strip));
+
+        // Still visible before 4 s; a second message does not replace it while visible.
+        assert!(s.tick_toast(t0 + Duration::from_secs(3)).is_some());
+        s.message_arrived_at("meli_juega", "segundo", t0 + Duration::from_secs(3));
+        assert_eq!(s.toast.as_ref().map(|t| t.text.as_str()), Some("lucho_mdz: ¡Cuidado!"));
+        assert_eq!(s.unread_chat, 2);
+
+        // Expires at 4 s and enters 8 s cooldown.
+        assert!(s.tick_toast(t0 + Duration::from_secs(4)).is_none());
+        assert!(s.toast.is_none());
+        s.message_arrived_at("tomi.gg", "en enfriamiento", t0 + Duration::from_secs(10));
+        assert!(s.toast.is_none(), "suppressed during 8 s cooldown");
+        assert_eq!(s.unread_chat, 3);
+
+        // After 4 s + 8 s = 12 s, a new message shows the toast again.
+        s.message_arrived_at("nacho_77", "después", t0 + Duration::from_secs(12));
+        assert_eq!(s.toast.as_ref().map(|t| t.text.as_str()), Some("nacho_77: después"));
     }
 
     #[test]

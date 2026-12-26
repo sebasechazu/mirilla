@@ -11,7 +11,7 @@
 use super::icons::{Icon, paint_icon};
 use super::main_ui::{labelled, title_row};
 use super::settings_ui::small_button;
-use super::widgets::{check, combo, decimals, drop_menu, field_look, icon_button, pill_button, select, slider, submenu, text_field, tool_window};
+use super::widgets::{check, combo, decimals, drop_menu, field_look, icon_button_sized, pill_button, select, slider, submenu, text_field, tool_window};
 use super::*;
 use crate::capture::CanvasSetup;
 use crate::overlay::{OverlayCache, TEXT_FILE_POLL};
@@ -229,13 +229,23 @@ impl App {
             ))
         };
         let alert_ref = live_alert.as_ref().map(|(t, b)| (*t, b.as_str()));
+        let sample_chat = [
+            ("lucho_mdz", tr!("¡Cuidado con el grandote!", "Watch out for the big one!")),
+            ("meli_juega", tr!("Se escucha perfecto", "Sounds great")),
+            ("tomi.gg", tr!("Buenísimo cómo se ve", "Looking awesome")),
+        ];
+        let chat_lines: Vec<(&str, &str)> = if active {
+            self.twitch_state.messages.iter().rev().take(4).rev().map(|m| (m.user.as_str(), m.text.as_str())).collect()
+        } else {
+            sample_chat.to_vec()
+        };
         let (config, ui) = (&self.config, &mut self.scene_ui);
         let scene = config.scene();
         ui.overlays.poll_files(&scene.items, Instant::now());
         let all: HashSet<u64> = config.scenes.iter().flat_map(|s| &s.items).map(|i| i.id).collect();
         ui.overlays.retain(&all);
         let overlays = &mut ui.overlays;
-        scene.composition(canvas, |item| overlays.bitmap(item, canvas.1, alert_ref))
+        scene.composition(canvas, |item| overlays.bitmap(item, canvas.1, alert_ref, &chat_lines))
     }
 
     /// Tells the session what to draw when the scene changed (an item moved, a text file changed…).
@@ -344,9 +354,13 @@ impl App {
         match scene.capture_mut() {
             Some(item) => {
                 let old = item.kind.capture().cloned().unwrap_or_default();
+                let old_default = item.kind.label();
+                let keep_name = item.name != old_default && !item.name.trim().is_empty();
                 let new = CaptureItem { label: label.clone(), ..old };
                 item.kind = capture_kind(&label, new);
-                item.name = item.kind.label().to_owned();
+                if !keep_name {
+                    item.name = item.kind.label().to_owned();
+                }
             }
             None if room => {
                 let mut ids = IdSource::after(&self.config.scenes);
@@ -422,7 +436,7 @@ impl App {
 
     // ------------------------------------------------------------------ la columna de la derecha
 
-    /// «Escena»: sus pestañas, el «+» y la transición entre ellas.
+    /// «Escena»: sus pestañas en una sola fila con scroll horizontal, el «+» y la transición.
     pub(super) fn scenes_part(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let k = scale(ui);
@@ -431,52 +445,57 @@ impl App {
         title_row(ui, tr!("Escena", "Scene"), |ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let tip = if count > 1 { tr!("Eliminar la escena", "Delete the scene") } else { tr!("Tiene que quedar una escena", "There must be one scene left") };
-                if icon_button(ui, Icon::Trash, false, count > 1, tip).clicked() {
+                if icon_button_sized(ui, Icon::Trash, false, count > 1, tip, 0.78).clicked() {
                     self.remove_scene(&ctx, active);
                 }
-                if icon_button(ui, Icon::Pencil, false, true, tr!("Cambiar el nombre de la escena", "Rename the scene")).clicked() {
+                if icon_button_sized(ui, Icon::Pencil, false, true, tr!("Cambiar el nombre de la escena", "Rename the scene"), 0.78).clicked() {
                     self.scene_ui.renaming = Some((active, self.config.scenes[active].name.clone()));
                 }
             });
         });
-        ui.add_space(6.0 * k);
+        ui.add_space(4.0 * k);
         let mut switch = None;
-        ui.scope(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::splat(8.0 * k);
-            ui.horizontal_wrapped(|ui| {
-                for i in 0..self.config.scenes.len() {
-                    if self.scene_ui.renaming.as_ref().is_some_and(|(at, _)| *at == i) {
-                        self.rename_field(ui, i);
-                        continue;
+        egui::ScrollArea::horizontal()
+            .id_salt("scenes strip")
+            .max_height(46.0 * k)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                ui.set_min_height(42.0 * k);
+                ui.spacing_mut().item_spacing.x = 6.0 * k;
+                ui.horizontal(|ui| {
+                    for i in 0..self.config.scenes.len() {
+                        if self.scene_ui.renaming.as_ref().is_some_and(|(at, _)| *at == i) {
+                            self.rename_field(ui, i);
+                            continue;
+                        }
+                        let Some(name) = self.config.scenes.get(i).map(|s| s.name.clone()) else { break };
+                        let pill = pill(ui, &name, i == active, 180.0 * k);
+                        if pill.double_clicked() {
+                            self.scene_ui.renaming = Some((i, name.clone()));
+                        } else if pill.clicked() {
+                            switch = Some(i);
+                        }
+                        pill.context_menu(|ui| {
+                            menu_look(ui, k * 0.86);
+                            self.scene_menu(ui, i);
+                        });
+                        if let Some(keys) = self.config.hotkeys.scene(i) {
+                            pill.on_hover_text(format!("{name} ({keys})"));
+                        }
                     }
-                    let Some(name) = self.config.scenes.get(i).map(|s| s.name.clone()) else { break };
-                    let pill = pill(ui, &name, i == active, 200.0 * k);
-                    if pill.double_clicked() {
-                        self.scene_ui.renaming = Some((i, name.clone()));
-                    } else if pill.clicked() {
-                        switch = Some(i);
+                    if self.config.scenes.len() < MAX_SCENES {
+                        let add = icon_button_sized(ui, Icon::Plus, true, true, tr!("Agregar una escena", "Add a scene"), 0.78);
+                        let chosen = drop_menu(ui, &add, 220.0, |ui| Preset::ALL.into_iter().find(|preset| ui.button(preset.label()).clicked()));
+                        if let Some(preset) = chosen.flatten() {
+                            self.add_scene(&ctx, preset);
+                        }
                     }
-                    pill.context_menu(|ui| {
-                        menu_look(ui, k * 0.86);
-                        self.scene_menu(ui, i);
-                    });
-                    if let Some(keys) = self.config.hotkeys.scene(i) {
-                        pill.on_hover_text(format!("{name} ({keys})"));
-                    }
-                }
-                if self.config.scenes.len() < MAX_SCENES {
-                    let add = icon_button(ui, Icon::Plus, true, true, tr!("Agregar una escena", "Add a scene"));
-                    let chosen = drop_menu(ui, &add, 220.0, |ui| Preset::ALL.into_iter().find(|preset| ui.button(preset.label()).clicked()));
-                    if let Some(preset) = chosen.flatten() {
-                        self.add_scene(&ctx, preset);
-                    }
-                }
+                });
             });
-        });
         if let Some(i) = switch {
             self.switch_scene(&ctx, i);
         }
-        ui.add_space(6.0 * k);
+        ui.add_space(4.0 * k);
         let label = |t: TransitionKind| match t {
             TransitionKind::Cut => tr!("Corte", "Cut").to_owned(),
             TransitionKind::Fade { duration_ms } => format!("{} {duration_ms} ms", tr!("Fundido", "Fade")),
@@ -591,19 +610,20 @@ impl App {
         self.apply_source_change(ctx, changed, self.config.transition.duration());
     }
 
-    /// «Fuentes»: lo que se ve en la escena, de adelante para atrás.
-    pub(super) fn sources_part(&mut self, ui: &mut egui::Ui) {
+    /// «Fuentes»: lo que se ve en la escena, de adelante para atrás, en un contenedor oscuro con
+    /// scroll interno (sin slider «Tamaño» debajo).
+    pub(super) fn sources_part(&mut self, ui: &mut egui::Ui, max_height: f32) {
         let ctx = ui.ctx().clone();
         let k = scale(ui);
         let selected = self.scene_ui.selected.filter(|&id| self.config.scene().find(id).is_some());
         let mut opener = None;
         title_row(ui, tr!("Fuentes", "Sources"), |ui| {
-            opener = Some(icon_button(ui, Icon::Plus, true, true, tr!("Agregar una fuente", "Add a source")));
+            opener = Some(icon_button_sized(ui, Icon::Plus, true, true, tr!("Agregar una fuente", "Add a source"), 0.78));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let items = &self.config.scene().items;
                 let at = selected.and_then(|id| items.iter().position(|i| i.id == id));
                 let last = items.len().saturating_sub(1);
-                if icon_button(ui, Icon::Trash, false, at.is_some(), tr!("Eliminar la fuente", "Delete the source")).clicked()
+                if icon_button_sized(ui, Icon::Trash, false, at.is_some(), tr!("Eliminar la fuente", "Delete the source"), 0.78).clicked()
                     && let Some(id) = selected
                 {
                     self.remove_item(&ctx, id);
@@ -613,32 +633,57 @@ impl App {
                     (Icon::Down, false, at.is_some_and(|at| at > 0), tr!("Mandar atrás", "Send back")),
                     (Icon::Up, true, at.is_some_and(|at| at < last), tr!("Traer adelante", "Bring forward")),
                 ] {
-                    if icon_button(ui, icon, false, can, tip).clicked()
+                    if icon_button_sized(ui, icon, false, can, tip, 0.78).clicked()
                         && let Some(id) = selected
                     {
                         self.config.scene_mut().move_item(id, up);
                     }
                 }
-                if icon_button(ui, Icon::Pencil, false, at.is_some(), tr!("Propiedades de la fuente", "Source properties")).clicked() {
+                if icon_button_sized(ui, Icon::Pencil, false, at.is_some(), tr!("Propiedades de la fuente", "Source properties"), 0.78).clicked() {
                     self.scene_ui.properties = selected;
                 }
             });
         });
-        ui.add_space(4.0 * k);
+        ui.add_space(6.0 * k);
         if let Some(opener) = &opener {
             self.add_source_menu(ui, opener);
         }
         let items: Vec<SceneItem> = self.config.scene().items.iter().rev().cloned().collect();
-        if items.is_empty() {
-            ui.add_space(4.0 * k);
-            let first = dashed_button(ui, tr!("Agregar una fuente", "Add a source"), 96.0 * k);
-            self.add_source_menu(ui, &first);
-            ui.add_space(4.0 * k);
+        let list_h = (max_height - 42.0 * k).max(60.0 * k);
+        egui::Frame::new()
+            .fill(LIST_BG)
+            .stroke(Stroke::new(1.0, LIST_BORDER))
+            .corner_radius(whole(10.0 * k))
+            .inner_margin(egui::Margin::same(0))
+            .show(ui, |ui| {
+                ui.set_min_size(vec2(ui.available_width(), list_h));
+                ui.set_max_height(list_h);
+                egui::ScrollArea::vertical().id_salt("sources list").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    if items.is_empty() {
+                        egui::Frame::new().inner_margin(egui::Margin::same(whole(8.0 * k) as i8)).show(ui, |ui| {
+                            let first = dashed_button(ui, tr!("Agregar una fuente", "Add a source"), (list_h - 16.0 * k).clamp(64.0 * k, 96.0 * k));
+                            self.add_source_menu(ui, &first);
+                        });
+                    } else {
+                        for (idx, item) in items.iter().enumerate() {
+                            self.source_row(ui, &ctx, item, idx + 1 < items.len());
+                        }
+                    }
+                });
+            });
+    }
+
+    fn source_icon(kind: &LayerKind) -> Icon {
+        match kind {
+            LayerKind::Display(_) => Icon::SourceDisplay,
+            LayerKind::Window(_) => Icon::SourceWindow,
+            LayerKind::Webcam(_) => Icon::SourceWebcam,
+            LayerKind::Image(_) => Icon::SourceImage,
+            LayerKind::Text(_) => Icon::SourceText,
+            LayerKind::Alerts => Icon::SourceAlerts,
+            LayerKind::Chat => Icon::SourceChat,
         }
-        for item in &items {
-            self.source_row(ui, &ctx, item);
-        }
-        self.size_row(ui, selected);
     }
 
     /// El nombre corto de una fuente. El que tenía desde que se agregó («Captura de pantalla») dice
@@ -651,6 +696,7 @@ impl App {
             LayerKind::Image(_) => tr!("Imagen", "Image"),
             LayerKind::Text(_) => tr!("Texto", "Text"),
             LayerKind::Alerts => tr!("Alertas", "Alerts"),
+            LayerKind::Chat => tr!("Chat", "Chat"),
         };
         let own = item.name.trim();
         if own.is_empty() || own == item.kind.label() || LONG_NAMES.contains(&own) { short.to_owned() } else { own.to_owned() }
@@ -671,43 +717,54 @@ impl App {
                 TextSource::Static(text) => text.lines().next().unwrap_or_default().to_owned(),
                 TextSource::File(path) => file(path),
             },
-            LayerKind::Alerts => String::new(),
+            LayerKind::Alerts | LayerKind::Chat => String::new(),
         };
         if detail.is_empty() { kind.to_owned() } else { format!("{kind} · {detail}") }
     }
 
-    /// Una fuente: su nombre (un clic la elige, dos abren sus propiedades) y «Se ve».
-    fn source_row(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, item: &SceneItem) {
+    /// Una fuente: ícono por tipo, nombre con acento amarillo si está elegida, y casilla de
+    /// visibilidad (sin el texto «Se ve» repetido).
+    fn source_row(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, item: &SceneItem, divider: bool) {
         let k = scale(ui);
         let selected = self.scene_ui.selected == Some(item.id);
         let error = match &item.kind {
             LayerKind::Webcam(_) => self.camera.as_ref().and_then(|c| c.shared.error.lock().unwrap().clone()).map(|e| tr!("Error de la cámara: {}", "Camera error: {}", e)),
             _ => self.scene_ui.overlays.error(item.id).map(|e| tr!("No se pudo cargar: {}", "Could not load: {}", e)),
         };
+        let row_h = 36.0 * k;
+        let full_rect = ui.available_rect_before_wrap();
+        let row_rect = Rect::from_min_size(full_rect.min, vec2(full_rect.width(), row_h));
         let row = ui
-            .allocate_ui_with_layout(vec2(ui.available_width(), 48.0 * k), Layout::left_to_right(Align::Center), |ui| {
-                ui.set_min_height(48.0 * k);
-                ui.spacing_mut().item_spacing.x = 10.0 * k;
-                let shown = tr!("Se ve", "Visible");
-                let ticks = 30.0 * k + text_width(ui, shown, egui::TextStyle::Body.resolve(ui.style()));
-                let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width() - ticks - 10.0 * k, 44.0 * k), Sense::click());
-                let rect = crisp(rect);
+            .allocate_ui_with_layout(vec2(ui.available_width(), row_h), Layout::left_to_right(Align::Center), |ui| {
+                ui.set_min_height(row_h);
+                ui.spacing_mut().item_spacing.x = 6.0 * k;
+                let check_area = 34.0 * k;
+                let (rect, row) = ui.allocate_exact_size(vec2((ui.available_width() - check_area - 6.0 * k).max(60.0 * k), row_h), Sense::click());
                 if selected {
-                    ui.painter().rect(rect, 10.0 * k, RAISED, Stroke::new(1.0, ACCENT), egui::StrokeKind::Inside);
+                    ui.painter().rect_filled(row_rect, 0.0, LIST_SELECTED);
+                    ui.painter().rect_filled(Rect::from_min_size(row_rect.min, vec2(3.0 * k, row_rect.height())), 0.0, ACCENT);
                 } else if row.hovered() {
-                    ui.painter().rect_filled(rect, 10.0 * k, RAISED);
+                    ui.painter().rect_filled(row_rect, 0.0, LIST_HOVER);
                 }
-                paint_focus(ui, &row, 10.0 * k);
-                let color = if error.is_some() { RED } else { TEXT };
-                let font = if selected { bold_font(16.0 * k) } else { FontId::proportional(16.0 * k) };
-                let lock = if item.locked { 26.0 * k } else { 0.0 };
-                let name = line(ui.painter(), &Self::source_name(item), font, color, rect.width() - 26.0 * k - lock);
-                ui.painter().galley(pos2(rect.left() + 13.0 * k, rect.center().y - name.size().y / 2.0), name, color);
+                if divider {
+                    let y = row_rect.bottom().round() - 0.5;
+                    ui.painter().hline(row_rect.x_range(), y, Stroke::new(1.0, LIST_DIVIDER));
+                }
+                paint_focus(ui, &row, 4.0 * k);
+                let alpha = if item.visible { 1.0 } else { 0.52 };
+                let icon_color = if selected { ACCENT } else { TEXT_SECONDARY }.gamma_multiply(alpha);
+                paint_icon(ui.painter(), Self::source_icon(&item.kind), pos2(rect.left() + 18.0 * k, rect.center().y), 0.72 * k, icon_color);
+                let color = if error.is_some() { RED } else { TEXT.gamma_multiply(alpha) };
+                let font = if selected { bold_font(15.0 * k) } else { FontId::proportional(15.0 * k) };
+                let lock = if item.locked { 24.0 * k } else { 0.0 };
+                let name = line(ui.painter(), &Self::source_name(item), font, color, (rect.width() - 36.0 * k - lock).max(20.0 * k));
+                ui.painter().galley(pos2(rect.left() + 34.0 * k, rect.center().y - name.size().y / 2.0), name, color);
                 if item.locked {
-                    paint_icon(ui.painter(), Icon::Lock, pos2(rect.right() - 20.0 * k, rect.center().y), 0.75 * k, TEXT_SECONDARY);
+                    paint_icon(ui.painter(), Icon::Lock, pos2(rect.right() - 14.0 * k, rect.center().y), 0.68 * k, TEXT_SECONDARY);
                 }
                 let mut visible = item.visible;
-                if check(ui, &mut visible, shown).changed()
+                let tip = if visible { tr!("Ocultar", "Hide") } else { tr!("Mostrar", "Show") };
+                if check(ui, &mut visible, "").on_hover_text(tip).changed()
                     && let Some(i) = self.config.scene_mut().find_mut(item.id)
                 {
                     i.visible = visible;
@@ -743,12 +800,12 @@ impl App {
         {
             i.locked = locked;
         }
-        if item.kind.is_capture() && !self.is_session_active() {
+        if item.kind.is_capture() {
             if menu_check(ui, &mut self.config.cursor, tr!("Capturar el cursor", "Capture Cursor")).clicked() {
                 self.sync_legacy_into_scene();
                 self.apply_source_change(ctx, true, None);
             }
-            if !self.config.canvas.is_vertical() {
+            if !self.is_session_active() && !self.config.canvas.is_vertical() {
                 // Stretch a narrower source to the 16:9 frame, as in OBS's Transform >
                 // Stretch to screen.
                 if menu_check(ui, &mut self.config.stretch_16_9, tr!("Estirar a 16:9", "Stretch to 16:9")).clicked() {
@@ -785,6 +842,7 @@ impl App {
             Image,
             Text,
             Alerts,
+            Chat,
             /// Un programa que todavía no está abierto.
             Program,
         }
@@ -826,7 +884,12 @@ impl App {
                     }
                 }
             });
-            for (text, pick) in [(tr!("Imagen", "Image"), Pick::Image), (tr!("Texto", "Text"), Pick::Text), (tr!("Alertas de Twitch", "Twitch alerts"), Pick::Alerts)] {
+            for (text, pick) in [
+                (tr!("Imagen", "Image"), Pick::Image),
+                (tr!("Texto", "Text"), Pick::Text),
+                (tr!("Alertas de Twitch", "Twitch alerts"), Pick::Alerts),
+                (tr!("Chat en pantalla", "On-screen chat"), Pick::Chat),
+            ] {
                 if ui.button(text).clicked() {
                     picked = Some(pick);
                 }
@@ -874,45 +937,12 @@ impl App {
                 self.add_item(LayerKind::Text(text), Transform::at(0.05, 0.05, 0.3, 0.1))
             }
             Some(Pick::Alerts) => self.add_item(LayerKind::Alerts, Transform::at(0.32, 0.06, 0.36, 0.12)),
+            Some(Pick::Chat) => self.add_item(LayerKind::Chat, Transform::at(0.02, 0.68, 0.24, 0.28)),
         };
         // Una imagen o un texto recién agregados casi siempre se acomodan enseguida.
         if added.is_some() {
             self.scene_ui.properties = added;
         }
-    }
-
-    /// «Tamaño»: agranda o achica la fuente elegida sin deformarla.
-    fn size_row(&mut self, ui: &mut egui::Ui, selected: Option<u64>) {
-        let item = selected.and_then(|id| self.config.scene().find(id)).filter(|i| !i.locked).cloned();
-        let size = item.as_ref().and_then(item_size);
-        labelled(ui, tr!("Tamaño", "Size"), |ui, width| {
-            let mut value = size.unwrap_or(0.25);
-            let changed = ui.add_enabled_ui(size.is_some(), |ui| slider(ui, &mut value, 0.05..=1.0, width, tr!("Tamaño", "Size"))).inner;
-            if changed && let Some(item) = item {
-                self.resize_item(ui.ctx(), item.id, value);
-            }
-        });
-    }
-
-    fn resize_item(&mut self, ctx: &egui::Context, id: u64, size: f32) {
-        let Some(item) = self.config.scene_mut().find_mut(id) else { return };
-        let Some(old) = item_size(item) else { return };
-        let by = size / old.max(0.001);
-        let grown = |t: Transform| {
-            let (w, h) = (t.w * by, t.h * by);
-            Transform { x: t.x + (t.w - w) / 2.0, y: t.y + (t.h - h) / 2.0, w, h, ..t }.clamped()
-        };
-        match &mut item.kind {
-            LayerKind::Webcam(w) => match &mut w.fill {
-                Some(fill) => *fill = grown(*fill),
-                None => w.place.width = size,
-            },
-            LayerKind::Text(t) => t.font_size = (size * TEXT_FULL).clamp(6.0, 512.0),
-            LayerKind::Alerts => {}
-            _ => item.transform = grown(item.transform),
-        }
-        self.load_scene_into_legacy();
-        self.push_composition(ctx);
     }
 
     /// La ayuda de abajo de la vista previa: qué se puede hacer con la fuente elegida.
@@ -967,10 +997,10 @@ impl App {
                     Frame::Box { rect, .. } => Some(rect.rect(size)),
                     _ => None,
                 };
-                let content = texture.map(|t| {
-                    let crop = l.effective_crop(t);
+                let content = texture.and_then(|t| {
+                    let crop = l.effective_crop(t)?;
                     let shown = (t.0 as f32 * (1.0 - crop.left - crop.right), t.1 as f32 * (1.0 - crop.top - crop.bottom));
-                    (l.placed(size, t, crop).dst, shown)
+                    Some((l.placed(size, t, crop).dst, shown))
                 });
                 let rect = frame.or(content.map(|c| c.0))?;
                 Some(LayerRect { id: l.item, rect, content: content.map(|c| c.1).filter(|c| c.0 > 0.0 && c.1 > 0.0) })
@@ -1006,7 +1036,7 @@ impl App {
                 let fill = w.fill.unwrap_or_default();
                 w.fill = Some(arranged(fill, how, content, (cw, ch)));
             }
-            LayerKind::Text(_) | LayerKind::Alerts => {
+            LayerKind::Text(_) | LayerKind::Alerts | LayerKind::Chat => {
                 // Drawn at its own size: only where it is changes.
                 let (tw, th) = layer.map_or((0.0, 0.0), |l| (l.rect.w / cw, l.rect.h / ch));
                 let (x, y) = match how {
@@ -1086,7 +1116,7 @@ impl App {
                         });
                         ui.end_row();
                     }
-                    if !matches!(item.kind, LayerKind::Webcam(_) | LayerKind::Text(_) | LayerKind::Alerts) {
+                    if !matches!(item.kind, LayerKind::Webcam(_) | LayerKind::Text(_) | LayerKind::Alerts | LayerKind::Chat) {
                         ui.label(tr!("Tamaño", "Size"));
                         ui.horizontal(|ui| {
                             percent_in(ui, &mut item.transform.w, SIZE_RANGE);
@@ -1105,7 +1135,7 @@ impl App {
                                 Fit::Stretch => tr!("Estirar", "Stretch").to_owned(),
                                 Fit::Fill => tr!("Rellenar", "Fill").to_owned(),
                             };
-                            combo(ui, "fit", &mut c.fit, &[Fit::Contain, Fit::Fill, Fit::Stretch], label, 160.0);
+                            combo(ui, "fit", &mut c.fit, &[Fit::Contain, Fit::Fill, Fit::Stretch], label, 160.0 * scale(ui));
                             ui.end_row();
                             ui.label("");
                             check(ui, &mut c.cursor, tr!("Capturar el cursor", "Capture Cursor"));
@@ -1149,6 +1179,14 @@ impl App {
                             ui.label(RichText::new(tr!(
                                 "Muestra seguidores, suscripciones, bits y raids de Twitch directamente en el video, sin fuentes de navegador.",
                                 "Displays Twitch follows, subscriptions, bits and raids directly on stream without browser sources."
+                            )).small().color(TEXT_SECONDARY));
+                            ui.end_row();
+                        }
+                        LayerKind::Chat => {
+                            ui.label(tr!("Chat", "Chat"));
+                            ui.label(RichText::new(tr!(
+                                "Muestra los últimos mensajes del chat directamente en el video, sin fuentes de navegador.",
+                                "Displays recent chat messages directly on stream without browser sources."
                             )).small().color(TEXT_SECONDARY));
                             ui.end_row();
                         }
@@ -1281,14 +1319,22 @@ impl App {
             let corners = [rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom(), rect.left_top()];
             painter.extend(egui::Shape::dashed_line(&corners, Stroke::new((8.0 * unit).max(1.5), ACCENT), 26.0 * unit, 14.0 * unit));
         }
+        let grabbable_kind = grabbable.and_then(|(id, _, _)| scene.find(id).map(|i| &i.kind));
+        let handles: Vec<Handle> = match grabbable_kind {
+            None | Some(LayerKind::Alerts | LayerKind::Chat) => Vec::new(),
+            Some(LayerKind::Text(_)) => Handle::ALL.into_iter().filter(|h| h.corner()).collect(),
+            Some(_) => Handle::ALL.to_vec(),
+        };
         if let Some((_, _, rect)) = grabbable {
-            for h in Handle::ALL {
+            for &h in &handles {
                 let square = Rect::from_center_size(h.pos(rect), vec2(Handle::DRAWN, Handle::DRAWN));
                 painter.rect_filled(square, 1.0, Color32::WHITE);
                 painter.rect_stroke(square, 1.0, Stroke::new(1.0, ACCENT), egui::StrokeKind::Inside);
             }
         }
-        let hovered_handle = response.hover_pos().and_then(|p| grabbable.and_then(|l| Handle::at(l.2, p)));
+        let hovered_handle = response.hover_pos().and_then(|p| {
+            grabbable.and_then(|l| Handle::at(l.2, p)).filter(|h| handles.contains(h))
+        });
         let cursor = match &self.scene_ui.drag {
             Some(ItemDrag { resize: Some(h), .. }) => Some(h.cursor()),
             Some(_) => Some(egui::CursorIcon::Grabbing),
@@ -1330,7 +1376,7 @@ impl App {
                 let (x, y) = if resize.is_some() { (to.x / cw, to.y / ch) } else { (transform.x + moved.x / cw, transform.y + moved.y / ch) };
                 item.transform = Transform { x, y, ..transform }.clamped();
             }
-            LayerKind::Alerts => {
+            LayerKind::Alerts | LayerKind::Chat => {
                 let (x, y) = (transform.x + moved.x / cw, transform.y + moved.y / ch);
                 item.transform = Transform { x, y, ..transform }.clamped();
             }
@@ -1419,7 +1465,7 @@ fn item_size(item: &SceneItem) -> Option<f32> {
     match &item.kind {
         LayerKind::Webcam(w) => Some(w.fill.map_or(w.place.width, |fill| fill.w)),
         LayerKind::Text(t) => Some(t.font_size / TEXT_FULL),
-        LayerKind::Alerts => None,
+        LayerKind::Alerts | LayerKind::Chat => None,
         _ => Some(item.transform.w),
     }
 }
@@ -1428,8 +1474,8 @@ fn item_size(item: &SceneItem) -> Option<f32> {
 fn pill(ui: &mut egui::Ui, text: &str, on: bool, most: f32) -> egui::Response {
     let k = scale(ui);
     let font = if on { bold_font(16.0 * k) } else { FontId::proportional(16.0 * k) };
-    let width = (text_width(ui, text, font) + 34.0 * k).min(most);
-    pill_button(ui, text, on, vec2(width, 44.0 * k))
+    let width = (text_width(ui, text, font) + 32.0 * k).min(most);
+    pill_button(ui, text, on, vec2(width, 34.0 * k))
 }
 
 /// El lugar vacío de las fuentes: un botón ancho de borde cortado.
@@ -1675,8 +1721,6 @@ mod tests {
         (a - b).abs() < 1e-3
     }
 
-    /// The Font row as Properties shows it (a window, a scroll area, the grid), with a
-    /// downloaded font and enough system fonts that the list scrolls.
     #[test]
     fn a_moved_or_resized_box_keeps_a_part_on_the_canvas() {
         let t = Transform::at(0.1, 0.1, 0.5, 0.5);

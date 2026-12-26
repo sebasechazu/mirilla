@@ -89,6 +89,24 @@ jobs:
           Remove-Item $upgradeMsi -Force -ErrorAction SilentlyContinue
           Compress-Archive -Path 'dist\mirilla.exe','dist\LICENSE','dist\THIRD-PARTY-LICENSES.html' -DestinationPath "release\mirilla-$ver-portable-windows-x64.zip" -Force
           Copy-Item 'target\release\mirilla.exe' 'release\mirilla.exe' -Force
+      - name: Build and package Stream Deck plugin
+        run: |
+          $ver = '${{ steps.meta.outputs.version }}'
+          Push-Location 'streamdeck-plugin'
+          npm install --no-audit --no-fund
+          npm run build
+          $stage = Join-Path $env:TEMP 'mirilla-sd-stage'
+          Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+          $pluginDir = Join-Path $stage 'com.sebasechazu.mirilla.sdPlugin'
+          Copy-Item 'com.sebasechazu.mirilla.sdPlugin' $pluginDir -Recurse -Force
+          npm prune --omit=dev --no-audit --no-fund
+          Copy-Item 'node_modules' (Join-Path $pluginDir 'node_modules') -Recurse -Force
+          Pop-Location
+          $sdZip = Join-Path (Resolve-Path 'release').Path "mirilla-$ver-streamdeck.zip"
+          $sdPkg = Join-Path (Resolve-Path 'release').Path "mirilla-$ver-streamdeck.streamDeckPlugin"
+          Compress-Archive -Path $pluginDir -DestinationPath $sdZip -Force
+          Move-Item $sdZip $sdPkg -Force
+          Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mirilla-windows-x64
@@ -96,4 +114,5 @@ jobs:
             release/mirilla.exe
             release/*.msi
             release/*.zip
+            release/*.streamDeckPlugin
           if-no-files-found: error

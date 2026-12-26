@@ -15,6 +15,22 @@ use eframe::egui::{self, Button, Color32, CornerRadius, FontData, FontDefinition
 pub(super) const FIELD: Color32 = Color32::from_rgb(0x0F, 0x3B, 0x40);
 /// La pantalla grande, la ventanita y los Ajustes.
 pub(super) const CARD: Color32 = Color32::from_rgb(0x0B, 0x22, 0x26);
+/// Las tarjetas interiores de la pantalla grande (Escena, Fuentes, Audio y Salida).
+pub(super) const PANEL_CARD: Color32 = Color32::from_rgb(0x0D, 0x2B, 0x30);
+pub(super) const PANEL_BORDER: Color32 = Color32::from_rgb(0x22, 0x4C, 0x52);
+pub(super) const PANEL_LINE: Color32 = Color32::from_rgb(0x1E, 0x46, 0x4C);
+/// El contenedor oscuro de la lista de fuentes.
+pub(super) const LIST_BG: Color32 = Color32::from_rgb(0x08, 0x1C, 0x20);
+pub(super) const LIST_BORDER: Color32 = Color32::from_rgb(0x1C, 0x41, 0x47);
+pub(super) const LIST_DIVIDER: Color32 = Color32::from_rgb(0x12, 0x31, 0x36);
+pub(super) const LIST_SELECTED: Color32 = Color32::from_rgb(0x16, 0x3B, 0x41);
+pub(super) const LIST_HOVER: Color32 = Color32::from_rgb(0x0F, 0x2E, 0x33);
+/// La píldora de avisos y errores en el encabezado.
+pub(super) const PILL_WARN_BG: Color32 = Color32::from_rgb(0x3A, 0x2F, 0x12);
+pub(super) const PILL_WARN_HOVER: Color32 = Color32::from_rgb(0x4A, 0x3C, 0x16);
+pub(super) const PILL_ERR_BG: Color32 = Color32::from_rgb(0x44, 0x18, 0x1B);
+pub(super) const PILL_ERR_HOVER: Color32 = Color32::from_rgb(0x55, 0x1E, 0x22);
+pub(super) const PILL_ERR_TEXT: Color32 = Color32::from_rgb(0xFF, 0xD5, 0xD7);
 /// Un menú abierto.
 pub(super) const MENU: Color32 = Color32::from_rgb(0x14, 0x36, 0x3B);
 /// Lo elegido en una lista, los botones de la ventanita y lo que está bajo el puntero.
@@ -52,6 +68,7 @@ pub(super) const RED: Color32 = Color32::from_rgb(0xFF, 0x8A, 0x8D);
 pub(super) const GREEN: Color32 = Color32::from_rgb(0x5F, 0xCF, 0x9B);
 /// La marca de Twitch y la de YouTube en el chat.
 pub(super) const TWITCH: Color32 = Color32::from_rgb(0xC9, 0xB6, 0xFF);
+pub(super) const YOUTUBE: Color32 = Color32::from_rgb(0xFF, 0xB3, 0xA7);
 
 // ------------------------------------------------------------------ letra
 
