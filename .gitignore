@@ -13,3 +13,8 @@
 /settings.json.bad
 /settings.*.new
 /instance.lock
+
+# Stream Deck plugin build output
+/streamdeck-plugin/node_modules/
+/streamdeck-plugin/com.sebasechazu.mirilla.sdPlugin/bin/
+/streamdeck-plugin/com.sebasechazu.mirilla.sdPlugin/node_modules/

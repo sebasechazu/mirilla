@@ -5,7 +5,7 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 [cambios.md](cambios.md), y las versiones de RustKam, el proyecto del que parte el código, en
 [su historial](docs/historial-rustkam.md).
 
-## [Sin publicar]
+## [0.1.3] - 2026-12-26
 
 ### Cambios
 

@@ -14,7 +14,7 @@ function refreshAll(actions: SingletonAction[], render: (action: SingletonAction
 class RecordAction extends SingletonAction {
   override readonly manifestId = "com.sebasechazu.mirilla.record";
   override async onWillAppear(ev: WillAppearEvent): Promise<void> {
-    await ev.action.setState(client.state?.recording ? 1 : 0);
+    if (ev.action.isKey()) await ev.action.setState(client.state?.recording ? 1 : 0);
   }
   override async onKeyDown(): Promise<void> {
     client.send({ cmd: "record" });
@@ -24,7 +24,7 @@ class RecordAction extends SingletonAction {
 class StreamAction extends SingletonAction {
   override readonly manifestId = "com.sebasechazu.mirilla.stream";
   override async onWillAppear(ev: WillAppearEvent): Promise<void> {
-    await ev.action.setState(client.state?.streaming ? 1 : 0);
+    if (ev.action.isKey()) await ev.action.setState(client.state?.streaming ? 1 : 0);
   }
   override async onKeyDown(): Promise<void> {
     client.send({ cmd: "stream" });
@@ -34,7 +34,7 @@ class StreamAction extends SingletonAction {
 class MicAction extends SingletonAction {
   override readonly manifestId = "com.sebasechazu.mirilla.mic";
   override async onWillAppear(ev: WillAppearEvent): Promise<void> {
-    await ev.action.setState(client.state?.mic_muted ? 1 : 0);
+    if (ev.action.isKey()) await ev.action.setState(client.state?.mic_muted ? 1 : 0);
   }
   override async onKeyDown(): Promise<void> {
     client.send({ cmd: "mic" });
@@ -49,7 +49,7 @@ class SceneAction extends SingletonAction<SceneSettings> {
     const idx = ev.payload.settings.index ?? 0;
     const label = ev.payload.settings.name || client.state?.scenes[idx] || `Escena ${idx + 1}`;
     await ev.action.setTitle(label);
-    await ev.action.setState(client.state?.active_scene === idx ? 1 : 0);
+    if (ev.action.isKey()) await ev.action.setState(client.state?.active_scene === idx ? 1 : 0);
   }
   override async onKeyDown(ev: KeyDownEvent<SceneSettings>): Promise<void> {
     if (ev.payload.settings.name) {
