@@ -1473,8 +1473,8 @@ fn item_size(item: &SceneItem) -> Option<f32> {
 /// La pestaña de una escena, de `most` de ancho como mucho: amarilla la que se ve.
 fn pill(ui: &mut egui::Ui, text: &str, on: bool, most: f32) -> egui::Response {
     let k = scale(ui);
-    let font = if on { bold_font(14.5 * k) } else { FontId::proportional(14.5 * k) };
-    let width = (text_width(ui, text, font) + 28.0 * k).min(most);
+    let font = if on { bold_font(16.0 * k) } else { FontId::proportional(16.0 * k) };
+    let width = (text_width(ui, text, font) + 32.0 * k).min(most);
     pill_button(ui, text, on, vec2(width, 34.0 * k))
 }
 

@@ -404,7 +404,7 @@ impl App {
                     labelled(ui, &row.label, |ui, width| {
                         // «Silenciar» está siempre en el micrófono; en los demás, solo para deshacerlo.
                         let text = if muted { tr!("Silenciado", "Muted") } else { tr!("Silenciar", "Mute") };
-                        let font = if muted { bold_font(13.5 * k) } else { FontId::proportional(13.5 * k) };
+                        let font = if muted { bold_font(16.0 * k) } else { FontId::proportional(16.0 * k) };
                         let button = if !row.enabled {
                             Some(tr!("Prender", "Turn on"))
                         } else if muted || row.id == ChannelId::Mic {
@@ -412,7 +412,7 @@ impl App {
                         } else {
                             None
                         };
-                        let button_width = button.map_or(0.0, |text| text_width(ui, text, font) + 24.0 * k);
+                        let button_width = button.map_or(0.0, |text| text_width(ui, text, font) + 32.0 * k);
                         let close = if matches!(row.id, ChannelId::App(_)) { 34.0 * k } else { 0.0 };
                         let gaps = 8.0 * k * (f32::from(u8::from(button.is_some())) + f32::from(u8::from(close > 0.0)));
                         let width = (width - button_width - close - gaps).max(40.0 * k);
