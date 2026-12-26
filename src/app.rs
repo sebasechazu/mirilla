@@ -573,8 +573,17 @@ impl App {
         if let Some(e) = hotkey_error {
             app.set_status(tr!("Atajos globales no disponibles: {}", "Global hotkeys unavailable: {}", e), None, true);
         }
+        if let Some(err) = app.config.load_error.clone() {
+            let text = tr!(
+                "No se pudieron leer los ajustes guardados ({}): no se van a sobrescribir hasta reiniciar.",
+                "Could not read saved settings ({}): they will not be overwritten until restart.",
+                err
+            );
+            app.settings_error = Some(text.clone());
+            app.set_status(text, None, true);
+        }
         // Keys from an older version, in plain text: written encrypted now, not at the next change.
-        if app.config.secrets_in_plain_text {
+        if app.config.secrets_in_plain_text && app.config.load_error.is_none() {
             let _ = app.config.save();
         }
         if app.config.secrets_lost {
@@ -1492,7 +1501,7 @@ impl App {
         };
         let mixer = (!inputs.is_empty()).then(|| {
             let shared = session.shared.clone();
-            Mixer::start(inputs, tracks, shared.encoder_ready.clone(), shared.clock.clone(), move |pcm| {
+            Mixer::start(inputs, tracks, self.config.multi_track_audio, shared.encoder_ready.clone(), shared.clock.clone(), move |pcm| {
                 if let Some(enc) = shared.encoder.lock().unwrap().as_ref() {
                     enc.push_audio(pcm);
                 }
@@ -1988,6 +1997,7 @@ impl App {
         c.adaptive_bitrate = new.adaptive_bitrate;
         c.high_priority_recording = new.high_priority_recording;
         c.quality = new.quality;
+        c.recording_bitrate_kbps = new.recording_bitrate_kbps;
         c.replay_seconds = new.replay_seconds;
         c.stream = new.stream;
         c.twitch = new.twitch;
@@ -4779,6 +4789,15 @@ mod tests {
         let custom = EncodingProfile { bitrate_override: recording_bitrate(&config, false), ..profile(Quality::Low, None) };
         assert_eq!(custom.video_bitrate((1366, 768)), 30_000_000);
         assert_eq!(profile(Quality::High, None).video_bitrate((1366, 768)), 16_797_000, "1366 x 768 at 60 FPS");
+    }
+
+    #[test]
+    fn apply_settings_copies_custom_recording_bitrate() {
+        let mut app = test_app();
+        let mut draft = app.config.clone();
+        draft.recording_bitrate_kbps = Some(18_500);
+        app.apply_settings(draft);
+        assert_eq!(app.config.recording_bitrate_kbps, Some(18_500));
     }
 
     #[test]

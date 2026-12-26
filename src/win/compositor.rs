@@ -454,7 +454,7 @@ impl Compositor {
         let layers = self.composition.layers.clone();
         for l in &layers {
             let Some((view, size)) = self.view_of(&l.content) else { continue };
-            let crop = l.effective_crop(size);
+            let Some(crop) = l.effective_crop(size) else { continue };
             let placed = l.placed(canvas, size, crop);
             if l.blur_fill {
                 self.draw_blurred_fill(&view, size, crop)?;
@@ -996,7 +996,7 @@ mod tests {
         let webcam = WebcamItem { place: Place { x: 0.5, y: 0.5, width: 0.8 }, style, ..WebcamItem::default() };
         scene.add(&mut ids, LayerKind::Webcam(webcam), Transform::default());
         let composition = scene.composition(canvas, |_| None);
-        let placed = composition.layers[1].placed(canvas, (cw, ch), composition.layers[1].effective_crop((cw, ch)));
+        let placed = composition.layers[1].placed(canvas, (cw, ch), composition.layers[1].effective_crop((cw, ch)).unwrap());
         comp.set_composition(composition).unwrap();
         comp.compose().unwrap();
         let (w, _, rgba) = comp.read_canvas().unwrap();
@@ -1037,7 +1037,7 @@ mod tests {
         };
         let neutral = drawn(ColorCorrection::default());
         let layer = &neutral.layers[0];
-        let placed = layer.placed(canvas, canvas, layer.effective_crop(canvas));
+        let placed = layer.placed(canvas, canvas, layer.effective_crop(canvas).unwrap());
         let (cx, cy) = ((placed.dst.x + placed.dst.w / 2.0) as u32, (placed.dst.y + placed.dst.h / 2.0) as u32);
         comp.set_composition(neutral).unwrap();
         comp.compose().unwrap();

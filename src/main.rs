@@ -155,6 +155,7 @@ fn selftest(args: &[String]) -> Result<(), String> {
     let mixer = audio::Mixer::start(
         vec![system.shared.clone()],
         (0..tracks).collect(),
+        tracks > 1,
         shared.encoder_ready.clone(),
         shared.clock.clone(),
         move |pcm| {

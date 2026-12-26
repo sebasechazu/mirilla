@@ -689,6 +689,7 @@ impl Scene {
                 border_color: [255, 255, 255],
                 chroma: None,
                 blur_fill: false,
+                stretch_16_9: false,
                 opaque: true,
                 webcam: None,
             };
@@ -699,7 +700,7 @@ impl Scene {
                     let whole = (t.x, t.y, t.w, t.h) == (0.0, 0.0, 1.0, 1.0);
                     let upscale = matches!(item.kind, LayerKind::Display(_)) || !whole;
                     let fit = if c.stretch_16_9 { Fit::Stretch } else { c.fit };
-                    DrawLayer { frame: Frame::Box { rect: t, fit, upscale }, region: c.region, blur_fill: c.blur_fill, ..base }
+                    DrawLayer { frame: Frame::Box { rect: t, fit, upscale }, region: c.region, blur_fill: c.blur_fill, stretch_16_9: c.stretch_16_9, ..base }
                 }
                 LayerKind::Webcam(w) if Some(item.id) == webcam_id => {
                     let s = &w.style;
@@ -903,6 +904,8 @@ pub struct DrawLayer {
     pub border_color: [u8; 3],
     pub chroma: Option<ChromaKey>,
     pub blur_fill: bool,
+    /// Of a capture: "Stretch to 16:9" is enabled (distinct from manual `Fit::Stretch`).
+    pub stretch_16_9: bool,
     /// Of the capture: its motion blur, when on.
     /// Its alpha is not looked at (captures and cameras say nothing useful there).
     pub opaque: bool,
@@ -914,10 +917,20 @@ impl DrawLayer {
     /// What is cut off a `texture`-sized picture of this layer: the region and the crop, the
     /// webcam style's crop, and the last column or row of an odd-sized capture (recordings are
     /// even-sized: it is cut, not scaled, so the picture stays sharp).
-    pub fn effective_crop(&self, texture: (u32, u32)) -> Crop {
+    /// Returns `None` when a configured region no longer fits `texture` at all (or leaves less
+    /// than `Region::MIN` pixels), so callers draw nothing instead of exposing the whole source.
+    pub fn effective_crop(&self, texture: (u32, u32)) -> Option<Crop> {
         let (w, h) = (texture.0.max(1) as f32, texture.1.max(1) as f32);
-        let mut crop = match self.region.and_then(|r| r.fit(texture)) {
-            Some(r) => Crop { left: r.x as f32 / w, top: r.y as f32 / h, right: 1.0 - (r.x + r.width) as f32 / w, bottom: 1.0 - (r.y + r.height) as f32 / h },
+        let mut crop = match self.region {
+            Some(region) => {
+                let r = region.fit(texture)?;
+                Crop {
+                    left: r.x as f32 / w,
+                    top: r.y as f32 / h,
+                    right: 1.0 - (r.x + r.width) as f32 / w,
+                    bottom: 1.0 - (r.y + r.height) as f32 / h,
+                }
+            }
             None if self.content == Content::Capture => Crop { right: (texture.0 & 1) as f32 / w, bottom: (texture.1 & 1) as f32 / h, ..Crop::default() },
             None => Crop::default(),
         };
@@ -927,7 +940,7 @@ impl DrawLayer {
         if !self.crop.is_none() {
             crop = crop.then(self.crop);
         }
-        crop
+        Some(crop)
     }
 
     /// Where a `texture`-sized picture of this layer lands on `canvas`, with `crop` cut off
@@ -980,12 +993,16 @@ impl Composition {
     /// region, or the source (widened to 16:9 with Stretch to 16:9), even-sized.
     pub fn landscape_canvas(&self, source: (u32, u32)) -> (u32, u32) {
         let layer = self.capture_layer();
-        match layer.and_then(|l| l.region).and_then(|r| r.fit(source)) {
-            Some(r) => (r.width, r.height),
-            None => {
-                let stretch = layer.is_some_and(|l| matches!(l.frame, Frame::Box { fit: Fit::Stretch, .. }));
-                crate::config::canvas_size(stretch, source)
-            }
+        let stretch = layer.is_some_and(|l| l.stretch_16_9);
+        match layer.and_then(|l| l.region) {
+            Some(region) => match region.fit(source) {
+                Some(r) => (r.width, r.height),
+                None => {
+                    let even = (region.width & !1, region.height & !1);
+                    if encodable(even) { even } else { crate::config::canvas_size(stretch, source) }
+                }
+            },
+            None => crate::config::canvas_size(stretch, source),
         }
     }
 
@@ -1179,7 +1196,7 @@ mod tests {
         // Crop Center: the middle 31.6 % of the screen fills the canvas.
         let (_, comp) = vertical(VerticalLayout::CropCenter);
         let l = &comp.layers[0];
-        let p = l.placed(canvas, screen, l.effective_crop(screen));
+        let p = l.placed(canvas, screen, l.effective_crop(screen).unwrap());
         assert_eq!(rect(p.dst), (0, 0, 1080, 1920));
         assert!(close(p.uv[0], 0.3418) && close(p.uv[2], 0.6582), "{:?}", p.uv);
         // Fit + Blur: all of it across the middle, a blurred copy behind.
@@ -1233,7 +1250,7 @@ mod tests {
         let layer = &comp.layers[0];
         assert_eq!((layer.radius, layer.circle, layer.flip_h), (0.5, true, true));
         assert!(close(layer.border, 4.0), "scaled to the canvas: {}", layer.border);
-        let p = layer.placed((1280, 720), (1280, 720), layer.effective_crop((1280, 720)));
+        let p = layer.placed((1280, 720), (1280, 720), layer.effective_crop((1280, 720)).unwrap());
         assert!(p.uv[0] > p.uv[2], "mirrored: {:?}", p.uv);
         assert!(close(p.dst.w, p.dst.h), "{:?}", p.dst);
         assert!(close(layer.radius_px(p.dst), p.dst.w / 2.0));
@@ -1255,18 +1272,43 @@ mod tests {
             border_color: [0; 3],
             chroma: None,
             blur_fill: false,
+            stretch_16_9: false,
             opaque: true,
             webcam: None,
         };
-        let crop = layer.effective_crop((1001, 701));
+        let crop = layer.effective_crop((1001, 701)).unwrap();
         let p = layer.placed((1000, 700), (1001, 701), crop);
         assert_eq!(rect(p.dst), (0, 0, 1000, 700));
         assert!(close(p.uv[2] * 1001.0, 1000.0) && close(p.uv[3] * 701.0, 700.0), "{:?}", p.uv);
         // A region is cut out of the source.
         let region = DrawLayer { region: Some(Region { x: 100, y: 50, width: 800, height: 600 }), ..layer };
-        let p = region.placed((800, 600), (1920, 1080), region.effective_crop((1920, 1080)));
+        let p = region.placed((800, 600), (1920, 1080), region.effective_crop((1920, 1080)).unwrap());
         assert_eq!(rect(p.dst), (0, 0, 800, 600));
         assert!(close(p.uv[0] * 1920.0, 100.0) && close(p.uv[2] * 1920.0, 900.0), "{:?}", p.uv);
+    }
+
+    #[test]
+    fn a_region_that_no_longer_fits_returns_none_instead_of_whole_source() {
+        let comp = Composition::capture_only((1280, 720), Some(Region { x: 1000, y: 800, width: 400, height: 300 }), false, None);
+        let layer = comp.capture_layer().unwrap();
+        assert_eq!(layer.effective_crop((640, 480)), None);
+        assert_eq!(comp.landscape_canvas((640, 480)), (400, 300));
+        assert_eq!(layer.effective_crop((1005, 900)), None, "less than Region::MIN left");
+    }
+
+    #[test]
+    fn landscape_canvas_does_not_treat_manual_stretch_fit_as_stretch_16_9() {
+        let mut ids = IdSource(0);
+        let mut scene = Scene::default();
+        let capture = CaptureItem { fit: Fit::Stretch, stretch_16_9: false, ..CaptureItem::default() };
+        scene.add(&mut ids, LayerKind::Window(capture), Transform::default());
+        let comp = scene.composition((1024, 768), |_| None);
+        assert!(!comp.capture_layer().unwrap().stretch_16_9);
+        assert_eq!(comp.landscape_canvas((1024, 768)), (1024, 768));
+
+        let comp_16_9 = Composition::capture_only((1024, 768), None, true, None);
+        assert!(comp_16_9.capture_layer().unwrap().stretch_16_9);
+        assert_eq!(comp_16_9.landscape_canvas((1024, 768)), crate::config::canvas_size(true, (1024, 768)));
     }
 
     #[test]

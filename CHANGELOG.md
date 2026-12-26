@@ -5,6 +5,18 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 [cambios.md](cambios.md), y las versiones de RustKam, el proyecto del que parte el código, en
 [su historial](docs/historial-rustkam.md).
 
+## [Sin publicar]
+
+### Arreglos
+
+- Si una ventana con región elegida se achica y la región ya no cabe, se muestra en negro con aviso en lugar de exponer el resto de la ventana.
+- El lienzo horizontal ya no estira a 16:9 cuando se elige ajuste manual «Estirar» sin activar «Estirar a 16:9».
+- El bitrate propio de grabación ahora se guarda correctamente al aceptar Ajustes.
+- Con multipista apagado se oculta la fila «Pistas» y todos los canales activos entran en la pista 1.
+- Un campo inválido dentro de `stream`, `twitch`, `hotkeys` o `scenes` en `settings.json` ya no descarta el resto del objeto (claves, tokens o escenas).
+- Si `settings.json` no se puede leer al arrancar (por ejemplo, bloqueado), Mirilla avisa y evita sobrescribirlo con valores por defecto.
+- Cambiar de fuente en vivo ya no deja la sesión sin captura ni la corta cuando la ventana nueva ya se cerró; cambiar «Capturar el cursor» en el mismo monitor mantiene la duplicación de escritorio.
+
 ## [0.1.2] - 2026-12-26
 
 ### Nuevo

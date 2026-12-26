@@ -967,10 +967,10 @@ impl App {
                     Frame::Box { rect, .. } => Some(rect.rect(size)),
                     _ => None,
                 };
-                let content = texture.map(|t| {
-                    let crop = l.effective_crop(t);
+                let content = texture.and_then(|t| {
+                    let crop = l.effective_crop(t)?;
                     let shown = (t.0 as f32 * (1.0 - crop.left - crop.right), t.1 as f32 * (1.0 - crop.top - crop.bottom));
-                    (l.placed(size, t, crop).dst, shown)
+                    Some((l.placed(size, t, crop).dst, shown))
                 });
                 let rect = frame.or(content.map(|c| c.0))?;
                 Some(LayerRect { id: l.item, rect, content: content.map(|c| c.1).filter(|c| c.0 > 0.0 && c.1 > 0.0) })

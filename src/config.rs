@@ -1016,6 +1016,10 @@ pub struct Config {
     /// encrypts them.
     #[serde(skip)]
     pub secrets_in_plain_text: bool,
+    /// `settings.json` existed on startup but could not be read (locked, permissions, I/O error):
+    /// saving is refused until restarted so defaults never overwrite the real file.
+    #[serde(skip)]
+    pub load_error: Option<String>,
 }
 
 impl Default for Config {
@@ -1085,6 +1089,7 @@ impl Default for Config {
             scenes_migrated: false,
             secrets_lost: false,
             secrets_in_plain_text: false,
+            load_error: None,
         }
     }
 }
@@ -1175,7 +1180,15 @@ impl Config {
     }
 
     fn load_from(path: &Path) -> Self {
-        let read = fs::read(path).ok().map(|bytes| String::from_utf8(bytes).ok().and_then(|s| Self::parse(&s)));
+        let mut load_error = None;
+        let read = match fs::read(path) {
+            Ok(bytes) => Some(String::from_utf8(bytes).ok().and_then(|s| Self::parse(&s))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => {
+                load_error = Some(e.to_string());
+                None
+            }
+        };
         let mut config = match read {
             Some(Some(config)) => config.within_range(),
             // Not a settings file any more (a hand edit gone wrong, another encoding): kept aside
@@ -1186,6 +1199,7 @@ impl Config {
             }
             None => Self::default(),
         };
+        config.load_error = load_error;
         config.unseal_secrets();
         config.last_recording_on_disk = config.last_recording.clone();
         // Settings from before the microphone was on by default: turn it on once, with the
@@ -1340,13 +1354,50 @@ impl Config {
     /// only loses itself. Otherwise the app would start with defaults and overwrite the file on
     /// exit, the recording to repair included.
     fn parse(json: &str) -> Option<Self> {
-        let serde_json::Value::Object(fields) = serde_json::from_str(json.trim_start_matches('\u{feff}')).ok()? else { return None };
-        let reads = |key: &String, value: &serde_json::Value| {
-            let alone = serde_json::Map::from_iter([(key.clone(), value.clone())]);
-            serde_json::from_value::<Self>(serde_json::Value::Object(alone)).is_ok()
+        use serde_json::{Map, Value};
+        fn filter_object<T: serde::de::DeserializeOwned>(obj: Map<String, Value>) -> Value {
+            let reads = |key: &String, value: &Value| {
+                let alone = Map::from_iter([(key.clone(), value.clone())]);
+                serde_json::from_value::<T>(Value::Object(alone)).is_ok()
+            };
+            Value::Object(obj.into_iter().filter(|(k, v)| reads(k, v)).collect())
+        }
+        let Value::Object(fields) = serde_json::from_str(json.trim_start_matches('\u{feff}')).ok()? else { return None };
+        let cleaned = fields.into_iter().map(|(key, value)| {
+            let value = match (key.as_str(), value) {
+                ("stream", Value::Object(obj)) => filter_object::<StreamConfig>(obj),
+                ("twitch", Value::Object(obj)) => filter_object::<crate::twitch::TwitchConfig>(obj),
+                ("hotkeys", Value::Object(obj)) => filter_object::<Hotkeys>(obj),
+                ("scenes", Value::Array(arr)) => {
+                    let scenes = arr
+                        .into_iter()
+                        .filter_map(|entry| match entry {
+                            Value::Object(mut scene_obj) => {
+                                if let Some(Value::Array(items)) = scene_obj.remove("items") {
+                                    let valid_items: Vec<Value> = items
+                                        .into_iter()
+                                        .filter(|item| serde_json::from_value::<crate::scene::SceneItem>(item.clone()).is_ok())
+                                        .collect();
+                                    scene_obj.insert("items".to_owned(), Value::Array(valid_items));
+                                }
+                                let v = filter_object::<Scene>(scene_obj);
+                                serde_json::from_value::<Scene>(v.clone()).ok().map(|_| v)
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                    Value::Array(scenes)
+                }
+                (_, v) => v,
+            };
+            (key, value)
+        });
+        let reads = |key: &String, value: &Value| {
+            let alone = Map::from_iter([(key.clone(), value.clone())]);
+            serde_json::from_value::<Self>(Value::Object(alone)).is_ok()
         };
-        let readable = fields.into_iter().filter(|(key, value)| reads(key, value));
-        serde_json::from_value(serde_json::Value::Object(readable.collect())).ok()
+        let readable = cleaned.filter(|(key, value)| reads(key, value));
+        serde_json::from_value(Value::Object(readable.collect())).ok()
     }
 
     /// Writes the settings; on failure the old file stays whole and a background save can retry.
@@ -1359,7 +1410,14 @@ impl Config {
     /// one read them: its `last_recording` is kept, unless this one started a recording since
     /// (the newer one), or cleared the very recording still saved there.
     fn save_to(&mut self, path: &Path) -> std::io::Result<()> {
-        let on_disk = Self::load_from(path).last_recording;
+        if let Some(err) = &self.load_error {
+            return Err(std::io::Error::other(format!("settings could not be read: {err}")));
+        }
+        let on_disk = match fs::read(path) {
+            Ok(bytes) => String::from_utf8(bytes).ok().and_then(|s| Self::parse(&s)).and_then(|c| c.last_recording),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e),
+        };
         let changed = self.last_recording != self.last_recording_on_disk;
         let ours = changed && (self.last_recording.is_some() || on_disk == self.last_recording_on_disk);
         if !ours {
@@ -1790,6 +1848,40 @@ mod tests {
         assert_eq!((huge.replay_seconds, huge.fps, huge.preview_fps, huge.system_volume), (5, 240, 60, 0.0));
         assert_eq!(huge.output_dir, Config::default().output_dir);
         assert_eq!((fine.replay_seconds, fine.fps, fine.mic_volume, fine.output_dir), (90, 30, 0.5, absolute));
+    }
+
+    #[test]
+    fn a_bad_nested_field_keeps_the_rest_of_the_object() {
+        let json = r#"{
+            "stream": {"service": "twitchh", "key": "live_keep_me", "video_bitrate_kbps": 7000},
+            "hotkeys": {"record": "Ctrl+Alt+R", "pause": 12345},
+            "twitch": {"login": "tester", "access_token": "tok_keep", "unknown_bad": {"x": 1}},
+            "scenes": [
+                {"name": "Main", "items": [{"id": 1, "name": "Bad", "kind": "nope"}, {"id": 2, "name": "Alerts", "kind": "Alerts"}]}
+            ]
+        }"#;
+        let parsed = Config::parse(json).expect("still parses");
+        assert_eq!(parsed.stream.key, "live_keep_me");
+        assert_eq!(parsed.stream.video_bitrate_kbps, 7000);
+        assert_eq!(parsed.hotkeys.record.as_deref(), Some("Ctrl+Alt+R"));
+        assert_eq!(parsed.twitch.login, "tester");
+        assert_eq!(parsed.twitch.access_token, "tok_keep");
+        assert_eq!(parsed.scenes.len(), 1);
+        assert_eq!(parsed.scenes[0].name, "Main");
+        assert_eq!(parsed.scenes[0].items.len(), 1);
+        assert_eq!(parsed.scenes[0].items[0].name, "Alerts");
+    }
+
+    #[test]
+    fn save_refuses_to_overwrite_when_initial_load_failed() {
+        let dir = std::env::temp_dir().join(format!("mirilla-loaderr-{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let path = dir.join("settings.json");
+        fs::write(&path, br#"{"fps": 30}"#).unwrap();
+        let mut config = Config { load_error: Some("simulated lock".into()), ..Config::default() };
+        assert!(config.save_to(&path).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), r#"{"fps": 30}"#);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

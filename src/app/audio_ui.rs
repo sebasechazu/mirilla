@@ -658,14 +658,16 @@ impl App {
             setting(ui, tr!("Escucharlo", "Listen to it"), |ui, width| {
                 combo(ui, "monitoring", &mut s.monitor, &MonitorMode::ALL, |m| m.label().to_owned(), width);
             });
-            setting(ui, tr!("Pistas", "Tracks"), |ui, _| {
-                for t in 0..TRACKS {
-                    let mut on = s.tracks.has(t);
-                    if check(ui, &mut on, &(t + 1).to_string()).changed() {
-                        s.tracks.set(t, on);
+            if self.config.multi_track_audio {
+                setting(ui, tr!("Pistas", "Tracks"), |ui, _| {
+                    for t in 0..TRACKS {
+                        let mut on = s.tracks.has(t);
+                        if check(ui, &mut on, &(t + 1).to_string()).changed() {
+                            s.tracks.set(t, on);
+                        }
                     }
-                }
-            })
+                });
+            }
         });
         if s != before {
             self.set_channel_settings(id, s.clamped());

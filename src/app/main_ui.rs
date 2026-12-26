@@ -508,6 +508,18 @@ impl App {
                 .to_owned(),
             );
         }
+        if let Some(region) = self.config.scene().capture().and_then(|i| i.kind.capture()).and_then(|c| c.region)
+            && let Some(size) = self.shown_session().and_then(crate::capture::Session::capture_size)
+            && region.fit(size).is_none()
+        {
+            out.push(
+                tr!(
+                    "La región elegida ya no cabe en la fuente: se muestra en negro para no exponer el resto de la ventana.",
+                    "The selected region no longer fits in the source: showing black so the rest of the window is not exposed."
+                )
+                .to_owned(),
+            );
+        }
         if !self.overlay.capture_hidden_ok {
             out.push(
                 tr!(
