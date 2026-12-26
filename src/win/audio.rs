@@ -232,3 +232,56 @@ fn render(device_id: Option<&str>, feed: &MonitorFeed, opened: &mut bool) -> Res
     client.stop_stream()?;
     Ok(())
 }
+
+/// Plays a short interleaved stereo float32 PCM chime on `device_id` (or the default output).
+pub fn play_chime(device_id: Option<&str>, pcm: &[f32]) -> Result<(), Box<dyn Error>> {
+    if pcm.is_empty() {
+        return Ok(());
+    }
+    wasapi::initialize_mta().ok()?;
+    let format = WaveFormat::new(32, 32, SampleType::Float, SAMPLE_RATE as usize, CHANNELS, None);
+    let enumerator = DeviceEnumerator::new()?;
+    let device = match device_id {
+        Some(id) => enumerator.get_device(id)?,
+        None => enumerator.get_default_device(Direction::Render)?,
+    };
+    let mut client = device.get_iaudioclient()?;
+    client.initialize_client(&format, Direction::Render, StreamMode::EventsShared { autoconvert: true, buffer_duration_hns: 1_000_000 }, None)?;
+    let event = client.set_get_eventhandle()?;
+    let render = client.get_audiorenderclient()?;
+    let total_frames = pcm.len() / CHANNELS;
+    let mut written = 0usize;
+    let mut bytes = Vec::new();
+    let initial = client.get_available_space_in_frames()? as usize;
+    let first = initial.min(total_frames);
+    if first > 0 {
+        bytes.extend(pcm[..first * CHANNELS].iter().flat_map(|s| s.to_le_bytes()));
+        render.write_to_device(&bytes, None)?;
+        written += first;
+    }
+    client.start_stream()?;
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while written < total_frames && Instant::now() < deadline {
+        let _ = event.wait_for_event(50);
+        let space = client.get_available_space_in_frames()? as usize;
+        let count = space.min(total_frames - written);
+        if count > 0 {
+            bytes.clear();
+            let start = written * CHANNELS;
+            bytes.extend(pcm[start..(written + count) * CHANNELS].iter().flat_map(|s| s.to_le_bytes()));
+            render.write_to_device(&bytes, None)?;
+            written += count;
+        }
+    }
+    // Wait briefly so the last frames finish playing before stopping the stream.
+    let drain_deadline = Instant::now() + Duration::from_millis(250);
+    while Instant::now() < drain_deadline {
+        let free = client.get_available_space_in_frames()? as usize;
+        if free >= initial {
+            break;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    client.stop_stream()?;
+    Ok(())
+}

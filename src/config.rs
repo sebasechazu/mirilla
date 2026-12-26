@@ -896,6 +896,8 @@ pub struct Config {
     pub minimize_to_tray: bool,
     /// A desktop notification when a recording, a replay or a screenshot has been saved.
     pub notifications: bool,
+    /// Soft chime when a new chat message arrives (off by default, excluded from capture).
+    pub chat_sound: bool,
     /// Show the capture in the preview; off, no preview pictures are made, as when minimized.
     pub preview: bool,
     /// Preview pictures a second: more is smoother and uses more CPU. Recordings are not affected.
@@ -1032,6 +1034,7 @@ impl Default for Config {
             language: None,
             minimize_to_tray: false,
             notifications: false,
+            chat_sound: false,
             preview: true,
             preview_fps: 30,
             preview_fps_upgraded: false,

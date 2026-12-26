@@ -2148,6 +2148,7 @@ impl App {
         c.language = new.language;
         c.minimize_to_tray = new.minimize_to_tray;
         c.notifications = new.notifications;
+        c.chat_sound = new.chat_sound;
         c.confirm_stream_start = new.confirm_stream_start;
         c.confirm_stream_stop = new.confirm_stream_stop;
         c.auto_record_when_streaming = new.auto_record_when_streaming;
@@ -2557,6 +2558,9 @@ impl App {
                 TwitchEvent::Note(text) => self.diag.log(text),
                 TwitchEvent::Chat(msg) => {
                     self.overlay.message_arrived(&msg.user, &msg.text);
+                    if self.config.chat_sound {
+                        crate::audio::play_chat_chime(self.config.monitor_device.clone());
+                    }
                     self.twitch_state.push_message(msg);
                 }
                 TwitchEvent::Alert(alert) => self.twitch_state.push_alert(alert),

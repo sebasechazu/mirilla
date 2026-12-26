@@ -855,9 +855,75 @@ impl Drop for Monitor {
     }
 }
 
+/// Minimum pause between chat message chimes so a fast burst does not spam audio.
+const CHAT_CHIME_COOLDOWN: Duration = Duration::from_secs(2);
+
+/// Synthesizes a short, soft two-note stereo chime (~140 ms, low volume, smooth envelope) for
+/// incoming chat messages. Played from Mirilla's own process so desktop capture can exclude it.
+pub fn chat_chime_pcm() -> Vec<f32> {
+    let sr = SAMPLE_RATE as f32;
+    let notes: [(f32, f32); 2] = [(880.0, 0.060), (1318.5, 0.080)];
+    let total_frames: usize = notes.iter().map(|(_, dur)| (dur * sr).round() as usize).sum();
+    let mut pcm = Vec::with_capacity(total_frames * CHANNELS);
+    for (freq, dur) in notes {
+        let frames = (dur * sr).round() as usize;
+        let fade = ((0.008 * sr).round() as usize).min(frames / 2).max(1);
+        for i in 0..frames {
+            let t = i as f32 / sr;
+            let env = if i < fade {
+                0.5 * (1.0 - (std::f32::consts::PI * i as f32 / fade as f32).cos())
+            } else if i + fade >= frames {
+                let rem = frames - 1 - i;
+                0.5 * (1.0 - (std::f32::consts::PI * rem as f32 / fade as f32).cos())
+            } else {
+                1.0
+            };
+            let sample = (std::f32::consts::TAU * freq * t).sin() * env * 0.14;
+            pcm.push(sample);
+            pcm.push(sample);
+        }
+    }
+    pcm
+}
+
+/// Plays the subtle chat chime on a detached background thread (at most once every 2 s).
+pub fn play_chat_chime(device: Option<String>) {
+    static PLAYING: AtomicBool = AtomicBool::new(false);
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let now = Instant::now();
+    {
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        if last.is_some_and(|t| now.duration_since(t) < CHAT_CHIME_COOLDOWN) {
+            return;
+        }
+        if PLAYING.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
+            return;
+        }
+        *last = Some(now);
+    }
+    let spawned = thread::Builder::new().name("chat-chime".into()).spawn(move || {
+        let pcm = chat_chime_pcm();
+        let _ = crate::platform::audio::play_chime(device.as_deref(), &pcm);
+        PLAYING.store(false, Ordering::Release);
+    });
+    if spawned.is_err() {
+        PLAYING.store(false, Ordering::Release);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chat_chime_is_short_stereo_and_gentle() {
+        let pcm = chat_chime_pcm();
+        assert!(pcm.len() >= CHANNELS * 4000 && pcm.len() <= CHANNELS * 12000);
+        assert_eq!(pcm.len() % CHANNELS, 0);
+        let peak = pcm.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(peak > 0.05 && peak <= 0.15, "gentle peak: {peak}");
+        assert!(pcm[0].abs() < 1e-4 && pcm[pcm.len() - 1].abs() < 1e-4, "smooth fade prevents clicks");
+    }
     use crate::dsp::DuckingConfig;
 
     fn input_with(samples: &[f32], gain: f32) -> Arc<InputShared> {

@@ -180,9 +180,16 @@ impl App {
         self.config.monitoring() && same_output(self.config.monitor_device.as_deref(), self.system_device(), self.default_output.as_deref())
     }
 
+    /// Whether Mirilla's own audio output (monitoring or chat sound) plays on the output desktop
+    /// audio records, so desktop audio should leave Mirilla out (`SystemExcept(self)`).
+    pub(super) fn self_audio_echoes(&self) -> bool {
+        (self.config.monitoring() || self.config.chat_sound)
+            && same_output(self.config.monitor_device.as_deref(), self.system_device(), self.default_output.as_deref())
+    }
+
     /// The kind desktop audio should run as now.
     pub(super) fn wanted_system_kind(&self) -> InputKind {
-        system_kind(&self.app_kinds(), self.system_device(), self.monitor_echoes())
+        system_kind(&self.app_kinds(), self.system_device(), self.self_audio_echoes())
     }
 
     /// Monitoring may be heard again by desktop audio: it records the output monitored on and

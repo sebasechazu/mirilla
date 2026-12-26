@@ -282,6 +282,10 @@ impl App {
         });
         mark(ui, &mut c.minimize_to_tray, tr!("Minimizar a la bandeja", "Minimize to the tray"));
         mark(ui, &mut c.notifications, tr!("Mostrar notificaciones", "Show notifications"));
+        mark(ui, &mut c.chat_sound, tr!("Sonido al entrar un mensaje de chat", "Play a sound on new chat messages")).on_hover_text(tr!(
+            "Suena solo para vos y no sale en la grabación ni en la transmisión.",
+            "Only you hear it; it stays out of recordings and streams."
+        ));
         mark(ui, &mut c.confirm_stream_start, tr!("Preguntar antes de empezar a transmitir", "Ask before going live"));
         mark(ui, &mut c.confirm_stream_stop, tr!("Preguntar antes de terminar la transmisión", "Ask before ending the stream"));
         ui.add_enabled_ui(c.auto_record_when_streaming, |ui| {

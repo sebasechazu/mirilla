@@ -27,7 +27,6 @@ Estados: **decidido** y **por definir**.
 
 | Fecha | Qué | Estado |
 | --- | --- | --- |
-| 24/12/2026 | Sonido pequeño cuando entra un mensaje de chat: opcional en Ajustes (apagado de fábrica) y sin salir en la grabación ni en la transmisión | Decidido |
 | 25/12/2026 | Soporte para Stream Deck: avanzar con el canal *named pipe* en Rust + plugin oficial en TypeScript (detalles abajo) | Decidido |
 
 ### Investigación: Mirilla y Stream Deck (25/12/2026)
