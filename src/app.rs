@@ -904,12 +904,23 @@ impl App {
     /// A camera that stops sending pictures without an error leaves its last one frozen: it is
     /// opened again, and after a few times in vain it counts as stopped.
     fn watch_camera(&mut self, ctx: &egui::Context) {
+        let now = Instant::now();
         let Some(camera) = &mut self.camera else { return };
-        if camera.tries > 0 && camera.shared.last.lock().unwrap().is_some() {
-            camera.tries = 0;
-            self.diag.log("La cámara volvió a mandar imágenes");
+        if camera.tries > 0 {
+            let last = *camera.shared.last.lock().unwrap();
+            match last {
+                Some(at) if now.saturating_duration_since(at) <= Duration::from_secs(1) => {
+                    let since = *camera.recovered_since.get_or_insert(now);
+                    if now.saturating_duration_since(since) >= Duration::from_secs(5) {
+                        camera.tries = 0;
+                        camera.recovered_since = None;
+                        self.diag.log("La cámara volvió a mandar imágenes");
+                    }
+                }
+                _ => camera.recovered_since = None,
+            }
         }
-        if !camera.stuck(Instant::now()) {
+        if !camera.stuck(now) {
             return;
         }
         if camera.tries >= camera::TRIES {

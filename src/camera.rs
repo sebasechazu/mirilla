@@ -185,8 +185,10 @@ pub struct Camera {
     pub shared: Arc<CameraShared>,
     thread: Option<JoinHandle<()>>,
     pub(crate) started: Instant,
-    /// Times it was opened again since its last picture.
+    /// Times it was opened again since its last stable run.
     pub(crate) tries: u32,
+    /// When the camera began delivering frames again after a retry.
+    pub(crate) recovered_since: Option<Instant>,
     /// Disconnected when the thread has ended.
     ended: Receiver<()>,
 }
@@ -246,7 +248,7 @@ impl Camera {
                 }
             })
             .expect("spawn camera thread");
-        Self { shared, thread: Some(thread), ended, started: Instant::now(), tries: 0 }
+        Self { shared, thread: Some(thread), ended, started: Instant::now(), tries: 0, recovered_since: None }
     }
 
     /// Whether it should be opened again: it is stuck, or opening it again failed a while ago.
@@ -290,6 +292,7 @@ impl Camera {
     /// Leaves a stuck camera for good: its last picture goes, and the user is told why.
     pub fn give_up(&self) {
         self.shared.stop.store(true, Ordering::Relaxed);
+        self.shared.shutdown_async();
         self.shared.end(stopped_sending(), None);
     }
 }
@@ -304,6 +307,13 @@ impl CameraShared {
     /// it is done with it.
     pub(crate) fn set_close(&self, close: Option<Close>) {
         *self.close.lock().unwrap() = close;
+    }
+
+    /// Invokes the close hook off the caller's thread so a stuck driver cannot freeze the UI.
+    fn shutdown_async(&self) {
+        if let Some(close) = self.close.lock().unwrap().take() {
+            let _ = thread::Builder::new().name("camera-close".into()).spawn(close);
+        }
     }
 
     /// Called by the capture once the camera is open (the user has answered).
@@ -345,6 +355,7 @@ impl Drop for Camera {
         self.shared.stop.store(true, Ordering::Relaxed);
         // Nothing more from it goes into a recording, even if its thread lingers.
         *self.shared.sink.lock().unwrap() = None;
+        self.shared.shutdown_async();
         // Waited for, so that it can be opened again at once; but not for long. A camera still
         // waiting for the user's answer, or stuck in its driver, is left to end by itself: waiting
         // for it froze the window, until the user answered or for good.

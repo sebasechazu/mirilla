@@ -46,12 +46,22 @@ pub fn capture(kind: InputKind, device_id: Option<&str>, shared: &InputShared) -
     wasapi::initialize_mta().ok()?;
     let follows_default = device_id.is_none() && matches!(kind, InputKind::System | InputKind::Microphone);
     let mut opened = false;
+    let mut failures: u32 = 0;
     while !shared.stopped() {
         match stream(kind, device_id, shared, follows_default, &mut opened) {
-            Ok(()) => {}
-            Err(_) if follows_default && opened => {
-                // No default device for now (the only one was unplugged): try again shortly, still
-                // stopping at once when asked.
+            Ok(()) => {
+                if failures > 0 {
+                    failures = 0;
+                    shared.set_error(None);
+                }
+            }
+            Err(e) if follows_default && opened => {
+                // Default device went away (unplugged, invalidated, or temporarily missing): keep
+                // retrying, and surface the error after several consecutive failures.
+                failures = failures.saturating_add(1);
+                if failures >= 3 {
+                    shared.set_error(Some(e.to_string()));
+                }
                 shared.silent();
                 for _ in 0..20 {
                     if shared.stopped() {

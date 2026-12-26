@@ -314,12 +314,21 @@ impl InputShared {
         }
     }
 
-    /// Nothing was captured this time: the meter drops to zero.
+    pub(crate) fn set_error(&self, error: Option<String>) {
+        *self.error.lock().unwrap() = error;
+    }
+
+    /// Nothing was captured this time: the meter drops to zero and the DSP settles to silence.
     pub(crate) fn silent(&self) {
         self.peak.store(0, Ordering::Relaxed);
         self.peak_l.store(0, Ordering::Relaxed);
         self.peak_r.store(0, Ordering::Relaxed);
         self.raw_peak.store(0, Ordering::Relaxed);
+        let settings = self.settings();
+        let mut silence = vec![0.0f32; (SAMPLE_RATE as usize / 100) * CHANNELS];
+        let meter = self.dsp.lock().unwrap().process(&settings.filters, &mut silence);
+        self.gate_open.store(meter.gate_open, Ordering::Relaxed);
+        self.gain_reduction.store(meter.gain_reduction_db.to_bits(), Ordering::Relaxed);
     }
 }
 
@@ -741,7 +750,7 @@ impl Monitor {
     pub fn start(device: Option<String>, inputs: Vec<Arc<InputShared>>) -> Self {
         let feed = Arc::new(MonitorFeed { inputs, stop: AtomicBool::new(false) });
         let error: Arc<Mutex<Option<String>>> = Arc::default();
-        let thread = thread::Builder::new()
+        let thread = match thread::Builder::new()
             .name("audio-monitor".into())
             .spawn({
                 let (feed, error, device) = (feed.clone(), error.clone(), device.clone());
@@ -752,9 +761,19 @@ impl Monitor {
                         *error.lock().unwrap() = Some(e.to_string());
                     }
                 }
-            })
-            .ok();
+            }) {
+            Ok(t) => Some(t),
+            Err(e) => {
+                *error.lock().unwrap() = Some(e.to_string());
+                None
+            }
+        };
         Self { device, feed, error, thread }
+    }
+
+    /// Whether the monitor's output thread is still running.
+    pub fn is_alive(&self) -> bool {
+        self.thread.as_ref().is_some_and(|t| !t.is_finished())
     }
 
     /// The inputs it plays (to tell whether another set needs another monitor).

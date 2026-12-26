@@ -24,6 +24,8 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 - Al recuperar una grabación interrumpida, los errores de lectura/permisos ahora avisan y conservan el pendiente; los archivos dañados avisan una sola vez.
 - Pasar a lienzo vertical conserva el recorte manual de la captura.
 - Los atajos globales escritos a mano en `settings.json` ya no aceptan letras sueltas ni `Shift+letra`, y se admite la tecla Menú.
+- Una cámara que deja de responder se apaga en un hilo aparte al cerrarla para no congelar la ventana, y ya no se reabre en bucle si solo entrega un cuadro.
+- Mejorada la recuperación de audio por defecto y del monitoreo al desenchufar dispositivos, el estado de la puerta de ruido en silencio y el puente de captura entre dos placas gráficas.
 
 ## [0.1.2] - 2026-12-26
 

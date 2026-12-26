@@ -265,6 +265,7 @@ impl Shared {
         *self.encoder.lock().unwrap() = Some(created);
         *self.sizes.lock().unwrap() = Some((input, output));
         *self.recorded_area.lock().unwrap() = Some(input);
+        self.encoder_ready.store(true, Ordering::Release);
         Ok(())
     }
 
@@ -293,6 +294,7 @@ struct Flags {
 /// What is done with each captured picture, whichever way it was captured: it goes to the stage.
 struct Sink {
     flags: Flags,
+    push_failures: u32,
 }
 
 /// Windows Graphics Capture's side of a capture.
@@ -395,6 +397,13 @@ fn capture_window(window: HWND, options: &WindowOptions, sink: Sink, stop: &Atom
         apartmentType: DQTAT_COM_NONE,
     };
     let controller = unsafe { CreateDispatcherQueueController(queue) }.map_err(|e| e.to_string())?;
+    struct QueueGuard<'a>(&'a DispatcherQueueController);
+    impl Drop for QueueGuard<'_> {
+        fn drop(&mut self) {
+            shut_down(self.0);
+        }
+    }
+    let _queue_guard = QueueGuard(&controller);
     // On the graphics card of the window's screen, which can duplicate it (a laptop with two).
     let monitor = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) };
     let (device, context) = match device_for(monitor.0 as isize) {
@@ -419,6 +428,9 @@ fn capture_window(window: HWND, options: &WindowOptions, sink: Sink, stop: &Atom
     });
     // Looks four times a second whether the window fills its screen.
     let timer = unsafe { SetTimer(None, 0, 250, None) };
+    if timer == 0 {
+        return Err("could not start fullscreen check timer".into());
+    }
     let mut started = Some(started);
     let mut no_duplication: NoDuplication = None;
     let result = loop {
@@ -483,7 +495,6 @@ fn capture_window(window: HWND, options: &WindowOptions, sink: Sink, stop: &Atom
     unsafe {
         let _ = KillTimer(None, timer);
     }
-    shut_down(&controller);
     result
 }
 
@@ -634,7 +645,7 @@ fn click_through(window: HWND) -> bool {
 
 impl Sink {
     fn new(flags: Flags) -> Self {
-        Self { flags }
+        Self { flags, push_failures: 0 }
     }
 
     /// Hands a captured picture to the stage, making the stage and the encoder with the first one.
@@ -649,8 +660,15 @@ impl Sink {
         let size = (desc.Width, desc.Height);
         *shared.capture_size.lock().unwrap() = Some(size);
         let stage = shared.stage_for(device, Some(size))?;
-        // A picture that could not be copied over (a lost device) is skipped: the next one may be.
-        let _ = stage.push_capture(device, context, texture);
+        match stage.push_capture(device, context, texture) {
+            Ok(()) => self.push_failures = 0,
+            Err(e) => {
+                self.push_failures += 1;
+                if self.push_failures >= 30 {
+                    return Err(Box::new(e));
+                }
+            }
+        }
         shared.encoder_for(&stage)?;
         Ok(())
     }

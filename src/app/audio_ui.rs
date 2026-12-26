@@ -244,13 +244,18 @@ impl App {
             return;
         }
         let same = self.monitor.as_ref().is_some_and(|m| {
-            m.device == self.config.monitor_device
+            m.is_alive()
+                && m.device == self.config.monitor_device
                 && m.inputs().len() == wanted.len()
                 && m.inputs().iter().zip(&wanted).all(|(a, b)| Arc::ptr_eq(a, b))
         });
         if !same {
-            self.monitor = None;
-            self.monitor = Some(Monitor::start(self.config.monitor_device.clone(), wanted));
+            let dead = self.monitor.as_ref().is_some_and(|m| !m.is_alive());
+            let retry_now = !dead || self.app_audio_checked.elapsed() >= Duration::from_secs(2);
+            if retry_now {
+                self.monitor = None;
+                self.monitor = Some(Monitor::start(self.config.monitor_device.clone(), wanted));
+            }
         }
     }
 
