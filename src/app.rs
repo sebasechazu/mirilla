@@ -18,7 +18,7 @@ mod stream_ui;
 mod theme;
 mod widgets;
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
@@ -31,7 +31,7 @@ use eframe::egui::{
     Stroke, TextureHandle, TextureOptions, Vec2, pos2, vec2,
 };
 
-use crate::audio::{self, Device, Input, InputKind, METER_FLOOR, Mixer};
+use crate::audio::{self, Device, Input, InputKind, InputShared, METER_FLOOR, Mixer};
 use crate::camera::{self, Camera, CameraConfig, CameraDevice, CameraFrame, PixelRect, Place};
 use crate::capture::{self, EncodingProfile, RecordConfig, Session, SessionOptions, Source, SourceId, VideoChoice};
 use crate::platform::encoder::{Encoder, PendingFile};
@@ -53,6 +53,13 @@ use crate::config::{MAX_VOLUME, Quality, SECONDS_MOVE_UP};
 use theme::*;
 /// Lo más chica que puede ser la pantalla grande.
 pub const MIN_WINDOW: Vec2 = vec2(900.0, 620.0);
+
+/// Si en 10 segundos se perdió más del 1 % de los cuadros que tocaban, y al menos 3: un
+/// cuadro suelto, o un juego a 30 fps, no es una placa al límite.
+fn too_many_lost(lost: u64, fps: u32) -> bool {
+    lost > (u64::from(fps) * 10 / 100).max(3)
+}
+
 /// Widest the update dialog gets, in points; its texts wrap within it.
 const MAX_DIALOG_WIDTH: f32 = 440.0;
 
@@ -372,9 +379,9 @@ pub struct App {
     pc_test: main_ui::PcTest,
     /// El último mensaje que vio la ventanita, y desde cuándo.
     bar_status: Option<(String, Instant)>,
-    /// Los cuadros que se fueron perdiendo, para avisar solo mientras pasa: por la PC y por la
-    /// conexión, y cuándo fue la última vez.
-    losses: [(u64, Option<Instant>); 2],
+    /// Los cuadros perdidos de los últimos 10 segundos, por la PC y por la conexión, con cuándo
+    /// se leyó cada muestra: un cuadro suelto no es una placa al límite.
+    losses: VecDeque<(Instant, [u64; 2])>,
     cpu: CpuMeter,
     actions: Arc<Mutex<Vec<Action>>>,
     hotkeys: Option<GlobalHotkeys>,
@@ -507,7 +514,7 @@ impl App {
             settings_page: SettingsPage::General,
             pc_test: main_ui::PcTest::default(),
             bar_status: None,
-            losses: [(0, None); 2],
+            losses: VecDeque::new(),
             cpu: CpuMeter { last: None, percent: 0.0 },
             actions,
             hotkeys,
@@ -777,6 +784,7 @@ impl App {
             self.restart_input(InputKind::System);
         }
         self.refresh_monitor();
+        self.sync_mixer();
     }
 
     fn restart_input(&mut self, kind: InputKind) {
@@ -804,6 +812,31 @@ impl App {
             mic.shared.set_denoise(self.config.mic_denoise);
         }
         self.refresh_monitor();
+        self.sync_mixer();
+    }
+
+    /// What the mixer mixes: desktop audio, the microphone and each application captured.
+    fn mixer_inputs(&self) -> Vec<Arc<InputShared>> {
+        [self.system.as_ref(), self.mic.as_ref()]
+            .into_iter()
+            .flatten()
+            .chain(self.app_inputs.iter().map(|(_, i)| i))
+            .map(|i| i.shared.clone())
+            .collect()
+    }
+
+    /// A session follows its inputs: one restarted while it runs (a microphone changed, an
+    /// application added) is swapped in the mixer without stopping it.
+    fn sync_mixer(&mut self) {
+        let inputs = self.mixer_inputs();
+        if let RecState::Active { mixer: Some(mixer), .. } = &self.rec {
+            mixer.set_inputs(inputs);
+            return;
+        }
+        // Started without any input there is no audio track to add one to.
+        if matches!(&self.rec, RecState::Active { mixer: None, .. }) && !inputs.is_empty() {
+            self.set_status(tr!("Esta sesión empezó sin audio: se va a oír desde la próxima.", "This session started without audio: it will be heard from the next one."), None, false);
+        }
     }
 
     fn restart_camera(&mut self, ctx: &egui::Context) {
@@ -1381,12 +1414,7 @@ impl App {
         if self.camera.as_ref().is_some_and(|c| c.shared.ended()) {
             self.restart_camera(ctx);
         }
-        let inputs: Vec<_> = [self.system.as_ref(), self.mic.as_ref()]
-            .into_iter()
-            .flatten()
-            .chain(self.app_inputs.iter().map(|(_, i)| i))
-            .map(|i| i.shared.clone())
-            .collect();
+        let inputs = self.mixer_inputs();
         // The tracks recorded: Track 1 alone, or each one a channel is sent to.
         let settings: Vec<audio::ChannelSettings> = inputs.iter().map(|i| i.settings()).collect();
         let tracks = audio::output_tracks(self.config.multi_track_audio, &settings);
@@ -1559,23 +1587,6 @@ impl App {
     fn set_taskbar_button(&self, visible: bool) {
         if let Some(window) = self.native_window {
             crate::platform::sys::set_taskbar_button(window, visible);
-        }
-    }
-
-    /// Saves the newest frame of the current source as a PNG in the recordings folder.
-    /// File › Export Settings: a copy of the settings in use wherever the user chooses.
-    fn export_settings(&mut self, frame: &eframe::Frame) {
-        let mut dialog = file_dialog(frame).set_file_name("settings.json").add_filter("JSON", &["json"]);
-        if let Some(folder) = crate::config::export_folder() {
-            dialog = dialog.set_directory(folder);
-        }
-        let Some(target) = dialog.save_file() else { return };
-        match self.config.export_to(&target) {
-            Ok(()) => {
-                let shown = crate::platform::sys::display_path(&target);
-                self.set_status(tr!("Ajustes exportados a '{}'", "Settings exported to '{}'", shown.display()), Some(target), false);
-            }
-            Err(e) => self.set_status(tr!("No se pudieron exportar los ajustes: {}", "Could not export the settings: {}", e), None, true),
         }
     }
 
@@ -2010,12 +2021,12 @@ impl App {
             self.refresh_source_list();
             self.config.source_label = self.selected_source().map(|s| s.label.clone());
         }
-        // OK also tries again a device that failed, when no session reads it.
-        let active = self.is_session_active();
-        if restart_on_ok(system_changed, input_failed(&self.system), active) {
+        // OK also tries again a device that failed (unplugged, then plugged back in); the
+        // session, if any, follows the input it restarts.
+        if system_changed || input_failed(&self.system) {
             self.restart_input(InputKind::System);
         }
-        if restart_on_ok(mic_changed, input_failed(&self.mic), active) {
+        if mic_changed || input_failed(&self.mic) {
             self.restart_input(InputKind::Microphone);
         }
         if let Some(mic) = &self.mic {
@@ -2113,6 +2124,7 @@ impl App {
             return;
         }
         self.capture_excluded = exclude;
+        crate::platform::sys::hide_new_windows(exclude);
         if let Some(window) = self.native_window {
             let ok = crate::platform::sys::exclude_from_capture(window, exclude);
             if exclude {
@@ -2441,17 +2453,25 @@ impl App {
         let lagged = session.shared.encoder.lock().unwrap().as_ref().map_or(0, |e| e.stats().1);
         let status = stream.as_ref().map(StreamClient::status);
         let dropped = status.as_ref().map_or(0, |s| s.dropped_frames);
-        for (now, (seen, at)) in [lagged, dropped].into_iter().zip(&mut self.losses) {
-            if now > *seen {
-                *at = Some(Instant::now());
-            }
-            *seen = now;
+        let now = Instant::now();
+        let sample = [lagged, dropped];
+        // Un contador que baja es otra sesión: las muestras viejas ya no valen.
+        if self.losses.back().is_some_and(|(_, last)| sample[0] < last[0] || sample[1] < last[1]) {
+            self.losses.clear();
         }
-        let recent = |n: usize| self.losses[n].1.is_some_and(|at| at.elapsed() < RECENT);
+        // Sin cambios y hace nada, la muestra no aporta.
+        if self.losses.back().is_none_or(|(at, last)| *last != sample || now.duration_since(*at) >= Duration::from_millis(200)) {
+            self.losses.push_back((now, sample));
+        }
+        // Las de hace más de 10 segundos se van, pero siempre queda una con qué comparar.
+        while self.losses.len() > 1 && now.duration_since(self.losses[0].0) > RECENT {
+            self.losses.pop_front();
+        }
+        let recent = |n: usize| self.losses.back().map_or(0, |(_, s)| s[n]) - self.losses.front().map_or(0, |(_, s)| s[n]);
         let cut = status.is_some_and(|s| matches!(s.state, StreamConnectionState::Reconnecting(_) | StreamConnectionState::Failed(_)));
         let free = *self.telemetry.disk_free.lock().unwrap();
         let low = free.filter(|&free| self.is_recording() && disk_level(free) != DiskLevel::Ok);
-        let signs = Signs { mic_muted: self.config.mic && self.config.mic_muted, paused: self.is_paused(), load: recent(0), network: cut || recent(1), low_disk: low.is_some() };
+        let signs = Signs { mic_muted: self.config.mic && self.config.mic_muted, paused: self.is_paused(), load: too_many_lost(recent(0), self.config.fps), network: cut || too_many_lost(recent(1), self.config.fps), low_disk: low.is_some() };
         let notice = if cut {
             Some(tr!("Se cortó la conexión: reconectando…", "The connection dropped: reconnecting…").to_owned())
         } else if let Some(free) = low {
@@ -2459,7 +2479,7 @@ impl App {
         } else if signs.load && self.telemetry.encoder.as_deref().is_some_and(crate::perf::is_software_encoder) {
             Some(tr!("El procesador no llega: bajá la calidad", "The CPU cannot keep up: lower the quality").to_owned())
         } else if signs.load {
-            Some(tr!("Placa al límite: limitá el juego a {} fps", "Graphics card at its limit: cap the game at {} fps", self.config.fps.max(60)))
+            Some(tr!("Placa al límite: bajá los gráficos o los fps del juego", "Graphics card at its limit: lower the game's graphics or fps").to_owned())
         } else if signs.network {
             Some(tr!("La conexión no alcanza: se pierden cuadros", "The connection falls short: frames are lost").to_owned())
         } else if self.telemetry.mic_warning {
@@ -2619,7 +2639,7 @@ impl App {
         match (prev, target) {
             (OverlayMode::Prepare, OverlayMode::Bar) => {
                 self.overlay.on_session_start();
-                self.losses = [(0, None); 2];
+                self.losses.clear();
                 let kind = match (self.is_streaming(), self.is_recording()) {
                     (true, true) => "Transmisión + Grabación",
                     (true, false) => "Transmisión",
@@ -3067,7 +3087,7 @@ impl eframe::App for App {
         }
         self.update_texture(&ctx);
         self.update_camera_texture(&ctx);
-        self.main_screen(ui, frame);
+        self.main_screen(ui);
         self.properties_window(&ctx);
         self.audio_filters_window(&ctx);
         self.stats_window(&ctx);
@@ -3406,14 +3426,6 @@ fn input_failed(input: &Option<Input>) -> bool {
     input.as_ref().is_some_and(|i| i.shared.error().is_some())
 }
 
-/// Whether OK in Settings restarts an audio input: its device changed, or it failed (unplugged,
-/// then plugged back in). Not while recording: the mixer reads the inputs it started with, so a
-/// new one would move the meter while the recording stayed silent. Starting the next session
-/// tries a failed input again.
-fn restart_on_ok(changed: bool, failed: bool, session_active: bool) -> bool {
-    !session_active && (changed || failed)
-}
-
 /// Whether the global hotkeys should be registered (see `App::sync_hotkeys`).
 fn hotkeys_wanted(settings_open: bool, session_active: bool) -> bool {
     !settings_open || session_active
@@ -3514,7 +3526,7 @@ mod tests {
             settings_page: SettingsPage::General,
             pc_test: main_ui::PcTest::default(),
             bar_status: None,
-            losses: [(0, None); 2],
+            losses: VecDeque::new(),
             cpu: CpuMeter { last: None, percent: 0.0 },
             actions: Arc::new(Mutex::new(Vec::new())),
             hotkeys: None,
@@ -3708,16 +3720,6 @@ mod tests {
         draft.preview_fps = 60;
         app.apply_settings(draft);
         assert_eq!((app.config.preview_fps, app.texture_seq), (60, None));
-    }
-
-    #[test]
-    fn ok_in_settings_does_not_swap_an_input_the_recording_reads() {
-        // The mixer reads the inputs it was started with: a new one would move the meter while
-        // the recording stays silent. The device is tried again when the next session starts.
-        assert!(!restart_on_ok(false, true, true));
-        assert!(restart_on_ok(false, true, false), "an input that failed is tried again");
-        assert!(restart_on_ok(true, false, false));
-        assert!(!restart_on_ok(false, false, false));
     }
 
     #[test]
@@ -4216,12 +4218,11 @@ mod tests {
             let mut app = test_app();
             app.config.migrate_to_scenes();
             let ctx = themed();
-            let frame = eframe::Frame::_new_kittest();
             for size in [MIN_WINDOW, vec2(1180.0, 800.0), vec2(1920.0, 1000.0)] {
                 let mut shapes = Vec::new();
                 for _ in 0..4 {
                     let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)), ..Default::default() };
-                    let mut output = ctx.run_ui(input, |ui| app.main_screen(ui, &frame));
+                    let mut output = ctx.run_ui(input, |ui| app.main_screen(ui));
                     output.textures_delta.clear();
                     shapes = output.shapes;
                 }
@@ -5119,5 +5120,13 @@ mod tests {
         app.watch_camera(&ctx);
         app.camera_ended();
         assert_eq!(app.camera.as_ref().unwrap().tries, 3);
+    }
+
+    #[test]
+    fn un_cuadro_perdido_no_alcanza_para_avisar() {
+        // 39 cuadros en 8 minutos: uno cada 10 segundos.
+        assert!(!too_many_lost(1, 60));
+        assert!(!too_many_lost(6, 60) && too_many_lost(7, 60), "a 60 fps: el 1 % de 10 s");
+        assert!(!too_many_lost(3, 30) && too_many_lost(4, 30), "a 30 fps: el mínimo de 3");
     }
 }

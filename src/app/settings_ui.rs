@@ -166,7 +166,7 @@ pub(super) fn advanced_id(page: SettingsPage) -> egui::Id {
 }
 
 /// Un botón de texto adentro de una página, del ancho que necesite.
-fn small_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
+pub(super) fn small_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
     ui.add(Button::new(text).min_size(vec2(0.0, 44.0 * scale(ui))))
 }
 
@@ -436,22 +436,17 @@ impl App {
                 "Each channel goes to the tracks ticked in its filters. Track 1 is the one streamed."
             ));
             heading(ui, tr!("Filtros", "Filters"));
-            let channels: Vec<ChannelId> = [ChannelId::Desktop, ChannelId::Mic].into_iter().chain(self.config.app_audios.iter().map(|a| ChannelId::App(a.exe.clone()))).collect();
             let id = egui::Id::unique("mirilla settings channel");
-            let mut chosen = ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0).min(channels.len() - 1);
-            let name = |app: &App, n: usize| if n == 0 { tr!("Audio de la PC", "PC audio").to_owned() } else { app.channel_label(&channels[n]) };
-            setting(ui, tr!("Canal", "Channel"), |ui, width| {
-                let shown = name(self, chosen);
-                select(ui, "filters channel", width, &shown, |ui| {
-                    for n in 0..channels.len() {
-                        if ui.selectable_value(&mut chosen, n, name(self, n)).clicked() {
-                            ui.data_mut(|d| d.insert_temp(id, n));
-                        }
-                    }
-                });
-            });
+            let before = ui.data(|d| d.get_temp::<ChannelId>(id)).unwrap_or(ChannelId::Desktop);
+            let chosen = match self.channel_row(ui, &before) {
+                Some(picked) => {
+                    ui.data_mut(|d| d.insert_temp(id, picked.clone()));
+                    picked
+                }
+                None => before,
+            };
             // Los filtros se aplican mientras se los toca, para escuchar cómo quedan.
-            self.channel_filters(ui, &channels[chosen]);
+            self.channel_filters(ui, &chosen);
         });
     }
 

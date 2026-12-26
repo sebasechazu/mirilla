@@ -139,7 +139,7 @@ impl App {
         moment
     }
 
-    pub(super) fn main_screen(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
+    pub(super) fn main_screen(&mut self, ui: &mut egui::Ui) {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(FIELD)).show(ui, |ui| {
             let full = ui.max_rect();
             let k = main_scale(full.size());
@@ -149,7 +149,7 @@ impl App {
             let inner = card.shrink(22.0 * k);
             let moment = self.moment();
             let header = Rect::from_min_size(inner.min - vec2(0.0, 2.0 * k), vec2(inner.width(), 44.0 * k));
-            self.header(ui, header, &moment, frame);
+            self.header(ui, header, &moment);
             let body = Rect::from_min_max(pos2(inner.left(), header.bottom() + 12.0 * k), inner.max);
             // Lo que hay debajo de la vista previa se mide con lo que ocupó la última vez: la vista
             // previa se queda con el resto, y las dos columnas terminan parejas.
@@ -190,7 +190,7 @@ impl App {
     }
 
     /// El ícono y el nombre, qué está pasando, y los ajustes.
-    fn header(&mut self, ui: &mut egui::Ui, rect: Rect, moment: &Moment, frame: &eframe::Frame) {
+    fn header(&mut self, ui: &mut egui::Ui, rect: Rect, moment: &Moment) {
         let k = scale(ui);
         let mut child = ui.new_child(egui::UiBuilder::new().id_salt("header").max_rect(rect).layout(Layout::left_to_right(Align::Center)));
         let ui = &mut child;
@@ -213,7 +213,7 @@ impl App {
             let more = icon_button(ui, Icon::Dots, false, true, tr!("Más", "More"));
             egui::Popup::menu(&more).width(300.0 * k).show(|ui| {
                 menu_look(ui, k * 0.86);
-                self.more_menu(ui, moment, frame);
+                self.more_menu(ui, moment);
             });
             ui.add_space(4.0 * k);
             // Windows la esconde de la captura solo mientras hay algo saliendo.
@@ -236,7 +236,7 @@ impl App {
     }
 
     /// Lo que la maqueta no muestra y el programa ya hacía: queda junto, detrás de los tres puntos.
-    fn more_menu(&mut self, ui: &mut egui::Ui, moment: &Moment, frame: &eframe::Frame) {
+    fn more_menu(&mut self, ui: &mut egui::Ui, moment: &Moment) {
         let ctx = ui.ctx().clone();
         let mut action = None;
         let keys = |keys: &Option<String>| keys.clone().unwrap_or_default();
@@ -282,10 +282,6 @@ impl App {
         if ui.button(tr!("Abrir la carpeta de grabaciones", "Open the recordings folder")).clicked() {
             crate::platform::sys::open_folder(&self.config.output_dir);
             ui.close();
-        }
-        if ui.button(tr!("Exportar los ajustes…", "Export settings…")).clicked() {
-            ui.close();
-            self.export_settings(frame);
         }
         let label = if self.update_check.is_some() { tr!("Buscando versiones nuevas…", "Checking for new versions…") } else { tr!("Buscar versiones nuevas", "Check for new versions") };
         if ui.add_enabled(!matches!(self.updating, Updating::Downloading(_)), Button::new(label)).clicked() {

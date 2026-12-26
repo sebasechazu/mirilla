@@ -84,6 +84,8 @@ fn stream(kind: InputKind, device_id: Option<&str>, shared: &InputShared, follow
                 None => enumerator.get_default_device(direction(kind))?,
             };
             device_in_use = Some(device.get_id()?);
+            // Shown in the mixer; it follows the default device when Windows switches it.
+            shared.set_device_name(device.get_friendlyname().ok());
             (device.get_iaudioclient()?, StreamMode::PollingShared { autoconvert: true, buffer_duration_hns: 1_000_000 })
         }
     };

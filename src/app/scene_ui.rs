@@ -10,12 +10,13 @@
 
 use super::icons::{Icon, paint_icon};
 use super::main_ui::{labelled, title_row};
+use super::settings_ui::small_button;
 use super::widgets::{check, combo, decimals, drop_menu, field_look, icon_button, pill_button, select, slider, submenu, text_field, tool_window};
 use super::*;
 use crate::capture::CanvasSetup;
 use crate::overlay::{OverlayCache, TEXT_FILE_POLL};
 use crate::scene::{
-    CameraCrop, CaptureItem, Composition, Content, Crop, Fit, Frame, IdSource, ImageItem, LayerKind, MAX_ITEMS, MAX_SCENES, MAX_SIZE, MIN_SIZE, Preset, RectF,
+    CameraCrop, CaptureItem, ColorCorrection, Composition, Content, Crop, Fit, Frame, IdSource, ImageItem, LayerKind, MAX_ITEMS, MAX_SCENES, MAX_SIZE, MIN_SIZE, Preset, RectF,
     SCENE_HOTKEYS, Scene, SceneItem, TextAlign, TextItem, TextSource, Transform, TransitionKind, WebcamItem, capture_kind,
 };
 
@@ -1503,6 +1504,23 @@ fn webcam_fields(ui: &mut egui::Ui, w: &mut WebcamItem) {
         ui.color_edit_button_srgb(&mut s.border_color);
     });
     ui.end_row();
+    for (label, value) in [
+        (tr!("Brillo", "Brightness"), &mut s.color.brightness),
+        (tr!("Contraste", "Contrast"), &mut s.color.contrast),
+        (tr!("Saturación", "Saturation"), &mut s.color.saturation),
+    ] {
+        ui.label(label);
+        let width = 240.0 * scale(ui);
+        slider(ui, value, -1.0..=1.0, width, label);
+        ui.end_row();
+    }
+    if s.color != ColorCorrection::default() {
+        ui.label("");
+        if small_button(ui, tr!("Volver al color original", "Back to the original colour")).clicked() {
+            s.color = ColorCorrection::default();
+        }
+        ui.end_row();
+    }
     let k = &mut s.chroma;
     ui.label(tr!("Fondo verde", "Chroma key"));
     ui.horizontal(|ui| {

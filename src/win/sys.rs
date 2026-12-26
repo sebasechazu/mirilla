@@ -82,6 +82,44 @@ pub fn exclude_from_capture(window: isize, exclude: bool) -> bool {
     unsafe { SetWindowDisplayAffinity(HWND(window as *mut _), affinity) }.is_ok()
 }
 
+/// Whether the windows created from now on are kept out of screen captures.
+static HIDE_NEW_WINDOWS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+thread_local! {
+    /// Whether the hook that hides new windows is installed on this thread: it stays until the
+    /// thread ends.
+    static HOOK_INSTALLED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Keeps the windows this thread creates from now on out of captures while `hide`: the file
+/// dialogs («Guardar como») are not excluded by hand. The hook is installed the first time it is
+/// asked for and only reads the value afterwards.
+pub fn hide_new_windows(hide: bool) {
+    use std::sync::atomic::Ordering;
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::WindowsAndMessaging::{SetWindowsHookExW, WH_CBT};
+    HIDE_NEW_WINDOWS.store(hide, Ordering::Release);
+    if hide && !HOOK_INSTALLED.replace(true) {
+        let thread = unsafe { GetCurrentThreadId() };
+        let _ = unsafe { SetWindowsHookExW(WH_CBT, Some(hide_created), None, thread) };
+    }
+}
+
+/// Keeps a window created or activated on this thread out of captures while `hide_new_windows`
+/// asks for it.
+unsafe extern "system" fn hide_created(
+    code: i32, wparam: windows::Win32::Foundation::WPARAM, lparam: windows::Win32::Foundation::LPARAM,
+) -> windows::Win32::Foundation::LRESULT {
+    use std::sync::atomic::Ordering;
+    use windows::Win32::UI::WindowsAndMessaging::{CallNextHookEx, HCBT_ACTIVATE, HCBT_CREATEWND};
+    if HIDE_NEW_WINDOWS.load(Ordering::Acquire) && (code as u32 == HCBT_CREATEWND || code as u32 == HCBT_ACTIVATE) {
+        // Child windows refuse it, and one being created may not be ready: tried again when it is
+        // activated.
+        let _ = exclude_from_capture(wparam.0 as isize, true);
+    }
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
 /// Makes the window float over the game, or stop doing so: clicking it does not take the focus
 /// (`WS_EX_NOACTIVATE`), and what is behind shows through a little. winit rewrites these styles
 /// when it changes others, so it is asked again on every frame; nothing is done if they are there.
@@ -986,6 +1024,36 @@ mod tests {
         assert_eq!(opacity(), 204, "80 %");
         assert_eq!(affinity(), hidden, "floating must not bring the window back into captures");
         let _ = unsafe { DestroyWindow(window) };
+    }
+
+    #[test]
+    fn new_windows_are_kept_out_of_captures_only_while_asked() {
+        use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, GetWindowDisplayAffinity, SW_SHOW, ShowWindow, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WS_POPUP,
+        };
+        use windows::core::{PCWSTR, w};
+        let instance = unsafe { GetModuleHandleW(None) }.expect("the module of this process");
+        // Hidden: a popup without `WS_VISIBLE` is never shown.
+        let new_window = || {
+            unsafe { CreateWindowExW(Default::default(), w!("STATIC"), PCWSTR::null(), WS_POPUP, 0, 0, 10, 10, None, None, Some(instance.into()), None) }
+                .expect("a hidden STATIC popup")
+        };
+        let affinity = |window: HWND| {
+            let mut affinity = 0u32;
+            unsafe { GetWindowDisplayAffinity(window, &mut affinity) }.expect("the affinity is read");
+            affinity
+        };
+        hide_new_windows(true);
+        let hidden = new_window();
+        unsafe { ShowWindow(hidden, SW_SHOW) };
+        assert_eq!(affinity(hidden), WDA_EXCLUDEFROMCAPTURE.0, "a new window is out of captures");
+        hide_new_windows(false);
+        let shown = new_window();
+        unsafe { ShowWindow(shown, SW_SHOW) };
+        assert_eq!(affinity(shown), WDA_NONE.0, "a new window is in captures again");
+        let _ = unsafe { DestroyWindow(hidden) };
+        let _ = unsafe { DestroyWindow(shown) };
     }
 
     #[test]

@@ -153,6 +153,35 @@ impl DuckingConfig {
     }
 }
 
+/// Three bands of gain, as a console's equalizer: lows, mids and highs, each in dB.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EqualizerConfig {
+    pub enabled: bool,
+    pub low_db: f32,
+    pub mid_db: f32,
+    pub high_db: f32,
+}
+
+impl Default for EqualizerConfig {
+    fn default() -> Self {
+        Self { enabled: false, low_db: 0.0, mid_db: 0.0, high_db: 0.0 }
+    }
+}
+
+impl EqualizerConfig {
+    pub const GAIN: std::ops::RangeInclusive<f32> = -20.0..=20.0;
+
+    pub fn clamped(self) -> Self {
+        Self {
+            enabled: self.enabled,
+            low_db: within(self.low_db, Self::GAIN, 0.0),
+            mid_db: within(self.mid_db, Self::GAIN, 0.0),
+            high_db: within(self.high_db, Self::GAIN, 0.0),
+        }
+    }
+}
+
 /// The filters of one mixer channel. RNNoise is Mic/Aux's own setting (`Config::mic_denoise`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -160,6 +189,7 @@ pub struct ChannelFilters {
     /// Left and right averaged into both: a one-channel microphone heard in one ear only.
     pub mono: bool,
     pub gate: NoiseGateConfig,
+    pub equalizer: EqualizerConfig,
     pub compressor: CompressorConfig,
     /// Only on Desktop Audio and Application Audio; Mic/Aux is what triggers it.
     pub ducking: DuckingConfig,
@@ -172,6 +202,7 @@ impl ChannelFilters {
         Self {
             mono: self.mono,
             gate: self.gate.clamped(),
+            equalizer: self.equalizer.clamped(),
             compressor: self.compressor.clamped(),
             ducking: self.ducking.clamped(),
             sync_offset_ms: self.sync_offset_ms.clamp(*SYNC_OFFSET_RANGE.start(), *SYNC_OFFSET_RANGE.end()),
@@ -283,6 +314,92 @@ impl Compressor {
     }
 }
 
+/// One biquad (direct form I), with what it has to remember of the sound so far.
+#[derive(Clone, Copy, Debug, Default)]
+struct Biquad {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+    x1: f32,
+    x2: f32,
+    y1: f32,
+    y2: f32,
+}
+
+impl Biquad {
+    /// The coefficients of Robert Bristow-Johnson's cookbook, divided by `a0`.
+    fn set(&mut self, b0: f32, b1: f32, b2: f32, a0: f32, a1: f32, a2: f32) {
+        (self.b0, self.b1, self.b2, self.a1, self.a2) = (b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0);
+    }
+
+    /// A low (`high` false) or high shelf at `hz`, with a slope of 1.
+    fn shelf(&mut self, db: f32, hz: f32, high: bool) {
+        let a = 10f32.powf(db / 40.0);
+        let (sin, cos) = (std::f32::consts::TAU * hz / SAMPLE_RATE).sin_cos();
+        let root = 2.0 * a.sqrt() * (sin / 2.0 * std::f32::consts::SQRT_2);
+        // The two shelves are the same formulas, with the sign of the (A - 1) terms flipped.
+        let s = if high { 1.0 } else { -1.0 };
+        let (plus, minus, side) = (a + 1.0, a - 1.0, s * (a - 1.0) * cos);
+        self.set(
+            a * (plus + side + root),
+            -2.0 * a * (s * minus + plus * cos),
+            a * (plus + side - root),
+            plus - side + root,
+            -2.0 * (-s * minus + plus * cos),
+            plus - side - root,
+        );
+    }
+
+    /// A peaking filter at `hz`, `q` wide.
+    fn peak(&mut self, db: f32, hz: f32, q: f32) {
+        let a = 10f32.powf(db / 40.0);
+        let (sin, cos) = (std::f32::consts::TAU * hz / SAMPLE_RATE).sin_cos();
+        let alpha = sin / (2.0 * q);
+        self.set(1.0 + alpha * a, -2.0 * cos, 1.0 - alpha * a, 1.0 + alpha / a, -2.0 * cos, 1.0 - alpha / a);
+    }
+
+    fn run(&mut self, x: f32) -> f32 {
+        let y = self.b0 * x + self.b1 * self.x1 + self.b2 * self.x2 - self.a1 * self.y1 - self.a2 * self.y2;
+        (self.x2, self.x1, self.y2, self.y1) = (self.x1, x, self.y1, y);
+        y
+    }
+}
+
+/// The equalizer's state: three bands per channel, and the gains their coefficients were made
+/// for, so those are worked out again only when the gains change.
+#[derive(Clone, Debug, Default)]
+pub struct Equalizer {
+    bands: [[Biquad; 3]; CHANNELS],
+    set_for: Option<EqualizerConfig>,
+}
+
+impl Equalizer {
+    /// Equalizes `samples` in place. Off, or with the three bands flat, it leaves them alone.
+    pub fn process(&mut self, cfg: &EqualizerConfig, samples: &mut [f32]) {
+        if !cfg.enabled || (cfg.low_db == 0.0 && cfg.mid_db == 0.0 && cfg.high_db == 0.0) {
+            *self = Self::default();
+            return;
+        }
+        if self.set_for != Some(*cfg) {
+            for bands in self.bands.iter_mut() {
+                bands[0].shelf(cfg.low_db, 250.0, false);
+                bands[1].peak(cfg.mid_db, 1500.0, 0.7);
+                bands[2].shelf(cfg.high_db, 5000.0, true);
+            }
+            self.set_for = Some(*cfg);
+        }
+        for frame in samples.as_chunks_mut::<CHANNELS>().0 {
+            for (bands, sample) in self.bands.iter_mut().zip(frame.iter_mut()) {
+                for band in bands.iter_mut() {
+                    *sample = band.run(*sample);
+                }
+            }
+        }
+    }
+}
+
 /// What a channel's filters report to the UI after a block.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FilterMeter {
@@ -290,17 +407,20 @@ pub struct FilterMeter {
     pub gain_reduction_db: f32,
 }
 
-/// The filters a capture thread runs on its channel, after RNNoise: gate, then compressor (the
+/// The filters a capture thread runs on its channel, after RNNoise: gate, equalizer, then
+/// compressor (the
 /// downmix comes first, before RNNoise, in `audio::InputShared::deliver`).
 #[derive(Clone, Debug, Default)]
 pub struct ChannelDsp {
     gate: NoiseGate,
+    equalizer: Equalizer,
     compressor: Compressor,
 }
 
 impl ChannelDsp {
     pub fn process(&mut self, filters: &ChannelFilters, samples: &mut [f32]) -> FilterMeter {
         let gate_open = self.gate.process(&filters.gate, samples);
+        self.equalizer.process(&filters.equalizer, samples);
         let gain_reduction_db = self.compressor.process(&filters.compressor, samples);
         FilterMeter { gate_open, gain_reduction_db }
     }
@@ -577,6 +697,7 @@ mod tests {
         let wild = ChannelFilters {
             mono: true,
             gate: NoiseGateConfig { enabled: true, close_threshold_db: -20.0, open_threshold_db: -50.0, attack_ms: f32::NAN, hold_ms: -5.0, release_ms: 1e9 },
+            equalizer: EqualizerConfig { enabled: true, low_db: 99.0, mid_db: f32::NAN, high_db: -99.0 },
             compressor: CompressorConfig { enabled: true, threshold_db: 10.0, ratio: 0.0, attack_ms: 5.0, release_ms: 5.0, output_gain_db: 99.0 },
             ducking: DuckingConfig { enabled: true, threshold_db: -200.0, amount_db: 6.0, ..DuckingConfig::default() },
             sync_offset_ms: 99_999,
@@ -584,9 +705,51 @@ mod tests {
         .clamped();
         assert_eq!(wild.gate.open_threshold_db, -20.0, "opens no lower than it closes");
         assert_eq!((wild.gate.attack_ms, wild.gate.hold_ms, wild.gate.release_ms), (25.0, 0.0, 5000.0));
+        assert_eq!((wild.equalizer.low_db, wild.equalizer.mid_db, wild.equalizer.high_db), (20.0, 0.0, -20.0));
         assert_eq!((wild.compressor.threshold_db, wild.compressor.ratio, wild.compressor.output_gain_db), (0.0, 1.0, 24.0));
         assert_eq!((wild.ducking.threshold_db, wild.ducking.amount_db), (-96.0, 0.0));
         assert_eq!(wild.sync_offset_ms, 2000);
         assert_eq!(ChannelFilters { sync_offset_ms: -9999, ..ChannelFilters::default() }.clamped().sync_offset_ms, -500);
+    }
+
+    /// How much the equalizer changes the level of a `hz` tone, in dB.
+    fn equalized(hz: f32, cfg: EqualizerConfig) -> f32 {
+        let mut samples: Vec<f32> = (0..frames(200.0) * CHANNELS).map(|i| (i as f32 / CHANNELS as f32 * std::f32::consts::TAU * hz / SAMPLE_RATE).sin() * 0.1).collect();
+        let before = peak(&samples);
+        Equalizer::default().process(&cfg, &mut samples);
+        gain_to_db(peak(&samples[frames(100.0) * CHANNELS..]) / before)
+    }
+
+    #[test]
+    fn the_equalizer_lifts_the_lows_and_leaves_the_rest_alone() {
+        let lows = EqualizerConfig { enabled: true, low_db: 12.0, ..EqualizerConfig::default() };
+        let (low, high) = (equalized(60.0, lows), equalized(10_000.0, lows));
+        assert!((10.0..13.0).contains(&low), "60 Hz: {low} dB");
+        assert!(high.abs() < 1.0, "10 kHz: {high} dB");
+    }
+
+    #[test]
+    fn an_equalizer_off_or_flat_leaves_the_samples_alone() {
+        let mut samples: Vec<f32> = (0..960).map(|i| (i as f32 * 0.01).sin() * 0.3).collect();
+        let before = samples.clone();
+        let mut equalizer = Equalizer::default();
+        equalizer.process(&EqualizerConfig::default(), &mut samples);
+        equalizer.process(&EqualizerConfig { enabled: true, ..EqualizerConfig::default() }, &mut samples);
+        assert_eq!(samples, before);
+        // Once it has been working, switching it off leaves what is there alone.
+        equalizer.process(&EqualizerConfig { enabled: true, low_db: 12.0, ..EqualizerConfig::default() }, &mut samples);
+        let boosted = samples.clone();
+        equalizer.process(&EqualizerConfig::default(), &mut samples);
+        assert_eq!(samples, boosted);
+    }
+
+    #[test]
+    fn a_jump_of_the_equalizer_values_gives_no_nan() {
+        let mut equalizer = Equalizer::default();
+        let mut samples = level(0.2, 0.1);
+        for db in [20.0, -20.0, 7.5, -3.0] {
+            equalizer.process(&EqualizerConfig { enabled: true, low_db: db, mid_db: -db, high_db: db }, &mut samples);
+            assert!(samples.iter().all(|s| s.is_finite()), "{db} dB");
+        }
     }
 }

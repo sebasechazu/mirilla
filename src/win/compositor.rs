@@ -48,6 +48,7 @@ cbuffer Params : register(b0) {
     float4 key;          // key colour, 1 when keying
     float4 key_params;   // similarity, smoothness, spill; 1 when the alpha is ignored
     float4 tint;         // multiplies the colour
+    float4 grade;        // brightness, contrast, saturation; 1 when the colour is graded
 };
 Texture2D picture : register(t0);
 SamplerState linear_sampler : register(s0);
@@ -96,6 +97,11 @@ float4 ps_main(Vertex v) : SV_Target {
         c.rgb = lerp(float3(grey, grey, grey), c.rgb, spill);
         c.a *= mask;
     }
+    if (grade.w > 0) {
+        c.rgb = (c.rgb - 0.5) * (1 + grade.y) + 0.5 + grade.x * 0.5;
+        float grey = dot(c.rgb, float3(0.2126, 0.7152, 0.0722));
+        c.rgb = saturate(lerp(float3(grey, grey, grey), c.rgb, 1 + grade.z));
+    }
     float2 half_size = rect.xy * 0.5;
     float radius = min(shape.x, min(half_size.x, half_size.y));
     float2 q = abs(v.local - half_size) - half_size + radius;
@@ -123,6 +129,7 @@ struct Params {
     key: [f32; 4],
     key_params: [f32; 4],
     tint: [f32; 4],
+    grade: [f32; 4],
 }
 
 /// Compiles one entry point of the shader (`vs_4_0` or `ps_4_0`).
@@ -469,6 +476,12 @@ impl Compositor {
                 key: chroma.map_or([0.0; 4], |c| c.0),
                 key_params: { let p = chroma.map_or([0.0; 3], |c| c.1); [p[0], p[1], p[2], if l.opaque { 1.0 } else { 0.0 }] },
                 tint: [1.0; 4],
+                grade: l.webcam.map_or([0.0; 4], |s| {
+                    // A hand-edited file may say anything: kept within range, and flat is not graded at all.
+                    let unit = |v: f32| if v.is_finite() { v.clamp(-1.0, 1.0) } else { 0.0 };
+                    let g = [unit(s.color.brightness), unit(s.color.contrast), unit(s.color.saturation)];
+                    if g == [0.0; 3] { [0.0; 4] } else { [g[0], g[1], g[2], 1.0] }
+                }),
                 ..Params::default()
             };
             self.draw(&view, canvas, placed.dst, placed.uv, params);
@@ -921,7 +934,7 @@ mod tests {
     use super::*;
     use crate::camera::Place;
     use crate::overlay::Bitmap;
-    use crate::scene::{CaptureItem, ChromaKey, Fit, Frame, IdSource, ImageItem, LayerKind, Scene, Transform, WebcamItem, WebcamStyle};
+    use crate::scene::{CaptureItem, ChromaKey, ColorCorrection, Fit, Frame, IdSource, ImageItem, LayerKind, Scene, Transform, WebcamItem, WebcamStyle};
     use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
     use windows::Win32::Graphics::Direct3D11::{D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice};
 
@@ -1020,6 +1033,37 @@ mod tests {
         let (_, _, rgba) = comp.read_canvas().unwrap();
         let top_edge = (cx, placed.dst.y as u32 + 2);
         assert!(near(pixel(&rgba, w, top_edge.0, top_edge.1), [255, 255, 255, 255], 12), "border: {:?}", pixel(&rgba, w, top_edge.0, top_edge.1));
+    }
+
+    #[test]
+    fn the_webcam_colour_is_graded_only_when_asked() {
+        let Some(device) = gpu() else { return eprintln!("skipped, no GPU") };
+        let canvas = (64, 64);
+        let mut comp = Compositor::new(&device, canvas).unwrap();
+        // A camera picture of one colour: 200, 100, 50 (BGRA).
+        let bgra = [50u8, 100, 200, 255].repeat((canvas.0 * canvas.1) as usize);
+        comp.set_camera(&CameraFrame { width: canvas.0, height: canvas.1, bgra }).unwrap();
+        let drawn = |color: ColorCorrection| {
+            let mut ids = IdSource::after(&[]);
+            let mut scene = Scene::default();
+            let webcam = WebcamItem { place: Place { x: 0.5, y: 0.5, width: 0.8 }, style: WebcamStyle { color, ..WebcamStyle::default() }, ..WebcamItem::default() };
+            scene.add(&mut ids, LayerKind::Webcam(webcam), Transform::default());
+            scene.composition(canvas, |_| None)
+        };
+        let neutral = drawn(ColorCorrection::default());
+        let layer = &neutral.layers[0];
+        let placed = layer.placed(canvas, canvas, layer.effective_crop(canvas));
+        let (cx, cy) = ((placed.dst.x + placed.dst.w / 2.0) as u32, (placed.dst.y + placed.dst.h / 2.0) as u32);
+        comp.set_composition(neutral).unwrap();
+        comp.compose().unwrap();
+        let (w, _, rgba) = comp.read_canvas().unwrap();
+        let plain = pixel(&rgba, w, cx, cy);
+        assert!(near(plain, [200, 100, 50, 255], 2), "neutral leaves the picture alone: {plain:?}");
+        comp.set_composition(drawn(ColorCorrection { saturation: -1.0, ..ColorCorrection::default() })).unwrap();
+        comp.compose().unwrap();
+        let (_, _, rgba) = comp.read_canvas().unwrap();
+        let grey = pixel(&rgba, w, cx, cy);
+        assert!(grey[0].abs_diff(grey[1]) <= 2 && grey[1].abs_diff(grey[2]) <= 2, "no colour left: {grey:?}");
     }
 
     #[test]

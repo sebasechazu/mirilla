@@ -238,7 +238,7 @@ fn big(stage: &mut Stage, app: &mut App, size: Vec2, name: &str) -> Vec<(String,
     let frame = eframe::Frame::_new_kittest();
     let mut draw = |stage: &mut Stage| {
         stage.frame(size, 1.0, Vec::new(), |ui| {
-            app.main_screen(ui, &frame);
+            app.main_screen(ui);
             let ctx = ui.ctx().clone();
             app.properties_window(&ctx);
             app.audio_filters_window(&ctx);
@@ -425,7 +425,7 @@ fn captura_de_la_ventanita() {
     bar(&mut stage, &mut state, &view, "ventanita-todo");
     (state.scenes_open, view.mic_muted, view.paused) = (true, true, true);
     view.signs = Signs { mic_muted: true, paused: true, load: true, ..Signs::default() };
-    view.notice = Some("Placa al límite: limitá el juego a 60 fps".into());
+    view.notice = Some("Placa al límite: bajá los gráficos o los fps del juego".into());
     view.current_alert = Some(&alert);
     bar(&mut stage, &mut state, &view, "ventanita-escenas-y-aviso");
     // Sin cuenta conectada, el chat ofrece conectarla.
