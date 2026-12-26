@@ -6,6 +6,12 @@ Método: `cargo check` y `cargo clippy` para `x86_64-pc-windows-msvc` con todos 
 
 > Estado: informe completo. Todos los módulos de `src/` están revisados y sus hallazgos están volcados acá. Lo que no hubo es ejecución real en Windows: los disparadores están razonados sobre el código, no reproducidos.
 
+> **Segunda verificación (2026-12-26):** se verificaron contra el código actual los 95 ítems del informe (57 fallas, 26 inconsistencias, 12 reminiscencias).
+> - **Confirmados tal cual (64):** todos los ítems que no llevan nota de verificación abajo.
+> - **Confirmados con matiz o alerta en la dirección propuesta (24):** F7, F8, F10, F11, F12, F13, F15, F19, F23, F27, F31, F33, F43, F45, F54, F57; I4, I6, I9, I13, I22, I26; R1, R4.
+> - **Exagerados (5):** F9, F39, F42, F51, F53.
+> - **Descartados / premisa incorrecta (2):** F14, F48.
+
 ## Fallas
 
 ### F1 · Media · La región que ya no cabe se graba como la fuente entera, sin avisar
@@ -77,6 +83,7 @@ Cuando `Paced::create` de la parte siguiente falla, la rama `Err(_)` apaga `spli
 - **Disparador:** pausar y reanudar dentro de la latencia del audio (unos 100 ms), por ejemplo un doble toque del atajo.
 - **Impacto:** una muestra de audio con tiempo anterior a la última escrita; Media Foundation puede rechazarla y marcar la grabación como fallida.
 - **Dirección:** descartar también lo que caiga por debajo de la última marca de audio escrita.
+> **Verificación (Confirmado con matiz):** el seguimiento de última marca debe hacerse **por pista** (`Stream::Audio(track)`, hasta 4 pistas) y reiniciarse en `start_file` y `next_part`.
 
 ### F8 · Baja · Al reanudar no hay plazo si el codificador no entrega el keyframe pedido
 
@@ -87,6 +94,7 @@ Cuando `Paced::create` de la parte siguiente falla, la rama `Err(_)` apaga `spli
 - **Disparador:** un codificador que ignora `CODECAPI_AVEncVideoForceKeyFrame` y además no respeta el `GOPSize` (`src/win/mf.rs:485` y `:620-624` ignoran ambos errores con `let _`).
 - **Impacto:** la grabación queda congelada después de reanudar y la memoria crece hasta que el usuario detiene.
 - **Dirección:** aplicar el mismo plazo que en `split_due`.
+> **Verificación (Confirmado con matiz — cuidado con la dirección):** volcar `pending_audio` a `self.file` como hace `split_due` corrompería las marcas de tiempo porque `self.skipped` todavía no se actualizó, y reanudar video sin keyframe emitiría P-frames rotos. Conviene acotar `pending_audio` con `pop_front` (lo anterior a `resumed_at` igual se descarta en `write_shifted`) y/o fallar la grabación tras un plazo.
 
 ### F9 · Baja · Un mensaje RTMP saliente de más de 16 MB se trunca sin avisar
 
@@ -97,6 +105,7 @@ Cuando `Paced::create` de la parte siguiente falla, la rama `Err(_)` apaga `spli
 - **Disparador:** un tag de video de más de 16.777.215 bytes. Con 25 Mbps y un GOP de 4 segundos, un keyframe tras un corte de escena puede llegar a eso.
 - **Impacto:** el servidor desincroniza el chunk stream y corta la publicación sin explicación.
 - **Dirección:** validar `payload.len() <= 0xFF_FFFF` y devolver error.
+> **Verificación (Exagerado):** falta el chequeo de 24 bits, pero el disparador es matemáticamente imposible en CBR a 25.000 kbps (un GOP entero de 4 s pesa ~12,5 MB; un solo cuadro >16,77 MB excedería 134 Mbit). El check defensivo sigue siendo barato y sano.
 
 ### F10 · Baja · Un fallo al reconectar el WebSocket tira el socket viejo, que todavía servía
 
@@ -107,6 +116,7 @@ Ante un `session_reconnect`, si `follow(&url)` falla una vez, se devuelve `End::
 - **Disparador:** una falla de red o de DNS durante el traspaso.
 - **Impacto:** se pierden los eventos del hueco (Twitch no los reenvía) y el servidor cierra el viejo con 4004; además se re-suscribe desde cero.
 - **Dirección:** ante el fallo, seguir leyendo el socket viejo y reintentar el traspaso con un tope.
+> **Verificación (Confirmado con matiz):** soltar `ws` cierra el socket del lado del cliente (4004 solo ocurre si el socket viejo sigue abierto >30 s sin completar el traspaso). Reintentar `follow()` en forma síncrona sobre el mismo hilo seguiría bloqueando la lectura del socket viejo (hasta 15 s por intento más el TCP sin timeout de F6); conviene resolverlo junto con F6.
 
 ### F11 · Baja · `TwitchWorker` se suelta sin esperar al hilo, y una renovación en vuelo se pierde
 
@@ -117,12 +127,14 @@ El `Drop` solo pone el flag `stop`; `Link::say` ignora el error de `send`. `rene
 - **Disparador:** cortar la transmisión mientras el worker está renovando el token.
 - **Impacto:** el refresh token queda consumido y el guardado, viejo; la próxima renovación falla y la sesión se cierra. Un worker nuevo puede convivir con el viejo y renovar con el mismo refresh token.
 - **Dirección:** esperar o cancelar el hilo al soltar el worker, y que la renovación no dependa de que alguien siga leyendo el canal.
+> **Verificación (Confirmado con matiz — cuidado con la dirección):** hacer `join()` dentro de `Drop` bloquearía el hilo de interfaz (`src/app.rs:2025, 2459, 3079`) mientras `ws.read()` (5 s), `connect_wss` o HTTP esperan. Mejor persistir los tokens fuera del canal del worker y serializar renovaciones.
 
 ### F12 · Baja · `sign_in` desperdicia la autorización si `whose()` no responde en unos 4 segundos
 
 `src/twitch.rs:603-614`
 
 Tras obtener los tokens, `whose()` se reintenta tres veces con 2 segundos entre intentos. Si falla, se descartan los tokens y el código de dispositivo, que ya se consumió. El comentario de la línea 603 dice que el código no se debe desperdiciar, pero la ventana es de unos 4 segundos.
+> **Verificación (Confirmado con matiz):** son 4 intentos en total con 3 esperas de 2 s (~6 s más latencia HTTP, no ~4 s). Además, si `link.stopped()` cambia durante `link.wait`, hace un intento extra de `whose()` antes de chequear `stopped()`.
 
 ### F13 · Baja · La actualización automática no comprueba si el MSI llegó a instalarse
 
@@ -133,6 +145,7 @@ Tras obtener los tokens, `whose()` se reintenta tres veces con 2 segundos entre 
 - **Disparador:** una instalación que falla (por ejemplo, error 1618 porque ya hay otra instalación en curso, o un MSI corrupto).
 - **Impacto:** Mirilla se reabre con la versión vieja y el MSI descargado se borra al arrancar (`src/app.rs:540`), así que la actualización se pierde sin aviso.
 - **Detalle menor:** el MSI se baja a una ruta fija, `%TEMP%\mirilla-update.msi` (`src/update.rs:62-64`). Se verifica el SHA-256 en memoria antes de escribirlo, pero entre la escritura y la ejecución (que ocurre después de que Mirilla cierra) cualquier proceso del mismo usuario podría reemplazarlo.
+> **Verificación (Confirmado con matiz):** `/passive` sí muestra el diálogo de error de Windows Installer si `msiexec` falla, y al reabrirse la versión vieja vuelve a detectar la actualización si `check_updates` está activo. Sigue siendo válido usar `&&` o un nombre único/subcarpeta controlada y validar el spawn en `run_pending_install`.
 
 ### F14 · Baja · Un aviso de recuperación falso para una grabación que terminó bien
 
@@ -143,6 +156,7 @@ Una grabación terminada es un MP4 fragmentado con el índice completo al final.
 - **Disparador:** Mirilla se cierra sin guardar los ajustes después de terminar una grabación (cierre forzado, cierre de sesión de Windows), o un corte de luz justo después de terminar.
 - **Impacto:** el archivo queda bien, pero el usuario ve un aviso de recuperación que no corresponde.
 - **Dirección:** que `repair` devuelva un estado distinto cuando solo faltaba el relleno, o sincronizar también el relleno de los `moof` (`src/mp4.rs:612-616`).
+> **Verificación (Descartado — premisa incorrecta):** al terminar una grabación normal, `src/win/mf.rs:1040` llama a `mp4::defragment`, que reemplaza todos los `moof` por `free`. En un cierre forzado o cierre de sesión posterior, `top.iter().any(|h| &h.kind == b"moof")` da `false` y `repair()` devuelve `Ok(false)` (cubierto por el test de `src/win/mf.rs:1320`). La rama `indexed` solo se alcanza ante un corte de energía/crash justo *en medio* de `pad()`, donde la conversión sí quedó interrumpida.
 
 ### F15 · Baja · Se piden los datos de códec de video a Media Foundation y se clonan en cada fotograma
 
@@ -152,6 +166,7 @@ Por cada paquete de video, mientras haya una transmisión activa, se llama a `M:
 
 - **Impacto:** asignaciones y llamadas COM desperdiciadas en el hilo del encoder, a 60 o 120 fps.
 - **Dirección:** guardar los datos junto al formato y reenviarlos solo al sumar un destino.
+> **Verificación (Confirmado con matiz — cuidado con la dirección):** si un destino se agrega al inicio de la sesión antes del primer keyframe (`video_format` aún es `None`), enviarlo solo en `add_stream` lo rompería; debe enviarse tanto al poblar `video_format` por primera vez como en `add_stream`.
 
 ### F16 · Media · Un canal sin Track 1 marcada desaparece de la grabación aunque se grabe una sola pista
 
@@ -192,6 +207,7 @@ El hilo `video-encoder` marca `encoder_ready` apenas arranca (`src/win/encoder.r
 - **Disparador:** la ventana entre el arranque del hilo y el guardado del encoder, que dura unos milisegundos en cada sesión; o que `Encoder::new` falle después de lanzar el hilo de video (por ejemplo, si no se puede crear el hilo `audio-encoder`, `src/win/encoder.rs:240-243`), porque entonces `encoder_ready` queda en `true` con `shared.encoder == None`.
 - **Impacto:** en el primer caso se pierde el primer bloque de audio; en el segundo, todo el audio de la sesión queda silencioso mientras la sesión parece viva.
 - **Detalle menor:** `push_audio` usa un `mpsc::channel()` sin cota (`src/win/encoder.rs:236`, `:265-269`), así que si el codificador AAC se traba, la cola crece sin límite.
+> **Verificación (Confirmado con matiz):** `Mixer::start` duerme 10 ms (`src/audio.rs:469`) antes del primer bloque, lo que achica la ventana de carrera. Además, si `Encoder::new` falla, `encoder_for` devuelve `Err` y aborta `Session::start` o el hilo de captura (`src/win/capture.rs:650`), por lo que no queda una sesión viva y muda. La carrera inicial y el canal sin cota sí son reales.
 
 ### F20 · Baja · El monitor en un dispositivo elegido no se recupera al reconectarlo
 
@@ -229,6 +245,7 @@ El hook `close` que apaga la fuente de Media Foundation (`source.Shutdown()`) so
 - **Disparador:** una cámara que deja de mandar cuadros sin error, y después cualquier descarte que no sea `reopen`: quitarla o cambiar de dispositivo (`restart_camera`, `src/app.rs:844-853`), darla por perdida (`give_up`, `src/camera.rs:287-290`) o cerrar la app.
 - **Impacto:** el hilo queda bloqueado con el dispositivo tomado y la luz prendida hasta que termina el proceso; abrir de nuevo esa misma cámara en la misma sesión puede fallar.
 - **Dirección:** invocar el `close` guardado en `Drop` y en `give_up` antes de esperar, como hace `reopen`.
+> **Verificación (Confirmado con matiz — cuidado con la dirección):** no llamar a `close()` de forma síncrona dentro de `Drop` en el hilo de UI, porque un driver colgado también puede trabarse en `source.Shutdown()` y congelar la ventana (el mismo motivo por el que `reopen` lo corre en otro hilo). Conviene lanzarlo en un hilo de limpieza.
 
 ### F24 · Media · Una cámara que entrega un cuadro y se cuelga se reabre en bucle, sin llegar nunca a `TRIES`
 
@@ -269,6 +286,7 @@ El bucle espera hasta 50 × 1 ms a que `GetData` confirme la conversión a NV12 
 - **Disparador:** una conversión más lenta que ~50 ms (lienzo 4K, placa integrada ocupada).
 - **Impacto:** el encoder recibe un cuadro a medio convertir en lugar de un error.
 - **Dirección:** devolver `Err` al vencer el plazo, o seguir esperando con un plazo mayor.
+> **Verificación (Confirmado con matiz — cuidado con la dirección):** devolver `Err` tras 50 ms haría que `produce_frames` (`src/win/encoder.rs:344-348`) llame a `record_error` y aborte toda la grabación/transmisión por un pico puntual de GPU. Conviene propagar de inmediato errores reales de `GetData` (p. ej. `DEVICE_REMOVED`) y, en timeout, esperar con un plazo mayor chequeando `stop` o saltear el cuadro.
 
 ### F28 · Baja · `Stage` descarta los errores de composición y `set_composition` puede dejar texturas huérfanas
 
@@ -305,6 +323,7 @@ Si `thread::Builder::spawn` falla para el segundo o tercer hilo, el cierre de lo
 - Las salidas con `?` de las líneas 396-404 (crear la cola, elegir el dispositivo, el cast a `ID3D11Multithread`) vuelven sin `shut_down(&controller)`, que solo se llama en el camino feliz (`:485`).
 - `SetTimer` (`:420`) y `SetMultithreadProtected` (`:404`; también en `:854`) se descartan con `let _`. Si `SetTimer` devuelve 0, `pump` (`:535-553`) nunca recibe `WM_TIMER` y no detecta que la ventana pasó a pantalla completa: se queda en WGC con la imagen congelada de un juego en fullscreen exclusivo, que es justo lo que el comentario de la cabecera dice evitar.
 - **Dirección:** un guard que llame a `shut_down` en todas las salidas, y fallar o avisar cuando `SetTimer` o `SetMultithreadProtected` no funcionan.
+> **Verificación (Confirmado con matiz — trampa crítica en la dirección):** `ID3D11Multithread::SetMultithreadProtected(true)` devuelve el estado **anterior** (`false` en todo contexto nuevo), **no** un error; fallar o avisar cuando devuelve `false` rompería todas las sesiones. Sí son válidos el guard para `shut_down(&controller)` en los `?` de `:401`/`:404` y verificar `SetTimer == 0`.
 
 ### F32 · Baja · Un aviso de estado repetido no se vuelve a mostrar
 
@@ -323,6 +342,7 @@ Si `thread::Builder::spawn` falla para el segundo o tercer hilo, el cierre de lo
 - **En reposo:** el encabezado dice "Solo la ves vos" cuando `capture_hidden_ok` es `true`, pero en reposo la ventana **no** está excluida de las capturas: `apply_capture_visibility` solo la excluye con sesión activa (`src/app.rs:2137-2144`).
 - **Tras un fallo:** `capture_hidden_ok` solo se asigna cuando `exclude` es `true` (`:2145-2146`); al terminar la sesión nadie lo vuelve a `true`, así que el texto rojo del encabezado y el aviso "Windows no pudo ocultar Mirilla: el público puede ver la ventanita" quedan pegados en Preparar hasta la próxima sesión.
 - **Dirección:** condicionar el encabezado a la sesión (o poner otro texto en reposo) y resetear `capture_hidden_ok` al terminar la sesión.
+> **Verificación (Confirmado con matiz — cuidado con la dirección):** `warnings()` (`src/app/main_ui.rs:497-519`) solo se muestra en reposo (`!moment.on`); resetear `capture_hidden_ok = true` al terminar la sesión volvería inalcanzable el aviso de `:511-519` y lo borraría del Diagnóstico (`src/app.rs:2266`). Conviene cambiar el texto en reposo y/o permitir descartar el aviso en vez de resetearlo ciegamente al terminar.
 
 ### F34 · Baja · Las manijas de los costados no redimensionan las capas de Texto, y las de Alertas mueven la capa
 
@@ -384,6 +404,7 @@ En `OverlayMode::Bar`, `ask()` con `Confirm::StopStream` prende `controls_open` 
 - **Impacto:** en `Saving`, `start_session` devuelve `false` (`:1419`) y no se puede grabar, transmitir ni usar la repetición hasta reiniciar; en `Downloading`, el modal queda en "Descargando…" y no se puede cerrar con Escape ni con un clic afuera (`:3017-3020`).
 - **Detalle:** el chequeo de actualizaciones sí lo contempla (`:1705-1710`).
 - **Dirección:** tratar `Err(TryRecvError::Disconnected)` como error en los dos casos.
+> **Verificación (Exagerado):** ninguno de los dos hilos tiene un `return` previo a `tx.send(...)`, así que solo se desconectan ante un pánico — y en release `Cargo.toml:45` define `panic = "abort"`, que cierra el proceso en vez de colgar la UI. Aun así, manejar `Disconnected` es buena higiene para debug/tests.
 
 ### F40 · Baja · La pregunta de terminar la transmisión queda colgada si la transmisión se corta con la grabación en curso
 
@@ -412,6 +433,7 @@ En `OverlayMode::Bar`, `ask()` con `Confirm::StopStream` prende `controls_open` 
 - **Disparador:** un worker que muere sin emitir (un pánico en el hilo de red).
 - **Impacto:** `ask_category` devuelve `false` para siempre (`:2470-2472`) y el chat y las alertas no vuelven a arrancar mientras se transmita a Twitch, hasta reiniciar.
 - **Dirección:** revisar `Disconnected` por canal, como se hace con el chequeo de actualizaciones.
+> **Verificación (Exagerado):** todos los hilos de `TwitchWorker` emiten un evento terminal en cada salida normal (salvo cuando ya fueron soltados con `stopped()`), y en release `panic = "abort"` termina el proceso. Tratar `Disconnected` sirve solo como defensa en debug/tests.
 
 ### F43 · Baja · `recover_last_recording` borra el pendiente antes de reparar y se traga los demás errores
 
@@ -422,6 +444,7 @@ En `OverlayMode::Bar`, `ask()` con `Confirm::StopStream` prende `controls_open` 
 - **Disparador:** un permiso, un archivo borrado o un error de E/S al reparar.
 - **Impacto:** la grabación interrumpida queda sin convertir y sin ningún aviso, y no se reintenta en el próximo arranque. (El aviso falso de recuperación es F14.)
 - **Dirección:** guardar el pendiente de nuevo ante un error que no sea definitivo, o avisar.
+> **Verificación (Confirmado con matiz):** limpiar y guardar `last_recording` antes de `repair` es protección intencional contra bucles de crash (`src/app.rs:600`). Al restaurar/avisar tras un `Err`, tratar `ErrorKind::NotFound` (archivo borrado por el usuario) como definitivo para no avisar ni reintentar siempre.
 
 ### F44 · Baja · El error de captura al detener se pisa con el mensaje de éxito
 
@@ -440,6 +463,7 @@ Si la descarga termina con una sesión iniciada (hotkey o bandeja durante la des
 
 - **Impacto:** el usuario termina la grabación y se queda sin poder instalar lo que ya bajó.
 - **Dirección:** no filtrar el instalador por un error transitorio, o limpiar `updating` al cerrar el diálogo.
+> **Verificación (Confirmado con matiz):** ocultar el botón del instalador ante un error real de descarga es intencional y está probado (`src/app.rs:2931, 4289`), así que no conviene sacar el filtro de `Failed`; usar un estado distinto para "descargado con sesión activa" o limpiar al cerrar el diálogo.
 
 ### F46 · Baja · El diálogo de conflicto de streaming no explica el conflicto real y tiene una rama inalcanzable
 
@@ -469,6 +493,7 @@ La detección de AltGr solo se activa cuando el Ctrl izquierdo está entre las t
 - **Disparador:** push-to-talk (o el segundo) asignado a `AltRight` en un teclado con AltGr (es-AR, LatAm, ES), donde AltGr llega como Ctrl izquierdo + Alt derecho.
 - **Impacto:** cada AltGr (para `@`, `\`, `{`, `]`) abre el micrófono y lo deja abierto hasta soltar la tecla: audio no buscado en plena transmisión.
 - **Dirección:** detectar Ctrl izquierdo → Alt derecho (E0) siempre, esté o no vigilado, y suprimir el Alt derecho en `change()` mientras `altgr_ctrl` esté activo.
+> **Verificación (Descartado — falso positivo):** en teclados con AltGr (`es-AR`, LatAm, `ES`), **AltGr es la tecla física Alt derecho** (Windows envía `CtrlLeft` sintético + `AltRight`). `LoneKeys` suprime a propósito el `CtrlLeft` sintético para que AltGr no dispare un push-to-talk asignado a `ControlLeft`. Aplicar la dirección propuesta rompería `AltRight` como push-to-talk en todos los teclados con AltGr.
 
 ### F49 · Media-baja · `landscape_canvas` confunde "Estirar a 16:9" con el ajuste manual "Estirar"
 
@@ -498,6 +523,7 @@ La detección de AltGr solo se activa cuando el Ctrl izquierdo está entre las t
 
 - **Impacto:** la bandeja informa que hay transmisión justo cuando se cayó.
 - **Dirección:** llevar el estado real (`live` / `failed`) a `TrayState` y usarlo para el icono y el tooltip.
+> **Verificación (Exagerado):** `Stopped` es inalcanzable mientras `stream: Some(...)` existe; en transmisión simple con `Failed`, `stream_upkeep` limpia `stream` en el mismo `poll()` (como mucho parpadea 1 tick porque `tray.update` corre antes en `:1802`). El único `Failed` persistente es en multitransmisión cuando falla el destino principal pero otro destino sigue en vivo, caso en el que la transmisión **sí** sigue activa (calcular `TrayState` solo desde el principal ocultaría erróneamente el indicador).
 
 ### F52 · Baja · El parseo de atajos acepta una tecla sola y la registra en todo Windows
 
@@ -517,6 +543,7 @@ La detección de AltGr solo se activa cuando el Ctrl izquierdo está entre las t
 
 - **Impacto:** `Ctrl+Numpad+`, `Ctrl+Menu`, `Ctrl+:` o `Ctrl+Super` no se pueden registrar y Ajustes los reporta como "no disponibles (¿los usa otra aplicación?)"; `Ctrl+Numpad-` se registra como el menos normal, que no es la tecla que se apretó.
 - **Dirección:** agregar los renombres que sí existen (`NumpadAdd`, `NumpadSubtract`, `ContextMenu`) y no colapsar `Minus` con el menos del numpad.
+> **Verificación (Exagerado):** (1) `hotkeys::format` (`src/hotkeys.rs:28-33`) ya filtra `SuperLeft`/`SuperRight` y rechaza teclas con `!supports(key)`, así que Ajustes no muestra "no disponibles (¿los usa otra aplicación?)" sino que ignora la pulsación. (2) `egui::Key` (0.38.1) no tiene variantes `NumpadAdd`, `NumpadSubtract` ni `ContextMenu` (`egui-winit` ya colapsa numpad `-` a `Key::Minus`, `+` a `Key::Plus` y la tecla menú a `Key::Menu`), por lo que `code()` no puede separar `NumpadSubtract` de `Minus`. Lo único corregible en `code()` es mapear `Key::Menu => Some(Code::ContextMenu)`.
 
 ### F54 · Baja · Si el hilo de teclas solas termina, el push-to-talk queda mudo sin aviso
 
@@ -526,6 +553,7 @@ El bucle de `LoneListener` termina si `GetMessageW` devuelve 0 o -1; el hilo se 
 
 - **Impacto:** el push-to-talk deja de funcionar sin cartel ni reintento, hasta el próximo `bind`.
 - **Dirección:** que el hilo avise por un canal cuando termina, y que `GlobalHotkeys` lo reporte como atajo fallido.
+> **Verificación (Confirmado con matiz):** el disparador es muy raro (`GetMessageW` con `hWnd = None` solo devuelve 0 ante `WM_QUIT`). Si se implementa, suprimir el aviso en el cierre normal de `Drop` y usar `take_unassigned` (`src/app.rs:1698-1704`) en lugar de `take_error`, para no reportar fallo de todos los atajos globales.
 
 ### F55 · Baja · `apply_vertical_layout` descarta el recorte de la captura
 
@@ -553,6 +581,7 @@ El bucle de `LoneListener` termina si `GetMessageW` devuelve 0 o -1; el hilo se 
 `ensure` y `add_extra_target` calculan el id nuevo como `max().unwrap_or(0) + 1`; con un `id: u64::MAX` en el archivo, la suma desborda (pánico en debug, 0 en release, contra el "never 0" de `:401`). Y `ensure_destinations` llama a `ensure` sin mirar `MAX_EXTRA_TARGETS`: con cuatro extras puede insertar un quinto, que `within_range` trunca en silencio al guardar.
 
 - **Dirección:** `checked_add` (o el menor id libre) y respetar el tope en `ensure_destinations`.
+> **Verificación (Confirmado con matiz — cuidado con la dirección):** `StreamConfig::within_range` (`src/config.rs:662-667`) también hace `max + 1` sin chequeo, y el truncado ocurre al *cargar* (`load_from`), no al guardar. Ojo: si `ensure_destinations` simplemente deja de insertar cuando ya hay `MAX_EXTRA_TARGETS`, `target_mut` (`:560-568`) cae en la rama `None` y pisa el servidor y clave del destino **principal**. Hay que mantener el invariante (1 reservado + ≤3 segundas cuentas) en `within_range` o hacer seguro `target_mut`.
 
 ## Inconsistencias
 
@@ -579,6 +608,7 @@ Arranca con `cfg!(not(windows))`, así que en Windows es `false` siempre. Su ún
 `src/overlay.rs:497-502`
 
 La clave de caché de una imagen es solo la ruta (`image:{path}`). Los archivos de texto sí se vigilan cada 750 ms (`TextFile::poll`, `src/overlay.rs:207-233`); las imágenes, no. Si el usuario edita el PNG o JPEG en disco, la escena sigue mostrando la imagen vieja hasta que vuelva a elegir el archivo (`OverlayCache::forget`, `src/overlay.rs:563`).
+> **Verificación (Confirmado con matiz):** es incluso más estricto: `OverlayCache::forget` solo se llama en `remove_item` (`src/app/scene_ui.rs:404`), no al reelegir el mismo archivo desde Propiedades (`:1132-1137`).
 
 ### I5 · Baja · El comentario de `read_available` contradice los timeouts que pone `connect`
 
@@ -591,6 +621,7 @@ El comentario dice "No read timeouts: Winsock leaves a socket whose receive time
 `src/rtmp.rs:653`, `:1374`, `:1386`, `:1397-1398` y `src/twitch.rs:947`
 
 `classify_live_message` hace `amf0_decode_all(&msg.payload).ok()?`: si un `_error` u `onStatus` del servidor trae un marcador AMF0 que el decodificador no soporta, el mensaje se ignora entero y la sesión se entera cuando cae el socket. Los ACK, el eco de `Window Ack Size` y el pong se escriben con `let _ =`, así que un pong que no sale no deja rastro (Twitch cierra con 4002). `Reader::take` convierte cualquier error de `read_event` en `Ignored` sin registro.
+> **Verificación (Confirmado con matiz):** el informe mezcla el `PingResponse` de RTMP (`src/rtmp.rs:1397-1398`) con el cierre 4002 de WebSocket de Twitch; el pong de Twitch está en `src/twitch.rs:907` (`let _ = ws.flush();`). Ambos descartan errores.
 
 ### I7 · Baja · El comentario del ducking dice "muted or not", pero un micrófono silenciado no dispara el ducking
 
@@ -611,6 +642,7 @@ El búfer del monitor se llena en `deliver`, después de los filtros pero antes 
 `src/win/audio.rs:23-39` y `:151-157`
 
 Las dos lanzan un hilo y hacen `.join()`, y se llaman de forma sincrónica al abrir Ajustes, al arrancar y al tocar el nombre del micrófono (`src/app.rs:690-694`, `:1963`, `src/app/audio_ui.rs:473`). La enumeración WASAPI puede tardar cientos de milisegundos con endpoints Bluetooth o desconectados. Además, cualquier error se colapsa a `Vec` vacío o `None`, y la interfaz muestra "sin dispositivos" sin explicación.
+> **Verificación (Confirmado con matiz):** sí bloquea la UI y traga errores, pero el comentario (`src/win/audio.rs:38`) explica mantener la inicialización COM MTA fuera del hilo STA de UI, no que sea no bloqueante.
 
 ### I10 · Baja · La documentación de los módulos de audio quedó desactualizada
 
@@ -645,6 +677,7 @@ El menú contextual envuelve "Capturar el cursor" (y "Estirar a 16:9" y la regi�
 - `src/app/stream_ui.rs:82`: el estado en vivo se muestra como `"LIVE"`, mientras `src/app/main_ui.rs:126` usa `tr!("En vivo", "Live")`.
 - `src/app/overlay_ui.rs:549` y `:450`: los nombres accesibles del botón de micrófono y del de chat son `"Mic"` y `"Chat"` fijos.
 - **Dirección:** pasar los cuatro por `tr!`.
+> **Verificación (Confirmado con matiz):** `"Mic"` en `overlay_ui.rs:549` también se dibuja como texto visible del botón (`:565`), no solo nombre accesible; `"Chat"` y `"Mic"` pueden ser abreviaturas intencionales, mientras `"Stream error: ..."` y `"LIVE"` sí son omisiones claras.
 
 ### I14 · Baja · El mismo canal se llama "Juego" y "Audio de la PC" en la misma ventana
 
@@ -720,6 +753,7 @@ La vista previa se arma con `c.scenes.get(c.active_scene)` del `draft`, que es u
 `src/app.rs:1230-1244` (con `src/config.rs:524-538`)
 
 El comentario dice "Cada lugar marcado necesita su clave: mejor saberlo antes de salir en uno solo", pero la validación recorre `stream.destinations()`, que devuelve un destino por plataforma (Twitch, YouTube) y mira solo la clave del principal o de la primera cuenta extra de esa plataforma (`extra_of`). Una segunda cuenta de la misma plataforma con la clave vacía sale al aire y falla al conectar, con el error recién en Estadísticas.
+> **Verificación (Confirmado con matiz):** `start_extra` (`src/app/stream_ui.rs:116-127`) rechaza localmente la clave vacía en `parse_rtmp_url` antes de abrir red, pero igualmente no impide iniciar el directo y deja el error en Estadísticas.
 
 ### I23 · Baja · El error de `start_session` siempre habla de grabación
 
@@ -744,6 +778,7 @@ El doc de `apply_capture_visibility` dice "with the setting on, a running sessio
 `src/scene.rs:999-1004`
 
 Dice "H.264 level 4.2's frame size (8192 macroblocks of 16 × 16)"; 8192 macroblocks es el MaxFS del nivel 4.0 (4.1 y 4.2 permiten 8704). El límite efectivo es más conservador que el que declara.
+> **Verificación (Confirmado con matiz):** en ITU-T H.264 Tabla A-1, tanto el nivel **4.0 como 4.1** tienen MaxFS = 8.192 macrobloques; recién el nivel **4.2** sube a 8.704.
 
 ## Reminiscencias de código viejo
 
@@ -752,6 +787,7 @@ Dice "H.264 level 4.2's frame size (8192 macroblocks of 16 × 16)"; 8192 macrobl
 `src/capture.rs:28`, `:48`, `:199`, `:239`
 
 `recorded_area`, `next_preview_deadline`, `downscale` y `crop_rgba` tienen `#[cfg_attr(windows, allow(dead_code))]` y solo aparecen en `mod tests`. En Windows la vista previa se arma en GPU (`preview_loop`, `src/win/capture.rs:710-780`), con su propio `next_deadline` (`src/win/capture.rs:700-703`). Los cuatro tests de `downscale` (`src/capture.rs:325-385`) prueban código que ningún usuario ejecuta.
+> **Verificación (Confirmado con matiz):** son 3 tests de `downscale` (uno `#[ignore]`) más la función auxiliar `reference_downscale`.
 
 ### R2 · Restos del port a Linux (borrado en `c209298`)
 
@@ -772,6 +808,7 @@ Dice "H.264 level 4.2's frame size (8192 macroblocks of 16 × 16)"; 8192 macrobl
 `src/rtmp.rs:929-937` y `src/rtmp.rs:1044-1067`
 
 `InChunkState` mantiene `timestamp`, `timestamp_delta` y `msg_stream_id` por chunk stream, pero `RtmpMessage` solo expone `msg_type_id` y `payload`. Los tres campos se escriben en cada chunk y solo los lee el servidor de mentira de los tests (`src/rtmp.rs:1922-1941`).
+> **Verificación (Confirmado con matiz):** el test solo lee `timestamp`; `timestamp_delta` solo alimenta `timestamp` dentro del parser y `msg_stream_id` no se lee en ningún lado (ni en tests).
 
 ### R5 · Superficie pública de `rtmp` que nadie usa
 
