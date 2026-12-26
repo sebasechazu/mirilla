@@ -166,7 +166,7 @@ pub(super) fn advanced_id(page: SettingsPage) -> egui::Id {
 }
 
 /// Un botón de texto adentro de una página, del ancho que necesite.
-fn small_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
+pub(super) fn small_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
     ui.add(Button::new(text).min_size(vec2(0.0, 44.0 * scale(ui))))
 }
 
@@ -323,6 +323,16 @@ impl App {
                 self.disconnect_twitch();
                 c.twitch.sign_out();
             }
+            if !c.twitch.can_set_category {
+                aside(
+                    ui,
+                    tr!(
+                        "Para elegir la categoría desde Mirilla, desconectá y volvé a conectar la cuenta.",
+                        "To choose the category from Mirilla, disconnect and connect the account again."
+                    ),
+                    false,
+                );
+            }
             return;
         }
         let state = self.twitch_state.sign_in.clone();
@@ -370,8 +380,8 @@ impl App {
             aside(
                 ui,
                 tr!(
-                    "Se abre Twitch en tu navegador para que aceptes con tu cuenta. Mirilla solo lee: no escribe en el chat.",
-                    "Twitch opens in your browser for you to accept with your account. Mirilla only reads: it does not write in the chat."
+                    "Se abre Twitch en tu navegador para que aceptes con tu cuenta. Mirilla lee el chat y las alertas, y puede cambiar la categoría. No escribe en el chat.",
+                    "Twitch opens in your browser for you to accept with your account. Mirilla reads the chat and the alerts, and can change the category. It does not write in the chat."
                 ),
                 false,
             );
@@ -436,22 +446,17 @@ impl App {
                 "Each channel goes to the tracks ticked in its filters. Track 1 is the one streamed."
             ));
             heading(ui, tr!("Filtros", "Filters"));
-            let channels: Vec<ChannelId> = [ChannelId::Desktop, ChannelId::Mic].into_iter().chain(self.config.app_audios.iter().map(|a| ChannelId::App(a.exe.clone()))).collect();
             let id = egui::Id::unique("mirilla settings channel");
-            let mut chosen = ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0).min(channels.len() - 1);
-            let name = |app: &App, n: usize| if n == 0 { tr!("Audio de la PC", "PC audio").to_owned() } else { app.channel_label(&channels[n]) };
-            setting(ui, tr!("Canal", "Channel"), |ui, width| {
-                let shown = name(self, chosen);
-                select(ui, "filters channel", width, &shown, |ui| {
-                    for n in 0..channels.len() {
-                        if ui.selectable_value(&mut chosen, n, name(self, n)).clicked() {
-                            ui.data_mut(|d| d.insert_temp(id, n));
-                        }
-                    }
-                });
-            });
+            let before = ui.data(|d| d.get_temp::<ChannelId>(id)).unwrap_or(ChannelId::Desktop);
+            let chosen = match self.channel_row(ui, &before) {
+                Some(picked) => {
+                    ui.data_mut(|d| d.insert_temp(id, picked.clone()));
+                    picked
+                }
+                None => before,
+            };
             // Los filtros se aplican mientras se los toca, para escuchar cómo quedan.
-            self.channel_filters(ui, &channels[chosen]);
+            self.channel_filters(ui, &chosen);
         });
     }
 
@@ -659,7 +664,7 @@ fn hotkeys_page(ui: &mut egui::Ui, dialog: &mut SettingsDialog) {
     let SettingsDialog { draft: c, capturing, .. } = dialog;
     let scene_names = App::scene_hotkey_names(&c.scenes);
     let mut scene_keys = std::mem::take(&mut c.hotkeys.scenes);
-    scene_keys.resize(scene_keys.len().max(scene_names.len()), None);
+    scene_keys.resize(scene_names.len(), None);
     let actions = hotkey_actions();
     let mut slots = c.hotkeys.slots_mut();
     // A second combination moves up when the first is cleared, or taken by another action.

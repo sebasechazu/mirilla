@@ -9,13 +9,13 @@ use std::collections::HashMap;
 
 use eframe::egui::epaint::{ImageDelta, Primitive, Vertex};
 
-use super::main_ui::Moment;
+use super::main_ui::{CategoryDraft, Moment, category_draft_id};
 use super::overlay_ui::{BarView, OverlayState, Signs};
 use super::settings_ui::advanced_id;
 use super::*;
 use crate::config::Destination;
 use crate::scene::{CaptureItem, IdSource, LayerKind, Scene, TextItem, TextSource, Transform, WebcamItem};
-use crate::twitch::{AlertKind, ChatMessage, SignIn};
+use crate::twitch::{AlertKind, Category, ChatMessage, SignIn};
 
 /// Una imagen en memoria, con el color ya multiplicado por su opacidad, como lo mezcla egui.
 struct Picture {
@@ -238,11 +238,12 @@ fn big(stage: &mut Stage, app: &mut App, size: Vec2, name: &str) -> Vec<(String,
     let frame = eframe::Frame::_new_kittest();
     let mut draw = |stage: &mut Stage| {
         stage.frame(size, 1.0, Vec::new(), |ui| {
-            app.main_screen(ui, &frame);
+            app.main_screen(ui);
             let ctx = ui.ctx().clone();
             app.properties_window(&ctx);
             app.audio_filters_window(&ctx);
             app.stats_window(&ctx);
+            app.category_window(&ctx);
             app.settings_dialog(&ctx, &frame);
             app.confirm_dialog(&ctx);
         })
@@ -293,6 +294,28 @@ fn captura_de_la_pantalla_grande() {
     let empty = big(&mut stage, &mut app, PAGE, "grande-vacia");
     find(&empty, "Elegí Twitch o YouTube");
     find(&empty, "Agregar una fuente");
+}
+
+/// La categoría del canal en la pantalla grande, y la ventana para buscar otra.
+#[test]
+fn captura_de_la_categoria() {
+    let mut stage = Stage::new();
+    let mut app = example(&stage.ctx);
+    app.overlay.pretend = Some(moment(false));
+    app.config.stream.stream_to(Destination::Twitch, true);
+    (app.config.twitch.login, app.config.twitch.user_id, app.config.twitch.access_token) = ("lucho_mdz".into(), "1".into(), "a".into());
+    app.config.twitch.can_set_category = true;
+    app.twitch_state.category = Some(Category { id: "51664".into(), name: "VALORANT".into() });
+    let ready = big(&mut stage, &mut app, PAGE, "categoria");
+    find(&ready, "Categoría");
+    find(&ready, "VALORANT");
+    // La ventana de búsqueda, con tres resultados puestos a mano: no se busca nada.
+    stage.ctx.data_mut(|d| d.insert_temp(category_draft_id(), CategoryDraft { open: true, text: "val".into(), typed_at: 0.0, searched: "val".into() }));
+    app.twitch_state.found = ["VALORANT", "Valheim", "Valley"].map(|name| Category { id: "1".into(), name: name.into() }).to_vec();
+    let window = big(&mut stage, &mut app, PAGE, "categoria-busqueda");
+    for name in ["Categoría de Twitch", "Valheim", "Valley"] {
+        find(&window, name);
+    }
 }
 
 #[test]
@@ -425,7 +448,7 @@ fn captura_de_la_ventanita() {
     bar(&mut stage, &mut state, &view, "ventanita-todo");
     (state.scenes_open, view.mic_muted, view.paused) = (true, true, true);
     view.signs = Signs { mic_muted: true, paused: true, load: true, ..Signs::default() };
-    view.notice = Some("Placa al límite: limitá el juego a 60 fps".into());
+    view.notice = Some("Placa al límite: bajale los gráficos al juego".into());
     view.current_alert = Some(&alert);
     bar(&mut stage, &mut state, &view, "ventanita-escenas-y-aviso");
     // Sin cuenta conectada, el chat ofrece conectarla.

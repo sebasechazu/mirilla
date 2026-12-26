@@ -404,7 +404,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     $("c-base").setAttribute("transform", `translate(0 ${forma.abajo ? 0 : altoLista()})`);
     $("lista").setAttribute("transform", `translate(0 ${forma.abajo ? 138 + altoAviso() : 14})`);
     mostrar("aviso-placa", aire.placa);
-    $("placa").textContent = `Placa al límite: limitá el juego a ${Math.max(60, $("a-fps").value)} fps`;
+    $("placa").textContent = "Placa al límite: bajale los gráficos al juego";
     $("marco-controles").setAttribute("height", alturaControles() - 2);
     mostrar("lista", lista());
     const firma = lista() ? pagina + ":" + actual.id + ":" + JSON.stringify(enLista().map(e => [e.id, e.nombre])) : "";
@@ -902,7 +902,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       if (a === "codigo") espera = setTimeout(() => pasar("conectada", true), 9000);
       const b = (texto, hacer) => { const b = nuevo("button", { type: "button", textContent: texto }); b.addEventListener("click", () => hacer(b)); return b; };
       const partes = {
-        "": () => [[b("Conectar", () => pasar("pidiendo", true))], "Se abre Twitch en tu navegador para que aceptes con tu cuenta. Mirilla solo lee: no escribe en el chat."],
+        "": () => [[b("Conectar", () => pasar("pidiendo", true))], "Se abre Twitch en tu navegador para que aceptes con tu cuenta. Mirilla lee el chat y las alertas, y puede cambiar la categoría. No escribe en el chat."],
         pidiendo: () => [[Object.assign(b("Conectando…"), { disabled: true })], ""],
         codigo: () => [[nuevo("strong", { className: "codigo", textContent: "KTRMWQPD" }), b("Copiar", b => { b.textContent = "Copiado"; }), b("Cancelar", () => pasar("", true))], "Se abrió Twitch en tu navegador. Entrá con tu cuenta, fijate que el código sea este y aceptá."],
         conectada: () => [[nuevo("span", { className: "conectada", textContent: "Conectado como tu_canal" }), b("Desconectar", () => pasar("", true))], ""],

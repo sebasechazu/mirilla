@@ -18,7 +18,7 @@ mod stream_ui;
 mod theme;
 mod widgets;
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
@@ -31,8 +31,8 @@ use eframe::egui::{
     Stroke, TextureHandle, TextureOptions, Vec2, pos2, vec2,
 };
 
-use crate::audio::{self, Device, Input, InputKind, METER_FLOOR, Mixer};
-use crate::camera::{self, Camera, CameraConfig, CameraDevice, CameraFrame, PixelRect, Place};
+use crate::audio::{self, Device, Input, InputKind, InputShared, METER_FLOOR, Mixer};
+use crate::camera::{self, Camera, CameraConfig, CameraDevice, Place};
 use crate::capture::{self, EncodingProfile, RecordConfig, Session, SessionOptions, Source, SourceId, VideoChoice};
 use crate::platform::encoder::{Encoder, PendingFile};
 use crate::config::{Config, HOTKEY_ACTIONS, Hotkeys, RateControl, Region, Resolution, StreamConfig, VideoCodec, WindowPlace};
@@ -53,6 +53,13 @@ use crate::config::{MAX_VOLUME, Quality, SECONDS_MOVE_UP};
 use theme::*;
 /// Lo más chica que puede ser la pantalla grande.
 pub const MIN_WINDOW: Vec2 = vec2(900.0, 620.0);
+
+/// Si en 10 segundos se perdió más del 1 % de los cuadros que tocaban, y al menos 3: un
+/// cuadro suelto, o un juego a 30 fps, no es una placa al límite.
+fn too_many_lost(lost: u64, fps: u32) -> bool {
+    lost > (u64::from(fps) * 10 / 100).max(3)
+}
+
 /// Widest the update dialog gets, in points; its texts wrap within it.
 const MAX_DIALOG_WIDTH: f32 = 440.0;
 
@@ -204,30 +211,6 @@ fn recording_bitrate(config: &Config, stream_settings: bool) -> Option<u32> {
     if stream_settings { Some(config.stream.video_bitrate_kbps * 1000) } else { config.recording_bitrate_kbps.map(|k| k * 1000) }
 }
 
-/// The webcam overlay being dragged on the preview.
-struct CameraDrag {
-    /// Where it was when the drag started (pixels of the recorded area).
-    from: PixelRect,
-    /// By its corner: resizing it rather than moving it.
-    resize: bool,
-    /// How far the pointer has gone, in points.
-    moved: egui::Vec2,
-}
-
-impl CameraDrag {
-    /// Where the overlay goes for the pointer `moved` that far (pixels) on an `area`-sized picture.
-    fn place(&self, area: (u32, u32), moved: egui::Vec2) -> Place {
-        let (x, y, w, h) = (self.from.0 as f32, self.from.1 as f32, self.from.2 as f32, self.from.3 as f32);
-        if self.resize {
-            // The corner follows the pointer, the camera keeping its aspect and its top left.
-            let width = (w + (moved.x + moved.y * w / h) / 2.0).max(1.0);
-            Place::at(area, (x, y), (width, width * h / w))
-        } else {
-            Place::at(area, (x + moved.x, y + moved.y), (w, h))
-        }
-    }
-}
-
 /// Process CPU usage as a share of all cores, like the OBS status bar.
 struct CpuMeter {
     last: Option<(Instant, u64)>,
@@ -336,8 +319,6 @@ pub struct App {
     audio_apps: Vec<capture::AudioApp>,
     cameras: Vec<CameraDevice>,
     camera: Option<Camera>,
-    camera_texture: Option<TextureHandle>,
-    camera_seq: Option<u64>,
     /// The settings as last saved, and when they were last compared with them.
     saved_settings: String,
     settings_checked: Instant,
@@ -357,13 +338,15 @@ pub struct App {
     /// The selected window was closed: until when a new one of the same name is looked for, and
     /// when next.
     window_gone: Option<(Instant, Instant)>,
+    /// When the applications' captures were last compared with the processes running.
+    app_audio_checked: Instant,
+    /// When a window the scene waits for was last looked for.
+    source_waited: Instant,
     /// Choosing a region on the preview, and the drag in progress (start, end).
     picking_region: bool,
     /// Whether the last pass made no preview pictures (window hidden or preview disabled).
     preview_was_off: bool,
     region_drag: Option<(egui::Pos2, egui::Pos2)>,
-    /// The webcam overlay being dragged on the preview (see `CameraDrag`).
-    camera_drag: Option<CameraDrag>,
     status: Option<Status>,
     settings: Option<SettingsDialog>,
     /// La última página que se vio de los Ajustes.
@@ -372,9 +355,9 @@ pub struct App {
     pc_test: main_ui::PcTest,
     /// El último mensaje que vio la ventanita, y desde cuándo.
     bar_status: Option<(String, Instant)>,
-    /// Los cuadros que se fueron perdiendo, para avisar solo mientras pasa: por la PC y por la
-    /// conexión, y cuándo fue la última vez.
-    losses: [(u64, Option<Instant>); 2],
+    /// Los cuadros perdidos de los últimos 10 segundos, por la PC y por la conexión, con cuándo
+    /// se leyó cada muestra: un cuadro suelto no es una placa al límite.
+    losses: VecDeque<(Instant, [u64; 2])>,
     cpu: CpuMeter,
     actions: Arc<Mutex<Vec<Action>>>,
     hotkeys: Option<GlobalHotkeys>,
@@ -405,6 +388,8 @@ pub struct App {
     twitch_worker: Option<crate::twitch::TwitchWorker>,
     /// While the account is being connected, besides the one that reads the chat.
     twitch_sign_in: Option<crate::twitch::TwitchWorker>,
+    /// The category request in flight, one at a time.
+    twitch_category: Option<crate::twitch::TwitchWorker>,
     adaptive: Option<crate::perf::AdaptiveBitrate>,
     last_stream_drops: u64,
     /// In-memory sanitized diagnostic log and performance report.
@@ -450,7 +435,6 @@ impl App {
             let rgb = |c: Color32| [c.r(), c.g(), c.b()];
             crate::platform::sys::color_title_bar(window, rgb(FIELD), rgb(TEXT));
         }
-        let font_warning: Option<String> = None;
         i18n::set(config.language.unwrap_or_else(Language::system));
         let actions = Arc::new(Mutex::new(Vec::new()));
         let bound_actions: Arc<Mutex<Vec<Action>>> = Arc::default();
@@ -478,8 +462,6 @@ impl App {
             audio_apps: Vec::new(),
             cameras: Vec::new(),
             camera: None,
-            camera_texture: None,
-            camera_seq: None,
             saved_settings: serde_json::to_string(&config).unwrap_or_default(),
             settings_checked: Instant::now(),
             settings_error: None,
@@ -498,16 +480,17 @@ impl App {
             texture: None,
             texture_seq: None,
             window_gone: None,
+            app_audio_checked: Instant::now(),
+            source_waited: Instant::now(),
             picking_region: false,
             preview_was_off: false,
             region_drag: None,
-            camera_drag: None,
-            status: font_warning.map(|text| Status { text, file: None, error: true }),
+            status: None,
             settings: None,
             settings_page: SettingsPage::General,
             pc_test: main_ui::PcTest::default(),
             bar_status: None,
-            losses: [(0, None); 2],
+            losses: VecDeque::new(),
             cpu: CpuMeter { last: None, percent: 0.0 },
             actions,
             hotkeys,
@@ -524,6 +507,7 @@ impl App {
             twitch_state: Default::default(),
             twitch_worker: None,
             twitch_sign_in: None,
+            twitch_category: None,
             adaptive: None,
             last_stream_drops: 0,
             diag: crate::diag::DiagLog::new(),
@@ -685,6 +669,9 @@ impl App {
                 // for that one if the window closes and opens again.
                 self.config.source_label = Some(label);
             }
+            // A window whose program is known and is not open yet: the scene waits for it
+            // (`follow_saved_window`) instead of taking another source.
+            None if self.waited_window().is_some() => self.selected = None,
             // A scene without a screen (a "Be right back" one) captures none.
             None if self.config.source_label.is_none() && !self.config.scenes_migrated && !self.config.scene().items.is_empty() => self.selected = None,
             None => {
@@ -769,6 +756,28 @@ impl App {
         }
     }
 
+    /// An application may have started, restarted or exited since, and a capture that failed may
+    /// be back (`retry_failed`): when one did, the applications' captures start again. All of them
+    /// do, so one that keeps failing is not retried in the middle of a stream.
+    fn follow_app_audios(&mut self, retry_failed: bool) {
+        if self.config.app_audios.is_empty() {
+            return;
+        }
+        let running = capture::list_audio_apps();
+        let stale = self.config.app_audios.iter().any(|app| {
+            let pid = running.iter().find(|a| a.exe.eq_ignore_ascii_case(&app.exe)).map(|a| a.pid);
+            let input = self.app_inputs.iter().find(|(e, _)| e.eq_ignore_ascii_case(&app.exe)).map(|(_, i)| i);
+            let captured = input.and_then(|i| match i.kind {
+                InputKind::Application(pid) => Some(pid),
+                _ => None,
+            });
+            app_audio_stale(captured, pid, retry_failed && input.is_some_and(|i| i.shared.error().is_some()))
+        });
+        if stale {
+            self.restart_app_audios();
+        }
+    }
+
     /// Restarts the applications' captures and, when that changes what desktop audio has to
     /// leave out, desktop audio too.
     fn restart_app_audios(&mut self) {
@@ -777,6 +786,7 @@ impl App {
             self.restart_input(InputKind::System);
         }
         self.refresh_monitor();
+        self.sync_mixer();
     }
 
     fn restart_input(&mut self, kind: InputKind) {
@@ -804,10 +814,35 @@ impl App {
             mic.shared.set_denoise(self.config.mic_denoise);
         }
         self.refresh_monitor();
+        self.sync_mixer();
+    }
+
+    /// What the mixer mixes: desktop audio, the microphone and each application captured.
+    fn mixer_inputs(&self) -> Vec<Arc<InputShared>> {
+        [self.system.as_ref(), self.mic.as_ref()]
+            .into_iter()
+            .flatten()
+            .chain(self.app_inputs.iter().map(|(_, i)| i))
+            .map(|i| i.shared.clone())
+            .collect()
+    }
+
+    /// A session follows its inputs: one restarted while it runs (a microphone changed, an
+    /// application added) is swapped in the mixer without stopping it.
+    fn sync_mixer(&mut self) {
+        let inputs = self.mixer_inputs();
+        if let RecState::Active { mixer: Some(mixer), .. } = &self.rec {
+            mixer.set_inputs(inputs);
+            return;
+        }
+        // Started without any input there is no audio track to add one to.
+        if matches!(&self.rec, RecState::Active { mixer: None, .. }) && !inputs.is_empty() {
+            self.set_status(tr!("Esta sesión empezó sin audio: se va a oír desde la próxima.", "This session started without audio: it will be heard from the next one."), None, false);
+        }
     }
 
     fn restart_camera(&mut self, ctx: &egui::Context) {
-        (self.camera, self.camera_texture, self.camera_seq, self.camera_ended_shown) = (None, None, None, false);
+        (self.camera, self.camera_ended_shown) = (None, false);
         if let Some(session) = self.shown_session() {
             session.clear_camera();
         }
@@ -843,8 +878,6 @@ impl App {
         let Some(old) = self.camera.take() else { return };
         self.diag.log(format!("La cámara dejó de mandar imágenes: se abre de nuevo ({} de {})", old.tries + 1, camera::TRIES));
         self.camera = Some(Camera::reopen(old, device, Some(ctx.clone())));
-        // Its last picture stays meanwhile.
-        self.camera_seq = Some(0);
         self.connect_camera();
     }
 
@@ -924,6 +957,12 @@ impl App {
             ctx.request_repaint_after(Duration::from_millis(250));
         } else {
             self.window_gone = None;
+            // Its program may open a window again later: the scene waits for it
+            // (`follow_saved_window`) instead of saying that the source is gone.
+            if self.waited_window().is_some() {
+                (self.selected, self.texture, self.texture_seq) = (None, None, None);
+                return false;
+            }
             // A message shown meanwhile, such as where the recording of that window went, stays.
             let shown = self.status.take().filter(|s| !s.error);
             self.source_lost(
@@ -934,6 +973,44 @@ impl App {
             }
         }
         false
+    }
+
+    /// The window the scene waits for: the label of its capture, when that is a window whose
+    /// program is known. A Store app or a folder shares its executable with unrelated windows.
+    fn waited_window(&self) -> Option<String> {
+        let label = self.config.scene().capture().and_then(|i| i.kind.capture())?.label.as_str();
+        let app = window_app(label)?;
+        let shared = ["ApplicationFrameHost.exe", "explorer.exe"].iter().any(|host| app.eq_ignore_ascii_case(host));
+        (!shared).then(|| label.to_owned())
+    }
+
+    /// A window the scene expects is not open: every 2 s the windows are listed again, and when
+    /// it is there it becomes the source. One the user took out of the scene is not waited for.
+    fn follow_saved_window(&mut self, ctx: &egui::Context) {
+        if self.selected.is_some() || self.window_gone.is_some() || self.waited_window().is_none() {
+            return;
+        }
+        ctx.request_repaint_after(Duration::from_secs(2));
+        if self.source_waited.elapsed() < Duration::from_secs(2) {
+            return;
+        }
+        self.source_waited = Instant::now();
+        self.refresh_source_list();
+        if self.take_waited_window() {
+            self.apply_source_change(ctx, true, None);
+        }
+    }
+
+    /// The window the scene waits for is among the sources listed now: it becomes the source, as
+    /// if the user had chosen it, but the region drawn on the program stays.
+    fn take_waited_window(&mut self) -> bool {
+        let Some(label) = self.waited_window() else { return false };
+        let Some((id, found)) = saved_source(&self.sources, &label).map(|s| (s.id, s.label.clone())) else { return false };
+        self.selected = Some(id);
+        // The window found has its own title now: the scene keeps that label.
+        self.config.source_label = Some(found.clone());
+        self.set_scene_capture_label(found);
+        true
     }
 
     /// The selected source cannot be captured (e.g. its window was closed): stop showing
@@ -1312,7 +1389,7 @@ impl App {
         };
         for part in done {
             self.spawn_job(ctx, move || match part.finish() {
-                Ok(path) => saved_recording(tr!("Parte guardada en '{}'", "Part saved to '{}'", crate::platform::sys::display_path(&path).display()), path),
+                Ok(path) => saved(tr!("Parte guardada en '{}'", "Part saved to '{}'", crate::platform::sys::display_path(&path).display()), path),
                 Err(e) => failed(tr!("Error al guardar la grabación: {}", "Error saving the recording: {}", e)),
             });
         }
@@ -1356,21 +1433,7 @@ impl App {
 
         // The application may have started, restarted or exited since, and a device that failed
         // (unplugged) may be back.
-        if !self.config.app_audios.is_empty() {
-            let running = capture::list_audio_apps();
-            let stale = self.config.app_audios.iter().any(|app| {
-                let pid = running.iter().find(|a| a.exe.eq_ignore_ascii_case(&app.exe)).map(|a| a.pid);
-                let input = self.app_inputs.iter().find(|(e, _)| e.eq_ignore_ascii_case(&app.exe)).map(|(_, i)| i);
-                let captured = input.and_then(|i| match i.kind {
-                    InputKind::Application(pid) => Some(pid),
-                    _ => None,
-                });
-                app_audio_stale(captured, pid, input.is_some_and(|i| i.shared.error().is_some()))
-            });
-            if stale {
-                self.restart_app_audios();
-            }
-        }
+        self.follow_app_audios(true);
         if input_failed(&self.system) {
             self.restart_input(InputKind::System);
         }
@@ -1381,12 +1444,7 @@ impl App {
         if self.camera.as_ref().is_some_and(|c| c.shared.ended()) {
             self.restart_camera(ctx);
         }
-        let inputs: Vec<_> = [self.system.as_ref(), self.mic.as_ref()]
-            .into_iter()
-            .flatten()
-            .chain(self.app_inputs.iter().map(|(_, i)| i))
-            .map(|i| i.shared.clone())
-            .collect();
+        let inputs = self.mixer_inputs();
         // The tracks recorded: Track 1 alone, or each one a channel is sent to.
         let settings: Vec<audio::ChannelSettings> = inputs.iter().map(|i| i.settings()).collect();
         let tracks = audio::output_tracks(self.config.multi_track_audio, &settings);
@@ -1462,7 +1520,7 @@ impl App {
         let file = session.shared.outputs.lock().unwrap().take_file();
         self.set_status(tr!("Guardando grabación…", "Saving recording…"), None, false);
         self.spawn_job(ctx, move || match file.map(PendingFile::finish) {
-            Some(Ok(path)) => saved_recording(tr!("Grabación guardada en '{}'", "Recording saved to '{}'", crate::platform::sys::display_path(&path).display()), path),
+            Some(Ok(path)) => saved(tr!("Grabación guardada en '{}'", "Recording saved to '{}'", crate::platform::sys::display_path(&path).display()), path),
             Some(Err(e)) => failed(tr!("Error al guardar la grabación: {}", "Error saving the recording: {}", e)),
             None => failed(tr!("no se capturó ningún fotograma", "no frames were captured").into()),
         });
@@ -1559,23 +1617,6 @@ impl App {
     fn set_taskbar_button(&self, visible: bool) {
         if let Some(window) = self.native_window {
             crate::platform::sys::set_taskbar_button(window, visible);
-        }
-    }
-
-    /// Saves the newest frame of the current source as a PNG in the recordings folder.
-    /// File › Export Settings: a copy of the settings in use wherever the user chooses.
-    fn export_settings(&mut self, frame: &eframe::Frame) {
-        let mut dialog = file_dialog(frame).set_file_name("settings.json").add_filter("JSON", &["json"]);
-        if let Some(folder) = crate::config::export_folder() {
-            dialog = dialog.set_directory(folder);
-        }
-        let Some(target) = dialog.save_file() else { return };
-        match self.config.export_to(&target) {
-            Ok(()) => {
-                let shown = crate::platform::sys::display_path(&target);
-                self.set_status(tr!("Ajustes exportados a '{}'", "Settings exported to '{}'", shown.display()), Some(target), false);
-            }
-            Err(e) => self.set_status(tr!("No se pudieron exportar los ajustes: {}", "Could not export the settings: {}", e), None, true),
         }
     }
 
@@ -1838,6 +1879,15 @@ impl App {
         if self.window_gone.is_some_and(|(_, next)| Instant::now() >= next) && self.preview.is_none() {
             self.restart_preview(ctx);
         }
+        // Un programa elegido sin estar abierto se empieza a capturar cuando se abre.
+        if self.app_audio_checked.elapsed() >= Duration::from_secs(5) {
+            self.app_audio_checked = Instant::now();
+            self.follow_app_audios(false);
+        }
+        if !self.config.app_audios.is_empty() {
+            ctx.request_repaint_after(Duration::from_secs(5));
+        }
+        self.follow_saved_window(ctx);
         self.sync_legacy_into_scene();
         if cfg!(windows) {
             self.push_composition(ctx);
@@ -1882,30 +1932,6 @@ impl App {
         // the voice it warns about.
         let peak = self.mic.as_ref().map_or(0.0, |mic| mic.shared.raw_peak());
         self.telemetry.mic_warning = self.telemetry.talk.update(eligible, peak, now);
-    }
-
-    fn update_camera_texture(&mut self, ctx: &egui::Context) {
-        let Some(camera) = &self.camera else { return };
-        // Not drawn while the preview is disabled; it catches up when enabled again.
-        if !self.config.preview && !self.picking_region {
-            return;
-        }
-        let seq = camera.shared.seq.load(Ordering::Relaxed);
-        if self.camera_seq == Some(seq) {
-            return;
-        }
-        self.camera_seq = Some(seq);
-        let Some(frame) = camera.shared.latest.lock().unwrap().clone() else {
-            // The camera stopped: its last picture goes.
-            self.camera_texture = None;
-            return;
-        };
-        let rgba: Vec<u8> = frame.bgra.as_chunks::<4>().0.iter().flat_map(|&[b, g, r, a]| [r, g, b, a]).collect();
-        let image = egui::ColorImage::from_rgba_unmultiplied([frame.width as usize, frame.height as usize], &rgba);
-        match &mut self.camera_texture {
-            Some(t) => t.set(image, TextureOptions::LINEAR),
-            None => self.camera_texture = Some(ctx.load_texture("camera", image, TextureOptions::LINEAR)),
-        }
     }
 
     fn update_texture(&mut self, ctx: &egui::Context) {
@@ -2010,12 +2036,12 @@ impl App {
             self.refresh_source_list();
             self.config.source_label = self.selected_source().map(|s| s.label.clone());
         }
-        // OK also tries again a device that failed, when no session reads it.
-        let active = self.is_session_active();
-        if restart_on_ok(system_changed, input_failed(&self.system), active) {
+        // OK also tries again a device that failed (unplugged, then plugged back in); the
+        // session, if any, follows the input it restarts.
+        if system_changed || input_failed(&self.system) {
             self.restart_input(InputKind::System);
         }
-        if restart_on_ok(mic_changed, input_failed(&self.mic), active) {
+        if mic_changed || input_failed(&self.mic) {
             self.restart_input(InputKind::Microphone);
         }
         if let Some(mic) = &self.mic {
@@ -2113,6 +2139,7 @@ impl App {
             return;
         }
         self.capture_excluded = exclude;
+        crate::platform::sys::hide_new_windows(exclude);
         if let Some(window) = self.native_window {
             let ok = crate::platform::sys::exclude_from_capture(window, exclude);
             if exclude {
@@ -2335,7 +2362,12 @@ impl App {
 
     fn poll_twitch(&mut self) {
         use crate::twitch::{SignIn, TwitchEvent};
-        let events: Vec<TwitchEvent> = [&self.twitch_worker, &self.twitch_sign_in].into_iter().flatten().flat_map(|w| w.rx.try_iter()).collect();
+        let events: Vec<TwitchEvent> = [&self.twitch_worker, &self.twitch_sign_in, &self.twitch_category]
+            .into_iter()
+            .flatten()
+            .flat_map(|w| w.rx.try_iter())
+            .collect();
+        let mut answered = false;
         for event in events {
             match event {
                 TwitchEvent::Connected => {
@@ -2370,8 +2402,11 @@ impl App {
                         t.user_id.clone_from(&user_id);
                         t.access_token.clone_from(&access_token);
                         t.refresh_token.clone_from(&refresh_token);
+                        t.can_set_category = true;
                     });
                     self.twitch_state.sign_in = SignIn::Idle;
+                    // Another account: its category is not known yet.
+                    (self.twitch_state.category, self.twitch_state.category_error) = (None, None);
                     // In a stream already, the chat starts again with this account.
                     (self.twitch_sign_in, self.twitch_worker) = (None, None);
                 }
@@ -2379,7 +2414,23 @@ impl App {
                     self.twitch_state.sign_in = SignIn::Failed(text);
                     self.twitch_sign_in = None;
                 }
+                TwitchEvent::Category(category) => {
+                    self.twitch_state.category = Some(category);
+                    answered = true;
+                }
+                TwitchEvent::Found(found) => {
+                    self.twitch_state.found = found;
+                    answered = true;
+                }
+                TwitchEvent::CategoryError(text) => {
+                    self.twitch_state.category_error = Some(text);
+                    answered = true;
+                }
             }
+        }
+        // One request at a time: the next one can be sent when this one answered.
+        if answered {
+            self.twitch_category = None;
         }
     }
 
@@ -2406,8 +2457,23 @@ impl App {
     fn disconnect_twitch(&mut self) {
         self.cancel_twitch();
         self.twitch_worker = None;
+        self.twitch_category = None;
         self.twitch_state.connected = false;
+        (self.twitch_state.category, self.twitch_state.category_error) = (None, None);
+        self.twitch_state.found.clear();
         self.change_twitch(crate::twitch::TwitchConfig::sign_out);
+    }
+
+    /// Pide algo de la categoría a Twitch, un pedido por vez, y dice si lo pidió. Uno en curso no
+    /// se corta: puede estar renovando la sesión, y se perdería.
+    fn ask_category(&mut self, ctx: &egui::Context, ask: crate::twitch::CategoryAsk) -> bool {
+        if self.twitch_category.is_some() {
+            return false;
+        }
+        // With the chat running it is the chat that renews: the refresh token works only once.
+        let may_renew = self.twitch_worker.is_none();
+        self.twitch_category = Some(crate::twitch::TwitchWorker::start_category(self.config.twitch.clone(), may_renew, ask, ctx.clone()));
+        true
     }
 
     fn toggle_overlay_mode(&mut self, ctx: &egui::Context) {
@@ -2441,17 +2507,25 @@ impl App {
         let lagged = session.shared.encoder.lock().unwrap().as_ref().map_or(0, |e| e.stats().1);
         let status = stream.as_ref().map(StreamClient::status);
         let dropped = status.as_ref().map_or(0, |s| s.dropped_frames);
-        for (now, (seen, at)) in [lagged, dropped].into_iter().zip(&mut self.losses) {
-            if now > *seen {
-                *at = Some(Instant::now());
-            }
-            *seen = now;
+        let now = Instant::now();
+        let sample = [lagged, dropped];
+        // Un contador que baja es otra sesión: las muestras viejas ya no valen.
+        if self.losses.back().is_some_and(|(_, last)| sample[0] < last[0] || sample[1] < last[1]) {
+            self.losses.clear();
         }
-        let recent = |n: usize| self.losses[n].1.is_some_and(|at| at.elapsed() < RECENT);
+        // Sin cambios y hace nada, la muestra no aporta.
+        if self.losses.back().is_none_or(|(at, last)| *last != sample || now.duration_since(*at) >= Duration::from_millis(200)) {
+            self.losses.push_back((now, sample));
+        }
+        // Las de hace más de 10 segundos se van, pero siempre queda una con qué comparar.
+        while self.losses.len() > 1 && now.duration_since(self.losses[0].0) > RECENT {
+            self.losses.pop_front();
+        }
+        let recent = |n: usize| self.losses.back().map_or(0, |(_, s)| s[n]) - self.losses.front().map_or(0, |(_, s)| s[n]);
         let cut = status.is_some_and(|s| matches!(s.state, StreamConnectionState::Reconnecting(_) | StreamConnectionState::Failed(_)));
         let free = *self.telemetry.disk_free.lock().unwrap();
         let low = free.filter(|&free| self.is_recording() && disk_level(free) != DiskLevel::Ok);
-        let signs = Signs { mic_muted: self.config.mic && self.config.mic_muted, paused: self.is_paused(), load: recent(0), network: cut || recent(1), low_disk: low.is_some() };
+        let signs = Signs { mic_muted: self.config.mic && self.config.mic_muted, paused: self.is_paused(), load: too_many_lost(recent(0), self.config.fps), network: cut || too_many_lost(recent(1), self.config.fps), low_disk: low.is_some() };
         let notice = if cut {
             Some(tr!("Se cortó la conexión: reconectando…", "The connection dropped: reconnecting…").to_owned())
         } else if let Some(free) = low {
@@ -2459,7 +2533,7 @@ impl App {
         } else if signs.load && self.telemetry.encoder.as_deref().is_some_and(crate::perf::is_software_encoder) {
             Some(tr!("El procesador no llega: bajá la calidad", "The CPU cannot keep up: lower the quality").to_owned())
         } else if signs.load {
-            Some(tr!("Placa al límite: limitá el juego a {} fps", "Graphics card at its limit: cap the game at {} fps", self.config.fps.max(60)))
+            Some(tr!("Placa al límite: bajale los gráficos al juego", "Graphics card at its limit: lower the game's graphics").to_owned())
         } else if signs.network {
             Some(tr!("La conexión no alcanza: se pierden cuadros", "The connection falls short: frames are lost").to_owned())
         } else if self.telemetry.mic_warning {
@@ -2619,7 +2693,7 @@ impl App {
         match (prev, target) {
             (OverlayMode::Prepare, OverlayMode::Bar) => {
                 self.overlay.on_session_start();
-                self.losses = [(0, None); 2];
+                self.losses.clear();
                 let kind = match (self.is_streaming(), self.is_recording()) {
                     (true, true) => "Transmisión + Grabación",
                     (true, false) => "Transmisión",
@@ -2757,51 +2831,6 @@ impl App {
         } else {
             self.scene_preview(ui, &response, &painter, canvas, source);
         }
-    }
-
-    /// Drag the webcam on the preview to move it, or its corner to resize it. `at` is where it is
-    /// on the recorded `area` (pixels), drawn at `rect`; `scale` is pixels per point. (On Windows
-    /// the webcam is a layer like the others: see `scene_preview`.)
-    #[cfg_attr(windows, allow(dead_code))]
-    fn move_camera(&mut self, ui: &egui::Ui, painter: &egui::Painter, rect: Rect, at: PixelRect, area: (u32, u32), scale: f32) {
-        let id = ui.scope_id().with("camera overlay");
-        let body = ui.interact(rect, id, Sense::drag());
-        let handle = Rect::from_center_size(rect.max, vec2(12.0, 12.0));
-        let corner = ui.interact(handle, id.with("corner"), Sense::drag());
-        let resizing = corner.hovered() || corner.dragged();
-        if body.drag_started() || corner.drag_started() {
-            self.camera_drag = Some(CameraDrag { from: at, resize: corner.drag_started(), moved: egui::Vec2::ZERO });
-        }
-        let mut moved_to = None;
-        if let Some(drag) = &mut self.camera_drag {
-            drag.moved += body.drag_delta() + corner.drag_delta();
-            let place = drag.place(area, drag.moved * scale);
-            if let Some(camera) = &mut self.config.camera {
-                camera.place = place;
-                moved_to = Some(place);
-            }
-            if body.drag_stopped() || corner.drag_stopped() || !(body.dragged() || corner.dragged()) {
-                self.camera_drag = None;
-            }
-        }
-        // While recording or with the replay buffer on, the webcam moves there too.
-        if let Some(place) = moved_to
-            && let Some(session) = self.active_session()
-        {
-            session.set_webcam_place(place);
-        }
-        if resizing || self.camera_drag.as_ref().is_some_and(|d| d.resize) {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe);
-        } else if body.dragged() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-        } else if body.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
-        }
-        if body.hovered() || resizing || self.camera_drag.is_some() {
-            painter.rect_stroke(rect, 0.0, Stroke::new(1.5, ACCENT), egui::StrokeKind::Inside);
-            painter.rect_filled(handle.shrink(2.0), 1.0, ACCENT);
-        }
-        body.on_hover_text(tr!("Arrastra para mover la cámara; arrastra su esquina para cambiar el tamaño", "Drag to move the camera; drag its corner to resize it"));
     }
 
     /// Drag on the preview to choose the region to record; Escape cancels.
@@ -3042,7 +3071,8 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         self.apply_overlay_mode(&ctx);
         if self.streaming_to_twitch() {
-            if self.twitch_worker.is_none() && self.config.twitch.has_credentials() {
+            // Not while a category request runs: both would spend the same refresh token.
+            if self.twitch_worker.is_none() && self.twitch_category.is_none() && self.config.twitch.has_credentials() {
                 self.twitch_worker = Some(crate::twitch::TwitchWorker::start_eventsub(self.config.twitch.clone(), ctx.clone()));
             }
         } else if self.twitch_worker.is_some() {
@@ -3066,11 +3096,11 @@ impl eframe::App for App {
             self.overlay.fullscreen_warning = crate::platform::sys::exclusive_fullscreen_running(self.native_window);
         }
         self.update_texture(&ctx);
-        self.update_camera_texture(&ctx);
-        self.main_screen(ui, frame);
+        self.main_screen(ui);
         self.properties_window(&ctx);
         self.audio_filters_window(&ctx);
         self.stats_window(&ctx);
+        self.category_window(&ctx);
         self.diag_window(&ctx, frame);
         self.settings_dialog(&ctx, frame);
         self.confirm_dialog(&ctx);
@@ -3103,11 +3133,6 @@ fn saved(text: String, file: PathBuf) -> Status {
     Status { text, file: Some(file), error: false }
 }
 
-/// A recording, or a part of one, saved.
-fn saved_recording(text: String, file: PathBuf) -> Status {
-    Status { ..saved(text, file) }
-}
-
 fn failed(text: String) -> Status {
     Status { text, file: None, error: true }
 }
@@ -3118,10 +3143,24 @@ fn finish_on_exit(rec: RecState) -> Option<PathBuf> {
     match rec {
         RecState::Active { session, mixer, stream, extras, .. } => {
             session.shared.outputs.lock().unwrap().clear_streams();
-            stream.into_iter().chain(extras.into_iter().filter_map(|t| t.client)).for_each(StreamClient::stop);
+            // Each client says goodbye to its server in a thread of its own, so a network down
+            // does not hold the file up for 10 s a client.
+            let (done, finished) = mpsc::channel();
+            for client in stream.into_iter().chain(extras.into_iter().filter_map(|t| t.client)) {
+                let done = done.clone();
+                thread::spawn(move || {
+                    client.stop();
+                    let _ = done.send(());
+                });
+            }
+            drop(done);
             drop(mixer);
             let (encoder, _) = session.stop();
-            encoder?.finish()?.finish().ok()
+            let file = encoder?.finish()?.finish().ok();
+            // They get 5 s in all to be done, the file being finished already.
+            let until = Instant::now() + Duration::from_secs(5);
+            while finished.recv_timeout(until.saturating_duration_since(Instant::now())).is_ok() {}
+            file
         }
         RecState::Saving(rx) => rx.recv_timeout(Duration::from_secs(10)).ok()?.ok(),
         RecState::Idle => None,
@@ -3242,14 +3281,6 @@ fn connected<'a>(id: &'a Option<String>, devices: &[Device]) -> Option<&'a str> 
     id.as_deref().filter(|id| devices.iter().any(|d| d.id == *id))
 }
 
-/// Where `region` of a `source`-sized image falls on the preview `canvas`.
-#[cfg_attr(windows, allow(dead_code))]
-fn region_rect(region: Region, canvas: Rect, source: (u32, u32)) -> Rect {
-    let scale = vec2(canvas.width() / source.0 as f32, canvas.height() / source.1 as f32);
-    let min = canvas.min + vec2(region.x as f32, region.y as f32) * scale;
-    Rect::from_min_size(min, vec2(region.width as f32, region.height as f32) * scale)
-}
-
 /// The region a drag over the preview picked; one too short for a region (a mis-click) leaves
 /// `previous` as it was.
 fn picked_region(previous: Option<Region>, selection: Rect, canvas: Rect, source: (u32, u32)) -> Option<Region> {
@@ -3279,24 +3310,6 @@ fn outline_region(painter: &egui::Painter, canvas: Rect, inner: Rect) {
         }
     }
     painter.rect_stroke(inner, 0.0, Stroke::new(1.5, ACCENT), egui::StrokeKind::Inside);
-}
-
-/// Draws the webcam onto an RGBA screenshot where the recording would show it.
-#[cfg_attr(windows, allow(dead_code))]
-fn paste_camera(rgba: &mut [u8], width: u32, height: u32, frame: &CameraFrame, place: Place) {
-    let (x, y, w, h) = camera::overlay_rect((width, height), (frame.width, frame.height), place);
-    let scaled = camera::resize(&frame.bgra, (frame.width, frame.height), (w, h));
-    // The overlay is at least 2×2: on a picture 1 pixel wide or high it is cut to the picture.
-    let (cols, rows) = (w.min(width.saturating_sub(x)) as usize, h.min(height.saturating_sub(y)) as usize);
-    if cols == 0 {
-        return;
-    }
-    for (row, src) in scaled.chunks(w as usize * 4).enumerate().take(rows) {
-        let start = ((y as usize + row) * width as usize + x as usize) * 4;
-        for (dst, &[b, g, r, a]) in rgba[start..start + cols * 4].as_chunks_mut::<4>().0.iter_mut().zip(src.as_chunks::<4>().0) {
-            *dst = [r, g, b, a];
-        }
-    }
 }
 
 /// How often an idle preview captures: a little more often than it shows pictures (up to
@@ -3406,14 +3419,6 @@ fn input_failed(input: &Option<Input>) -> bool {
     input.as_ref().is_some_and(|i| i.shared.error().is_some())
 }
 
-/// Whether OK in Settings restarts an audio input: its device changed, or it failed (unplugged,
-/// then plugged back in). Not while recording: the mixer reads the inputs it started with, so a
-/// new one would move the meter while the recording stayed silent. Starting the next session
-/// tries a failed input again.
-fn restart_on_ok(changed: bool, failed: bool, session_active: bool) -> bool {
-    !session_active && (changed || failed)
-}
-
 /// Whether the global hotkeys should be registered (see `App::sync_hotkeys`).
 fn hotkeys_wanted(settings_open: bool, session_active: bool) -> bool {
     !settings_open || session_active
@@ -3492,8 +3497,6 @@ mod tests {
             audio_apps: Vec::new(),
             cameras: Vec::new(),
             camera: None,
-            camera_texture: None,
-            camera_seq: None,
             saved_settings: String::new(),
             settings_checked: Instant::now(),
             settings_error: None,
@@ -3505,16 +3508,17 @@ mod tests {
             texture: None,
             texture_seq: None,
             window_gone: None,
+            app_audio_checked: Instant::now(),
+            source_waited: Instant::now(),
             picking_region: false,
             preview_was_off: false,
             region_drag: None,
-            camera_drag: None,
             status: None,
             settings: None,
             settings_page: SettingsPage::General,
             pc_test: main_ui::PcTest::default(),
             bar_status: None,
-            losses: [(0, None); 2],
+            losses: VecDeque::new(),
             cpu: CpuMeter { last: None, percent: 0.0 },
             actions: Arc::new(Mutex::new(Vec::new())),
             hotkeys: None,
@@ -3531,6 +3535,7 @@ mod tests {
             twitch_state: Default::default(),
             twitch_worker: None,
             twitch_sign_in: None,
+            twitch_category: None,
             adaptive: None,
             last_stream_drops: 0,
             diag: crate::diag::DiagLog::new(),
@@ -3560,7 +3565,6 @@ mod tests {
         let selection = Rect::from_min_max(pos2(150.0, 75.0), pos2(250.0, 125.0));
         let region = region_from_rect(selection, canvas, (1920, 960)).unwrap();
         assert_eq!(region, Region { x: 480, y: 240, width: 960, height: 480 });
-        assert_eq!(region_rect(region, canvas, (1920, 960)), selection);
         // A click without a drag selects nothing.
         let click = Rect::from_min_max(pos2(150.0, 75.0), pos2(150.5, 75.5));
         assert_eq!(region_from_rect(click, canvas, (1920, 960)), None);
@@ -3708,30 +3712,6 @@ mod tests {
         draft.preview_fps = 60;
         app.apply_settings(draft);
         assert_eq!((app.config.preview_fps, app.texture_seq), (60, None));
-    }
-
-    #[test]
-    fn ok_in_settings_does_not_swap_an_input_the_recording_reads() {
-        // The mixer reads the inputs it was started with: a new one would move the meter while
-        // the recording stays silent. The device is tried again when the next session starts.
-        assert!(!restart_on_ok(false, true, true));
-        assert!(restart_on_ok(false, true, false), "an input that failed is tried again");
-        assert!(restart_on_ok(true, false, false));
-        assert!(!restart_on_ok(false, false, false));
-    }
-
-    #[test]
-    fn dragging_the_webcam_moves_or_resizes_it() {
-        let area = (1920, 1080);
-        let from = camera::overlay_rect(area, (640, 480), Place::default());
-        // Moved 600 pixels left and 300 up, the size kept.
-        let drag = CameraDrag { from, resize: false, moved: egui::Vec2::ZERO };
-        let moved = camera::overlay_rect(area, (640, 480), drag.place(area, egui::vec2(-600.0, -300.0)));
-        assert_eq!((moved.0, moved.1, moved.2, moved.3), (from.0 - 600, from.1 - 300, from.2, from.3));
-        // By its corner, 192 pixels wider: the top left stays, the aspect too.
-        let drag = CameraDrag { from: (100, 100, 576, 432), resize: true, moved: egui::Vec2::ZERO };
-        let resized = camera::overlay_rect(area, (640, 480), drag.place(area, egui::vec2(192.0, 144.0)));
-        assert_eq!(resized, (100, 100, 768, 576));
     }
 
     #[test]
@@ -3944,6 +3924,20 @@ mod tests {
         assert_eq!(found("Chat — Slack.exe"), None);
         assert_eq!(found("Other — "), None);
         assert_eq!(found("Display 2 (1920×1080)"), None);
+    }
+
+    #[test]
+    fn a_program_not_open_yet_is_waited_for() {
+        let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut app = test_app();
+        app.set_scene_capture_label("juego — juego.exe".into());
+        app.sources = vec![Source { id: SourceId::Monitor(1), label: "Display 1".into() }];
+        assert!(!app.take_waited_window() && app.selected.is_none(), "a program that is not open is not chosen");
+        app.sources.push(Source { id: SourceId::Window(2), label: "Mi juego 2 — juego.exe".into() });
+        assert!(app.take_waited_window(), "the window of the program is there now");
+        assert_eq!(app.selected, Some(SourceId::Window(2)), "the window of the program is the one chosen");
+        let label = app.config.scene().capture().and_then(|i| i.kind.capture()).map(|c| c.label.as_str());
+        assert_eq!(label, Some("Mi juego 2 — juego.exe"), "the scene keeps the label of the window found");
     }
 
     #[test]
@@ -4216,12 +4210,11 @@ mod tests {
             let mut app = test_app();
             app.config.migrate_to_scenes();
             let ctx = themed();
-            let frame = eframe::Frame::_new_kittest();
             for size in [MIN_WINDOW, vec2(1180.0, 800.0), vec2(1920.0, 1000.0)] {
                 let mut shapes = Vec::new();
                 for _ in 0..4 {
                     let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)), ..Default::default() };
-                    let mut output = ctx.run_ui(input, |ui| app.main_screen(ui, &frame));
+                    let mut output = ctx.run_ui(input, |ui| app.main_screen(ui));
                     output.textures_delta.clear();
                     shapes = output.shapes;
                 }
@@ -5030,17 +5023,6 @@ mod tests {
     }
 
     #[test]
-    fn the_webcam_is_pasted_on_a_screenshot_of_any_size() {
-        let frame = CameraFrame { width: 4, height: 3, bgra: [10, 20, 30, 255].repeat(12) };
-        // A window 1 pixel wide or high crashed Mirilla on the screenshot.
-        for (width, height) in [(1, 1), (1, 500), (500, 1), (2, 2), (640, 360)] {
-            let mut rgba = vec![0; width as usize * height as usize * 4];
-            paste_camera(&mut rgba, width, height, &frame, Place::default());
-            assert!(rgba.chunks(4).any(|p| p == [30, 20, 10, 255]), "{width}x{height}: no webcam");
-        }
-    }
-
-    #[test]
     fn connecting_twitch_saves_the_account_and_losing_it_asks_again() {
         use crate::twitch::{SignIn, TwitchEvent, TwitchWorker};
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
@@ -5119,5 +5101,13 @@ mod tests {
         app.watch_camera(&ctx);
         app.camera_ended();
         assert_eq!(app.camera.as_ref().unwrap().tries, 3);
+    }
+
+    #[test]
+    fn un_cuadro_perdido_no_alcanza_para_avisar() {
+        // 39 cuadros en 8 minutos: uno cada 10 segundos.
+        assert!(!too_many_lost(1, 60));
+        assert!(!too_many_lost(6, 60) && too_many_lost(7, 60), "a 60 fps: el 1 % de 10 s");
+        assert!(!too_many_lost(3, 30) && too_many_lost(4, 30), "a 30 fps: el mínimo de 3");
     }
 }

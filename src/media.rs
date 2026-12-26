@@ -318,11 +318,11 @@ impl<M: Muxer> Outputs<M> {
         let next = part_path(path, self.part + 1);
         let file = match Paced::create(&next, video, &self.audio_formats, at - self.skipped) {
             Ok(file) => file,
-            Err(e) => {
-                // The recording goes on in the part it is in, rather than stopping.
+            Err(_) => {
+                // The recording goes on in the part it is in, rather than stopping: a full disk
+                // is reported by the write that follows.
                 self.split_due = false;
                 (self.split_ticks, self.split_bytes) = (None, None);
-                self.error.get_or_insert(e);
                 return;
             }
         };

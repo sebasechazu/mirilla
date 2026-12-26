@@ -36,7 +36,7 @@ use windows_capture::window::Window;
 use super::compositor::{PreviewRead, Stage};
 use super::duplication::{Duplication, OnFrame, Screen, device_for};
 use super::encoder::{Encoder, EncoderSettings, Outputs};
-use crate::camera::{CameraFrame, Place};
+use crate::camera::CameraFrame;
 use crate::media::Clock;
 use crate::capture::{AudioApp, CanvasSetup, PREVIEW_DEFAULT_WIDTH, PreviewFrame, RecordConfig, SessionOptions, Source, SourceId};
 use crate::i18n::tr;
@@ -814,9 +814,8 @@ pub struct Session {
     pub shared: Arc<Shared>,
     fps: u32,
     cursor: bool,
-    /// The capture shown, and whether it was started unthrottled (Frame Blend).
+    /// The capture shown.
     source: Option<SourceId>,
-    unthrottled: bool,
     preview: Option<(Arc<AtomicBool>, JoinHandle<()>)>,
 }
 
@@ -824,10 +823,9 @@ impl Session {
     pub fn start(opts: SessionOptions, repaint: Option<eframe::egui::Context>) -> Result<Self, String> {
         let setup = Setup { record: opts.record.clone(), canvas: opts.canvas, fps: opts.fps };
         let shared = Arc::new(Shared::new(repaint, setup, opts.composition.clone()));
-        let unthrottled = false;
-        let mut session = Self { control: None, shared, fps: opts.fps, cursor: opts.cursor, source: opts.source, unthrottled, preview: None };
+        let mut session = Self { control: None, shared, fps: opts.fps, cursor: opts.cursor, source: opts.source, preview: None };
         match opts.source {
-            Some(source) => session.control = Some(start_capture(source, opts.fps, opts.cursor, unthrottled, &session.shared)?),
+            Some(source) => session.control = Some(start_capture(source, opts.fps, opts.cursor, &session.shared)?),
             // Nothing to wait for: the canvas, and the encoder, start now.
             None => session.without_capture()?,
         }
@@ -873,25 +871,13 @@ impl Session {
         }
         self.cursor = cursor;
         self.source = source;
-        self.unthrottled = false;
         match source {
             Some(source) => {
-                self.control = Some(start_capture(source, self.fps, cursor, self.unthrottled, &self.shared)?);
+                self.control = Some(start_capture(source, self.fps, cursor, &self.shared)?);
                 Ok(())
             }
             None => self.without_capture(),
         }
-    }
-
-    /// Whether the capture runs at another rate than the scene now wants (Frame Blend motion blur
-    /// turned on or off): `restart_capture` starts it again so.
-    pub fn capture_rate_stale(&self) -> bool {
-        false
-    }
-
-    /// Starts the same capture again, at the rate the scene wants.
-    pub fn restart_capture(&mut self) -> Result<(), String> {
-        self.switch_source(self.source, self.cursor)
     }
 
     /// What to draw from now on, faded into over `fade` if given (another scene).
@@ -902,13 +888,6 @@ impl Session {
                 stage.start_fade(duration);
             }
             stage.set_composition(composition.on_canvas(stage.size));
-        }
-    }
-
-    /// Moves the webcam (dragged on the preview).
-    pub fn set_webcam_place(&self, place: Place) {
-        if let Some(stage) = self.shared.stage.lock().unwrap().clone() {
-            stage.set_webcam_place(place);
         }
     }
 
@@ -990,8 +969,7 @@ impl Drop for Session {
 /// Starts capturing `source`. A screen is duplicated, as OBS Studio does: Windows Graphics
 /// Capture shows a game in exclusive full screen as one frozen picture. It is used where
 /// duplication cannot start.
-fn start_capture(source: SourceId, fps: u32, cursor: bool, unthrottled: bool, shared: &Arc<Shared>) -> Result<Control, String> {
-    let _ = unthrottled;
+fn start_capture(source: SourceId, fps: u32, cursor: bool, shared: &Arc<Shared>) -> Result<Control, String> {
     let interval = update_interval(fps);
     if let SourceId::Monitor(monitor) = source {
         let mut sink = Sink::new(Flags { shared: shared.clone() });

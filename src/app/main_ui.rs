@@ -6,9 +6,10 @@
 
 use super::icons::{Icon, paint_logo};
 use super::output_ui::encoder_catalog;
-use super::widgets::{check, icon_button, select};
+use super::widgets::{check, icon_button, select, text_field, tool_window};
 use super::*;
 use crate::config::Destination;
+use crate::twitch::CategoryAsk;
 
 /// El tamaño de ventana en el que todo mide lo mismo que en la maqueta.
 const DESIGN: Vec2 = vec2(1201.0, 753.0);
@@ -139,7 +140,7 @@ impl App {
         moment
     }
 
-    pub(super) fn main_screen(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
+    pub(super) fn main_screen(&mut self, ui: &mut egui::Ui) {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(FIELD)).show(ui, |ui| {
             let full = ui.max_rect();
             let k = main_scale(full.size());
@@ -149,7 +150,7 @@ impl App {
             let inner = card.shrink(22.0 * k);
             let moment = self.moment();
             let header = Rect::from_min_size(inner.min - vec2(0.0, 2.0 * k), vec2(inner.width(), 44.0 * k));
-            self.header(ui, header, &moment, frame);
+            self.header(ui, header, &moment);
             let body = Rect::from_min_max(pos2(inner.left(), header.bottom() + 12.0 * k), inner.max);
             // Lo que hay debajo de la vista previa se mide con lo que ocupó la última vez: la vista
             // previa se queda con el resto, y las dos columnas terminan parejas.
@@ -190,7 +191,7 @@ impl App {
     }
 
     /// El ícono y el nombre, qué está pasando, y los ajustes.
-    fn header(&mut self, ui: &mut egui::Ui, rect: Rect, moment: &Moment, frame: &eframe::Frame) {
+    fn header(&mut self, ui: &mut egui::Ui, rect: Rect, moment: &Moment) {
         let k = scale(ui);
         let mut child = ui.new_child(egui::UiBuilder::new().id_salt("header").max_rect(rect).layout(Layout::left_to_right(Align::Center)));
         let ui = &mut child;
@@ -213,7 +214,7 @@ impl App {
             let more = icon_button(ui, Icon::Dots, false, true, tr!("Más", "More"));
             egui::Popup::menu(&more).width(300.0 * k).show(|ui| {
                 menu_look(ui, k * 0.86);
-                self.more_menu(ui, moment, frame);
+                self.more_menu(ui, moment);
             });
             ui.add_space(4.0 * k);
             // Windows la esconde de la captura solo mientras hay algo saliendo.
@@ -236,7 +237,7 @@ impl App {
     }
 
     /// Lo que la maqueta no muestra y el programa ya hacía: queda junto, detrás de los tres puntos.
-    fn more_menu(&mut self, ui: &mut egui::Ui, moment: &Moment, frame: &eframe::Frame) {
+    fn more_menu(&mut self, ui: &mut egui::Ui, moment: &Moment) {
         let ctx = ui.ctx().clone();
         let mut action = None;
         let keys = |keys: &Option<String>| keys.clone().unwrap_or_default();
@@ -283,10 +284,6 @@ impl App {
             crate::platform::sys::open_folder(&self.config.output_dir);
             ui.close();
         }
-        if ui.button(tr!("Exportar los ajustes…", "Export settings…")).clicked() {
-            ui.close();
-            self.export_settings(frame);
-        }
         let label = if self.update_check.is_some() { tr!("Buscando versiones nuevas…", "Checking for new versions…") } else { tr!("Buscar versiones nuevas", "Check for new versions") };
         if ui.add_enabled(!matches!(self.updating, Updating::Downloading(_)), Button::new(label)).clicked() {
             self.check_for_updates(&ctx, true);
@@ -329,6 +326,90 @@ impl App {
             });
         });
         self.quality_row(ui, moment);
+        if self.config.stream.streams_to(Destination::Twitch) && self.config.twitch.has_credentials() {
+            self.category_row(ui);
+        }
+    }
+
+    /// La categoría del canal de Twitch, y la ventana para elegir otra.
+    fn category_row(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        // La primera vez, y no en cada cuadro: un error ya la pidió. Las pruebas no llaman a Twitch.
+        if !cfg!(test) && self.twitch_state.category.is_none() && self.twitch_state.category_error.is_none() && self.twitch_category.is_none() {
+            self.ask_category(&ctx, CategoryAsk::Current);
+        }
+        let can = self.config.twitch.can_set_category;
+        let name = if self.twitch_category.is_some() {
+            tr!("Buscando…", "Searching…")
+        } else {
+            match &self.twitch_state.category {
+                Some(category) if !category.name.is_empty() => category.name.as_str(),
+                _ => tr!("Sin categoría", "No category"),
+            }
+        };
+        let (mut window, mut settings) = (false, false);
+        labelled(ui, tr!("Categoría", "Category"), |ui, width| {
+            let k = scale(ui);
+            let text = if can { name } else { tr!("Conectá Twitch de nuevo para elegirla", "Connect Twitch again to choose it") };
+            if ui.add_sized(vec2(width, 44.0 * k), Button::new(shortened(ui, text, width - 30.0 * k))).clicked() {
+                (window, settings) = (can, !can);
+            }
+        });
+        if window {
+            self.twitch_state.found.clear();
+            self.twitch_state.category_error = None;
+            ctx.data_mut(|d| d.insert_temp(category_draft_id(), CategoryDraft { open: true, ..CategoryDraft::default() }));
+        } else if settings {
+            self.open_settings_page(settings_ui::SettingsPage::Stream);
+        }
+    }
+
+    /// La ventana para buscar la categoría del canal y elegirla.
+    pub(super) fn category_window(&mut self, ctx: &egui::Context) {
+        let id = category_draft_id();
+        let mut draft: CategoryDraft = ctx.data(|d| d.get_temp(id)).unwrap_or_default();
+        if !draft.open {
+            return;
+        }
+        let state = &self.twitch_state;
+        let mut pick = None;
+        draft.open = tool_window(ctx, "twitch category", tr!("Categoría de Twitch", "Twitch category"), 440.0, |ui| {
+            let k = scale(ui);
+            let width = ui.available_width();
+            if text_field(ui, &mut draft.text, width, tr!("Escribí el juego", "Type the game"), |edit| edit).changed() {
+                draft.typed_at = ui.input(|i| i.time);
+            }
+            if let Some(error) = &state.category_error {
+                ui.add_space(4.0 * k);
+                ui.add(egui::Label::new(RichText::new(error).color(RED)).wrap());
+            }
+            ui.add_space(8.0 * k);
+            for category in &state.found {
+                if ui.add_sized(vec2(width, 44.0 * k), Button::new(category.name.as_str())).clicked() {
+                    pick = Some(category.clone());
+                }
+            }
+        });
+        let text = draft.text.trim().to_owned();
+        if let Some(category) = pick {
+            if self.ask_category(ctx, CategoryAsk::Set(category)) {
+                draft.open = false;
+                self.twitch_state.found.clear();
+                self.twitch_state.category_error = None;
+            }
+        } else if draft.open {
+            // Se busca 400 ms después de la última tecla, con dos letras o más.
+            let typing = text.chars().count() >= 2 && text != draft.searched;
+            if typing {
+                ctx.request_repaint_after(Duration::from_millis(400));
+                if ctx.input(|i| i.time) - draft.typed_at >= 0.4 && self.ask_category(ctx, CategoryAsk::Search(text.clone())) {
+                    draft.searched = text;
+                    self.twitch_state.found.clear();
+                    self.twitch_state.category_error = None;
+                }
+            }
+        }
+        ctx.data_mut(|d| d.insert_temp(id, draft));
     }
 
     /// Qué se puede hacer con la fuente elegida; o lo último que pasó, como una grabación guardada.
@@ -580,6 +661,11 @@ impl App {
     /// Termina la prueba cuando ya se sabe qué codificadores hay, y pone la calidad que recomienda.
     fn pc_test_tick(&mut self, ctx: &egui::Context) {
         let PcTest::Running(since) = self.pc_test else { return };
+        // Una sesión que empezó con la prueba corriendo ya eligió su calidad: la prueba no la pisa.
+        if self.is_session_active() {
+            self.pc_test = PcTest::Not;
+            return;
+        }
         ctx.request_repaint_after(Duration::from_millis(33));
         let Some(catalog) = encoder_catalog(ctx).filter(|_| since.elapsed() >= TEST_FOR) else { return };
         let hardware = catalog.encoders(VideoCodec::H264, self.config.gpu_adapter).iter().any(|e| e.hardware);
@@ -614,6 +700,31 @@ impl App {
             (tr!("No hay una placa que arme el video, así que lo hace el procesador.", "No graphics card can encode the video, so the CPU does it.").to_owned(), true)
         })
     }
+}
+
+/// Lo que se escribe en la ventana de categoría: si está abierta, el texto, cuándo se tocó por
+/// última vez y lo que ya se buscó.
+#[derive(Clone, Default)]
+pub(super) struct CategoryDraft {
+    pub open: bool,
+    pub text: String,
+    pub typed_at: f64,
+    pub searched: String,
+}
+
+/// Dónde se guarda `CategoryDraft` mientras Mirilla corre.
+pub(super) fn category_draft_id() -> egui::Id {
+    egui::Id::unique("mirilla twitch category draft")
+}
+
+/// `text` en una línea, cortado con «…» si no entra en `width`.
+fn shortened(ui: &egui::Ui, text: &str, width: f32) -> String {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let mut shown = text.to_owned();
+    while !shown.is_empty() && text_width(ui, &format!("{shown}…"), font.clone()) > width {
+        shown.pop();
+    }
+    if shown.len() < text.len() { format!("{shown}…") } else { shown }
 }
 
 /// «121 GB»: sin decimales cuando sobra, para que entre en un renglón.

@@ -254,6 +254,15 @@ pub struct WebcamItem {
 }
 
 
+/// The webcam picture's colour, each from -1 to 1; 0 leaves it as the camera gives it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ColorCorrection {
+    pub brightness: f32,
+    pub contrast: f32,
+    pub saturation: f32,
+}
+
 /// How the webcam's picture is shaped.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -269,11 +278,12 @@ pub struct WebcamStyle {
     pub border: f32,
     pub border_color: [u8; 3],
     pub chroma: ChromaKey,
+    pub color: ColorCorrection,
 }
 
 impl Default for WebcamStyle {
     fn default() -> Self {
-        Self { flip_h: false, crop: CameraCrop::Original, corner_radius: 0.0, circle: false, border: 0.0, border_color: [255, 255, 255], chroma: ChromaKey::default() }
+        Self { flip_h: false, crop: CameraCrop::Original, corner_radius: 0.0, circle: false, border: 0.0, border_color: [255, 255, 255], chroma: ChromaKey::default(), color: ColorCorrection::default() }
     }
 }
 

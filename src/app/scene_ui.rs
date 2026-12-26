@@ -10,12 +10,13 @@
 
 use super::icons::{Icon, paint_icon};
 use super::main_ui::{labelled, title_row};
+use super::settings_ui::small_button;
 use super::widgets::{check, combo, decimals, drop_menu, field_look, icon_button, pill_button, select, slider, submenu, text_field, tool_window};
 use super::*;
 use crate::capture::CanvasSetup;
 use crate::overlay::{OverlayCache, TEXT_FILE_POLL};
 use crate::scene::{
-    CameraCrop, CaptureItem, Composition, Content, Crop, Fit, Frame, IdSource, ImageItem, LayerKind, MAX_ITEMS, MAX_SCENES, MAX_SIZE, MIN_SIZE, Preset, RectF,
+    CameraCrop, CaptureItem, ColorCorrection, Composition, Content, Crop, Fit, Frame, IdSource, ImageItem, LayerKind, MAX_ITEMS, MAX_SCENES, MAX_SIZE, MIN_SIZE, Preset, RectF,
     SCENE_HOTKEYS, Scene, SceneItem, TextAlign, TextItem, TextSource, Transform, TransitionKind, WebcamItem, capture_kind,
 };
 
@@ -249,13 +250,6 @@ impl App {
                 session.set_composition(composition.clone(), None);
             }
             self.scene_ui.pushed = Some(composition);
-            // Frame Blend motion blur turned on or off: the capture starts again at the rate it needs.
-            if let Some(session) = self.shown_session_mut()
-                && session.capture_rate_stale()
-                && let Err(e) = session.restart_capture()
-            {
-                self.set_status(tr!("No se pudo capturar la fuente: {}", "Could not capture the source: {}", e), None, true);
-            }
         }
         if self.config.scene().items.iter().any(|i| matches!(&i.kind, LayerKind::Text(t) if matches!(t.source, TextSource::File(_)))) {
             ctx.request_repaint_after(TEXT_FILE_POLL);
@@ -281,7 +275,7 @@ impl App {
             if let Some(frame) = camera.shared.latest.lock().unwrap().clone() {
                 shared.push_camera(&frame);
             }
-            *camera.shared.sink.lock().unwrap() = Some(Box::new(move |frame: &CameraFrame| shared.push_camera(frame)));
+            *camera.shared.sink.lock().unwrap() = Some(Box::new(move |frame: &camera::CameraFrame| shared.push_camera(frame)));
         }
     }
 
@@ -332,14 +326,25 @@ impl App {
     /// Makes the source `id` the scene's screen or window, adding one to the scene if it has none.
     pub(super) fn set_scene_capture(&mut self, id: SourceId) {
         let label = self.sources.iter().find(|s| s.id == id).map(|s| s.label.clone()).unwrap_or_default();
+        // A region belongs to the source it was drawn on.
+        if let Some(item) = self.config.scene_mut().capture_mut()
+            && let Some(capture) = item.kind.capture_mut()
+        {
+            capture.region = None;
+        }
+        self.set_scene_capture_label(label);
+    }
+
+    /// Makes the source labelled `label` the scene's screen or window, adding one to the scene if
+    /// it has none; the region drawn on it stays.
+    pub(super) fn set_scene_capture_label(&mut self, label: String) {
         let (cursor, mode, layout) = (self.config.cursor, self.config.canvas, self.config.vertical_layout);
         let scene = self.config.scene_mut();
         let room = scene.items.len() < MAX_ITEMS;
         match scene.capture_mut() {
             Some(item) => {
                 let old = item.kind.capture().cloned().unwrap_or_default();
-                // A region belongs to the source it was drawn on.
-                let new = CaptureItem { label: label.clone(), region: None, ..old };
+                let new = CaptureItem { label: label.clone(), ..old };
                 item.kind = capture_kind(&label, new);
                 item.name = item.kind.label().to_owned();
             }
@@ -533,6 +538,8 @@ impl App {
                 && let Some(to) = to
             {
                 self.config.scenes.swap(i, to);
+                // El nombre que se estaba cambiando era el de la escena que se movió.
+                self.scene_ui.renaming = None;
                 self.config.active_scene = match self.config.active_scene {
                     n if n == i => to,
                     n if n == to => i,
@@ -778,6 +785,8 @@ impl App {
             Image,
             Text,
             Alerts,
+            /// Un programa que todavía no está abierto.
+            Program,
         }
         let ctx = ui.ctx().clone();
         // Las ventanas van y vienen: la lista se arma de nuevo cada vez que se abre el menú.
@@ -802,6 +811,10 @@ impl App {
                         }
                     }
                 });
+                ui.separator();
+                if ui.button(tr!("Otro programa…", "Another program…")).clicked() {
+                    picked = Some(Pick::Program);
+                }
             });
             submenu(ui, tr!("Cámara", "Camera"), |ui| {
                 if self.cameras.is_empty() {
@@ -832,6 +845,24 @@ impl App {
             }
             Some(Pick::Camera(device)) => {
                 self.set_scene_camera(&ctx, device);
+                return;
+            }
+            Some(Pick::Program) => {
+                // Un programa que todavía no está abierto: la fuente se guarda con su nombre, y se
+                // captura cuando se abra.
+                let exe = rfd::FileDialog::new()
+                    .add_filter(tr!("Programas", "Programs"), &["exe"])
+                    .pick_file()
+                    .and_then(|path| path.file_name().map(|name| name.to_string_lossy().into_owned()));
+                let Some(exe) = exe else { return };
+                let name = exe.strip_suffix(".exe").or_else(|| exe.strip_suffix(".EXE")).unwrap_or(&exe);
+                let label = format!("{name} — {exe}");
+                self.config.region = None;
+                self.config.source_label = Some(label.clone());
+                self.selected = None;
+                self.set_scene_capture_label(label);
+                self.scene_ui.selected = self.config.scene().capture().map(|i| i.id);
+                self.apply_source_change(&ctx, true, None);
                 return;
             }
             Some(Pick::Image) => rfd::FileDialog::new()
@@ -886,6 +917,13 @@ impl App {
 
     /// La ayuda de abajo de la vista previa: qué se puede hacer con la fuente elegida.
     pub(super) fn source_help(&self) -> String {
+        // Una ventana que la escena espera y todavía no está abierta: se dice qué se espera, no un error.
+        if self.selected.is_none()
+            && self.window_gone.is_none()
+            && let Some(app) = self.waited_window().and_then(|label| window_app(&label).map(str::to_owned))
+        {
+            return tr!("Esperando que se abra {}…", "Waiting for {} to open…", app);
+        }
         let Some(item) = self.scene_ui.selected.and_then(|id| self.config.scene().find(id)) else {
             return if self.config.scene().items.is_empty() {
                 tr!("Agregá una fuente con el botón «+» de la derecha.", "Add a source with the '+' button on the right.").to_owned()
@@ -1503,6 +1541,23 @@ fn webcam_fields(ui: &mut egui::Ui, w: &mut WebcamItem) {
         ui.color_edit_button_srgb(&mut s.border_color);
     });
     ui.end_row();
+    for (label, value) in [
+        (tr!("Brillo", "Brightness"), &mut s.color.brightness),
+        (tr!("Contraste", "Contrast"), &mut s.color.contrast),
+        (tr!("Saturación", "Saturation"), &mut s.color.saturation),
+    ] {
+        ui.label(label);
+        let width = 240.0 * scale(ui);
+        slider(ui, value, -1.0..=1.0, width, label);
+        ui.end_row();
+    }
+    if s.color != ColorCorrection::default() {
+        ui.label("");
+        if small_button(ui, tr!("Volver al color original", "Back to the original colour")).clicked() {
+            s.color = ColorCorrection::default();
+        }
+        ui.end_row();
+    }
     let k = &mut s.chroma;
     ui.label(tr!("Fondo verde", "Chroma key"));
     ui.horizontal(|ui| {

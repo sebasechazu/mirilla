@@ -17,7 +17,10 @@ use windows::Win32::Graphics::Direct3D11::{
     D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext,
     ID3D11Multithread, ID3D11Texture2D,
 };
-use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_MODE_ROTATION_IDENTITY, DXGI_MODE_ROTATION_UNSPECIFIED};
+use windows::Win32::Graphics::Dxgi::Common::{
+    DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, DXGI_FORMAT_R8G8B8A8_UNORM,
+    DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_MODE_ROTATION_IDENTITY, DXGI_MODE_ROTATION_UNSPECIFIED,
+};
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory1, DXGI_ERROR_ACCESS_LOST, DXGI_ERROR_INVALID_CALL, DXGI_ERROR_NOT_CURRENTLY_AVAILABLE, DXGI_ERROR_NOT_FOUND, DXGI_ERROR_SESSION_DISCONNECTED,
     DXGI_ERROR_UNSUPPORTED, DXGI_ERROR_WAIT_TIMEOUT, DXGI_OUTDUPL_FRAME_INFO, IDXGIFactory1,
@@ -322,6 +325,7 @@ fn run(
 fn copy(output: &Output, desktop: &ID3D11Texture2D, picture: &mut Option<Com<ID3D11Texture2D>>) -> Result<(), BoxError> {
     let mut desc = D3D11_TEXTURE2D_DESC::default();
     unsafe { desktop.GetDesc(&mut desc) };
+    desc.Format = plain(desc.Format);
     let same = picture.as_ref().is_some_and(|p| {
         let mut have = D3D11_TEXTURE2D_DESC::default();
         unsafe { p.0.GetDesc(&mut have) };
@@ -339,6 +343,19 @@ fn copy(output: &Output, desktop: &ID3D11Texture2D, picture: &mut Option<Com<ID3
     }
     unsafe { output.context.CopyResource(&picture.as_ref().expect("set above").0, desktop) };
     Ok(())
+}
+
+/// The format to copy the desktop picture in. Windows sometimes hands it over as sRGB: copied as
+/// it is, the compositor reads it as linear (a dark picture) and GDI cannot draw the pointer on it.
+/// `CopyResource` takes both, as they are of the same group.
+fn plain(format: DXGI_FORMAT) -> DXGI_FORMAT {
+    if format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB {
+        DXGI_FORMAT_B8G8R8A8_UNORM
+    } else if format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB {
+        DXGI_FORMAT_R8G8B8A8_UNORM
+    } else {
+        format
+    }
 }
 
 /// The mouse pointer, drawn by us: duplication leaves it out of the picture.
@@ -398,6 +415,16 @@ mod tests {
     use windows::Win32::Foundation::POINT;
 
     use super::*;
+
+    #[test]
+    fn an_srgb_desktop_picture_is_kept_as_plain() {
+        use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R16G16B16A16_FLOAT;
+        assert_eq!(plain(DXGI_FORMAT_B8G8R8A8_UNORM_SRGB), DXGI_FORMAT_B8G8R8A8_UNORM);
+        assert_eq!(plain(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB), DXGI_FORMAT_R8G8B8A8_UNORM);
+        assert_eq!(plain(DXGI_FORMAT_B8G8R8A8_UNORM), DXGI_FORMAT_B8G8R8A8_UNORM);
+        assert_eq!(plain(DXGI_FORMAT_R8G8B8A8_UNORM), DXGI_FORMAT_R8G8B8A8_UNORM);
+        assert_eq!(plain(DXGI_FORMAT_R16G16B16A16_FLOAT), DXGI_FORMAT_R16G16B16A16_FLOAT);
+    }
 
     #[test]
     fn a_display_is_duplicated_with_the_pointer() {

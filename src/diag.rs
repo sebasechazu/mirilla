@@ -290,15 +290,20 @@ pub fn format_mmss(secs: u64) -> String {
     }
 }
 
-/// Defensively redacts query strings, Bearer tokens, and Windows user profile paths.
+/// Defensively redacts query strings, Bearer tokens, the word after `oauth`, and Windows user
+/// profile paths.
 pub fn sanitize(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
+    let mut after_scheme = false;
     for word in raw.split_whitespace() {
         if !out.is_empty() {
             out.push(' ');
         }
         let lower = word.to_ascii_lowercase();
-        if lower.starts_with("bearer") || lower.contains("access_token=") || lower.contains("refresh_token=") || lower.contains("client_id=") {
+        // Lo que sigue a `oauth` o a `bearer` es el token.
+        let secret = after_scheme || lower.starts_with("bearer");
+        after_scheme = lower.starts_with("oauth") || lower.starts_with("bearer");
+        if secret || lower.contains("access_token=") || lower.contains("refresh_token=") || lower.contains("client_id=") {
             out.push_str("[REDACTED]");
         } else if let Some((head, _)) = word.split_once('?')
             && (lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("wss://") || lower.starts_with("rtmp"))
@@ -306,13 +311,12 @@ pub fn sanitize(raw: &str) -> String {
             out.push_str(head);
             out.push_str("?[REDACTED]");
         } else if let Some(idx) = lower.find("\\users\\") {
+            // El nombre se tapa igual aunque el texto termine ahí, sin barra.
             let after = &word[idx + 7..];
+            out.push_str(&word[..idx + 7]);
+            out.push_str("<user>");
             if let Some(slash) = after.find('\\') {
-                out.push_str(&word[..idx + 7]);
-                out.push_str("<user>");
                 out.push_str(&after[slash..]);
-            } else {
-                out.push_str(word);
             }
         } else {
             out.push_str(word);
@@ -360,6 +364,9 @@ mod tests {
         assert_eq!(sanitize("https://api.twitch.tv/ws?token=secret123"), "https://api.twitch.tv/ws?[REDACTED]");
         assert_eq!(sanitize("access_token=abc refresh_token=xyz"), "[REDACTED] [REDACTED]");
         assert_eq!(sanitize(r"C:\Users\Sebas\Videos\clip.mp4"), r"C:\Users\<user>\Videos\clip.mp4");
+        assert_eq!(sanitize(r"C:\Users\Sebas"), r"C:\Users\<user>");
+        assert_eq!(sanitize("oauth abc123"), "oauth [REDACTED]");
+        assert_eq!(sanitize("Bearer abc123"), "[REDACTED] [REDACTED]");
     }
 
     #[test]

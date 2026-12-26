@@ -1114,29 +1114,16 @@ fn portable(exe: &Path) -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-/// Where *Export Settings* first opens: the folder of a portable copy, where a `settings.json`
-/// makes it keep its settings there. `None` for an installed copy, which leaves it to the system.
-pub fn export_folder() -> Option<PathBuf> {
-    if !crate::update::installed() {
-        std::env::current_exe().ok()?.parent().map(Path::to_path_buf)
-    } else {
-        None
-    }
-}
-
 impl Config {
     pub fn load() -> Self {
         let Some(path) = path() else { return Self::default() };
         Self::load_from(path)
     }
 
-    /// Writes the settings in use to `target`, for a backup or another copy of Mirilla (as the
+    /// Writes the settings to `target`, for a backup or another copy of Mirilla (as the
     /// `settings.json` next to a portable `mirilla.exe`). A recording to repair stays with this
-    /// copy, unless `target` is its own settings file.
-    pub fn export_to(&mut self, target: &Path) -> std::io::Result<()> {
-        self.export_with_settings(target, path())
-    }
-
+    /// copy, unless `target` is its own settings file `settings`.
+    #[cfg(test)]
     fn export_with_settings(&mut self, target: &Path, settings: Option<&Path>) -> std::io::Result<()> {
         // A path alias (or a different spelling on Windows) may still reach the settings
         // in use. Exporting a recovery-free copy over that file would lose the repair path.
@@ -1733,36 +1720,6 @@ mod tests {
         assert_eq!(loaded.fps, Config::default().fps);
         assert_eq!(kept.unwrap(), br#"{"fps": 30, "output_dir": "D:\Videos}"#, "the user's file would be overwritten with the defaults");
         assert!(!replaced);
-    }
-
-    #[test]
-    fn exported_settings_next_to_the_executable_make_it_portable() {
-        let dir = std::env::temp_dir().join(format!("mirilla-portable-{}", std::process::id()));
-        let exe = dir.join("mirilla.exe");
-        fs::create_dir_all(&dir).unwrap();
-        let without = portable(&exe);
-        // Exported there: the same settings, without the recording this copy has to repair.
-        let mut config = Config { fps: 30, last_recording: Some(PathBuf::from("cut.mp4")), ..Config::default() };
-        let exported = config.export_to(&dir.join("settings.json"));
-        let found = portable(&exe);
-        let loaded = found.as_deref().map(Config::load_from);
-        fs::remove_dir_all(&dir).unwrap();
-        assert!(exported.is_ok());
-        assert_eq!(without, None);
-        assert_eq!(found, Some(dir.join("settings.json")));
-        let loaded = loaded.unwrap();
-        assert_eq!((loaded.fps, loaded.last_recording), (30, None));
-        assert_eq!(config.last_recording, Some(PathBuf::from("cut.mp4")), "taken from the copy in use");
-    }
-
-    #[test]
-    fn exporting_to_a_folder_that_cannot_be_written_says_so() {
-        let dir = std::env::temp_dir().join(format!("mirilla-export-{}", std::process::id()));
-        // A folder where the file should go: it cannot be replaced by a file.
-        fs::create_dir_all(dir.join("settings.json")).unwrap();
-        let exported = Config::default().export_to(&dir.join("settings.json"));
-        fs::remove_dir_all(&dir).unwrap();
-        assert!(exported.is_err());
     }
 
     #[test]

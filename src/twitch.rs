@@ -28,7 +28,7 @@ pub const ACTIVATE_URL: &str = "https://www.twitch.tv/activate";
 /// Mirilla's application at Twitch, registered as public: it has no secret, and this id is not one.
 /// Whoever publishes a version of their own registers another at <https://dev.twitch.tv/console/apps>.
 pub const CLIENT_ID: &str = "rmm20jp1wz7djsmkproxa35x9ki8jt";
-pub const SCOPES: &str = "user:read:chat moderator:read:followers";
+pub const SCOPES: &str = "user:read:chat moderator:read:followers channel:manage:broadcast";
 
 /// Max chat messages kept in memory for display.
 pub const MAX_CHAT_MESSAGES: usize = 150;
@@ -124,6 +124,12 @@ pub enum TwitchEvent {
     AuthCode { user_code: String, page: String },
     /// Signing in failed, with a text to show; the worker has ended.
     AuthError(String),
+    /// The category the channel has now; with no name when it has none. The worker has ended.
+    Category(Category),
+    /// The categories a search found. The worker has ended.
+    Found(Vec<Category>),
+    /// A category request failed, with a text to show; the worker has ended.
+    CategoryError(String),
 }
 
 /// How far connecting the account has got.
@@ -145,6 +151,11 @@ pub struct TwitchState {
     pub alerts: VecDeque<Alert>,
     pub connected: bool,
     pub sign_in: SignIn,
+    /// The channel's category, once asked for.
+    pub category: Option<Category>,
+    /// What the last search found.
+    pub found: Vec<Category>,
+    pub category_error: Option<String>,
 }
 
 impl TwitchState {
@@ -296,6 +307,30 @@ fn format_tier(raw: &str) -> String {
     }
 }
 
+/// A category with what Twitch sends: an id of digits and a name of up to 100 characters. `None`
+/// when it is not one, or when the channel has none (both fields empty).
+fn category_of(id: &str, name: &str) -> Option<Category> {
+    (!id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())).then(|| Category { id: id.to_owned(), name: name.chars().take(100).collect() })
+}
+
+/// One category of a search answer.
+fn read_category(val: &serde_json::Value) -> Option<Category> {
+    category_of(val.get("id")?.as_str()?, val.get("name")?.as_str()?)
+}
+
+/// The categories of a search answer, at most 20.
+fn read_categories(body: &str) -> Vec<Category> {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(body) else { return Vec::new() };
+    val.get("data").and_then(|d| d.as_array()).map(|data| data.iter().filter_map(read_category).take(20).collect()).unwrap_or_default()
+}
+
+/// The category of a channel answer, if the channel has one.
+fn read_channel_category(body: &str) -> Option<Category> {
+    let val: serde_json::Value = serde_json::from_str(body).ok()?;
+    let channel = val.get("data")?.as_array()?.first()?;
+    category_of(channel.get("game_id")?.as_str()?, channel.get("game_name")?.as_str()?)
+}
+
 fn percent_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
@@ -306,6 +341,24 @@ fn percent_encode(s: &str) -> String {
         }
     }
     out
+}
+
+/// A category (a game, or something else to stream) at Twitch.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Category {
+    pub id: String,
+    pub name: String,
+}
+
+/// What a category request asks of Twitch.
+#[derive(Clone, Debug)]
+pub enum CategoryAsk {
+    /// Which category the channel has now.
+    Current,
+    /// The categories whose name has this text in it.
+    Search(String),
+    /// To put the channel in this category.
+    Set(Category),
 }
 
 /// Handle to a background thread that talks to Twitch. Dropping it asks the thread to end.
@@ -330,6 +383,9 @@ pub struct TwitchConfig {
     pub user_id: String,
     pub access_token: String,
     pub refresh_token: String,
+    /// Whether the token allows changing the channel's category. An account connected before
+    /// Mirilla asked for it has to connect again to choose one.
+    pub can_set_category: bool,
 }
 
 impl TwitchConfig {
@@ -353,6 +409,7 @@ impl TwitchConfig {
         for field in [&mut self.login, &mut self.user_id, &mut self.access_token, &mut self.refresh_token] {
             field.clear();
         }
+        self.can_set_category = false;
     }
 }
 
@@ -375,6 +432,22 @@ impl TwitchWorker {
     /// Reads the chat and the alerts of the account in `cfg` until dropped.
     pub fn start_eventsub(cfg: TwitchConfig, ctx: eframe::egui::Context) -> Self {
         Self::start(ctx, move |link| Reader { cfg, link, seen: VecDeque::new(), checked: None, failures: 0 }.run())
+    }
+
+    /// One request about the channel's category, on a thread that ends with the answer. With a 401
+    /// and `may_renew` the token is renewed once and the request is made again; without it the chat
+    /// is the one that renews (the refresh token works once), and the answer says to try again.
+    pub fn start_category(cfg: TwitchConfig, may_renew: bool, ask: CategoryAsk, ctx: eframe::egui::Context) -> Self {
+        Self::start(ctx, move |link| {
+            let mut reader = Reader { cfg, link, seen: VecDeque::new(), checked: None, failures: 0 };
+            let event = match reader.category(&ask, may_renew) {
+                Ok(event) => event,
+                // Only the category is not known: the session goes on.
+                Err(Trouble::SignedOut) => TwitchEvent::CategoryError(tr!("Conectá la cuenta de Twitch de nuevo.", "Connect your Twitch account again.").to_owned()),
+                Err(Trouble::Passing(why)) => TwitchEvent::CategoryError(why),
+            };
+            reader.link.say(event);
+        })
     }
 
     /// Starts the OAuth 2.0 Device Code flow (opens the browser verification page automatically).
@@ -468,7 +541,7 @@ fn read_tokens(body: &str) -> TokenReply {
 /// Whose `access` token it is: login and user id. `None` when Twitch no longer accepts it.
 fn whose(access: &str) -> Result<Option<(String, String)>, String> {
     let bearer = format!("OAuth {access}");
-    let (code, body) = crate::platform::sys::http_request_json(VALIDATE_URL, false, &[("Authorization", &bearer)], None)?;
+    let (code, body) = crate::platform::sys::http_request_json(VALIDATE_URL, "GET", &[("Authorization", &bearer)], None)?;
     match code {
         200 => {
             let val: serde_json::Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
@@ -715,10 +788,50 @@ impl Reader {
     }
 
     fn ask(&self, subscription: &serde_json::Value) -> Result<u16, Trouble> {
+        self.request("POST", SUBSCRIPTIONS_URL, Some(&subscription.to_string())).map(|(code, _)| code)
+    }
+
+    /// One request to Helix, with the account's headers.
+    fn request(&self, method: &str, url: &str, json_body: Option<&str>) -> Result<(u16, String), Trouble> {
         let bearer = format!("Bearer {}", self.cfg.access_token);
         let headers = [("Client-Id", self.cfg.app_id()), ("Authorization", bearer.as_str())];
-        let reply = crate::platform::sys::http_request_json(SUBSCRIPTIONS_URL, true, &headers, Some(&subscription.to_string()));
-        reply.map(|(code, _)| code).map_err(Trouble::Passing)
+        crate::platform::sys::http_request_json(url, method, &headers, json_body).map_err(Trouble::Passing)
+    }
+
+    /// One category request, and what to tell the UI. After a `Set` it asks which category the
+    /// channel has now: Twitch answers 204 even for an id it does not know.
+    fn category(&mut self, ask: &CategoryAsk, may_renew: bool) -> Result<TwitchEvent, Trouble> {
+        let channels = format!("https://api.twitch.tv/helix/channels?broadcaster_id={}", percent_encode(self.cfg.user_id.trim()));
+        let (method, url, body) = match ask {
+            CategoryAsk::Current => ("GET", channels.clone(), None),
+            CategoryAsk::Search(text) => ("GET", format!("https://api.twitch.tv/helix/search/categories?query={}&first=20", percent_encode(text)), None),
+            CategoryAsk::Set(category) => ("PATCH", channels.clone(), Some(serde_json::json!({ "game_id": category.id }).to_string())),
+        };
+        let refused = || Trouble::Passing(tr!("Twitch no aceptó la sesión. Probá de nuevo.", "Twitch did not accept the session. Try again.").to_owned());
+        let (mut code, mut text) = self.request(method, &url, body.as_deref())?;
+        if code == 401 {
+            if !may_renew {
+                return Err(refused());
+            }
+            self.renew()?;
+            (code, text) = self.request(method, &url, body.as_deref())?;
+            if code == 401 {
+                return Err(refused());
+            }
+        }
+        if code != if matches!(ask, CategoryAsk::Set(_)) { 204 } else { 200 } {
+            return Err(Trouble::Passing(format!("HTTP {code}")));
+        }
+        if matches!(ask, CategoryAsk::Search(_)) {
+            return Ok(TwitchEvent::Found(read_categories(&text)));
+        }
+        if matches!(ask, CategoryAsk::Set(_)) {
+            (code, text) = self.request("GET", &channels, None)?;
+            if code != 200 {
+                return Err(Trouble::Passing(format!("HTTP {code}")));
+            }
+        }
+        Ok(TwitchEvent::Category(read_channel_category(&text).unwrap_or_default()))
     }
 
     /// Subscribes to everything. Without the chat there is nothing; an alert that Twitch refuses
@@ -996,5 +1109,29 @@ mod tests {
         assert_eq!(seen.len(), REMEMBERED);
         let waits: Vec<u64> = (1..8).map(|n| pause_after(n).as_secs()).collect();
         assert_eq!(waits, [1, 2, 5, 10, 30, 60, 60]);
+    }
+
+    #[test]
+    fn reads_the_categories_of_a_search_and_of_a_channel() {
+        let found = r#"{"data":[{"id":"51664","name":"VALORANT"},{"id":"123","name":"Just Chatting"}],"pagination":{}}"#;
+        assert_eq!(
+            read_categories(found),
+            [Category { id: "51664".into(), name: "VALORANT".into() }, Category { id: "123".into(), name: "Just Chatting".into() }]
+        );
+        // Basura, y lo que no es una categoría.
+        assert!(read_categories("<html>").is_empty());
+        assert!(read_categories(r#"{"data":[{"id":"12a","name":"x"},{"id":"7"},{"name":"y"}]}"#).is_empty());
+        // Un nombre largo se corta, y no hay más de 20 resultados.
+        let long = read_categories(&format!(r#"{{"data":[{{"id":"1","name":"{}"}}]}}"#, "a".repeat(150)));
+        assert_eq!(long[0].name.chars().count(), 100);
+        let many = read_categories(&format!(r#"{{"data":[{}]}}"#, vec![r#"{"id":"1","name":"x"}"#; 25].join(",")));
+        assert_eq!(many.len(), 20);
+
+        let channel = r#"{"data":[{"broadcaster_id":"1","game_id":"51664","game_name":"VALORANT"}]}"#;
+        assert_eq!(read_channel_category(channel), Some(Category { id: "51664".into(), name: "VALORANT".into() }));
+        let none = r#"{"data":[{"broadcaster_id":"1","game_id":"","game_name":""}]}"#;
+        assert_eq!(read_channel_category(none), None);
+        assert_eq!(read_channel_category(r#"{"data":[]}"#), None);
+        assert_eq!(read_channel_category("nada"), None);
     }
 }

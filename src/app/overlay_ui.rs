@@ -27,6 +27,8 @@ const CHAT_ZONE: f32 = 90.0;
 const CONTROLS: f32 = 142.0;
 const NOTICE: f32 = 40.0;
 const MESSAGE: f32 = 66.0;
+/// Lo que baja el chat cuando hay una alerta arriba.
+const ALERT_HEIGHT: f32 = 60.0;
 const MESSAGES: usize = 4;
 /// Segundos sin el puntero encima hasta que los controles se cierran solos.
 const IDLE: f64 = 5.0;
@@ -276,7 +278,9 @@ impl OverlayState {
         let room = if down { bottom - margin - strip.y - strip_size.y } else { strip.y - top - margin };
         let taken = px(GAP) + controls.map_or(0.0, |h| h + px(GAP)) + px(12.0);
         let fit = (((room - taken) / px(MESSAGE)).floor() as usize).clamp(1, MESSAGES);
-        let chat = (view.streaming && self.chat_open).then(|| px(MESSAGE * fit as f32 + 12.0));
+        // Con una alerta, lugar para un mensaje por lo menos: si no, no entra ninguno.
+        let alert = if view.current_alert.is_some() { ALERT_HEIGHT } else { 0.0 };
+        let chat = (view.streaming && self.chat_open).then(|| px((MESSAGE * fit as f32 + 12.0).max(MESSAGE + 12.0 + alert)));
 
         // Cada parte se alinea con el lado más cercano, sin salirse de la pantalla.
         let wanted = if self.place[0] > 0.5 { strip.x + strip_size.x - px(PANEL) } else { strip.x };
@@ -633,7 +637,7 @@ fn draw_chat(ui: &mut egui::Ui, view: &BarView<'_>, rect: Rect, k: f32, action: 
         paint_heart(ui.painter(), d.p(40.0, top + 26.0), 1.5 * k, LIVE);
         d.text((64.0, top + 16.0), Align2::LEFT_CENTER, title, FontId::proportional(14.0), TEXT_SECONDARY, 330.0);
         d.text((64.0, top + 35.0), Align2::LEFT_CENTER, &body, bold_font(17.0), TEXT, 330.0);
-        top += 60.0;
+        top += ALERT_HEIGHT;
     }
     let room = Rect::from_min_max(d.p(24.0, top), rect.max - vec2(24.0, 6.0) * k);
     if view.chat_messages.is_empty() && view.chat_missing {

@@ -178,6 +178,8 @@ pub struct InputShared {
     /// The filtered sound, for the monitor, while the channel is monitored.
     monitor: Mutex<VecDeque<f32>>,
     error: Mutex<Option<String>>,
+    /// The device the capture thread has open now; it follows the default one when it changes.
+    device_name: Mutex<Option<String>>,
     /// Only used by the capture thread; kept while noise suppression is on.
     denoiser: Mutex<Option<Denoiser>>,
     dsp: Mutex<ChannelDsp>,
@@ -202,6 +204,7 @@ impl InputShared {
             buffer: Mutex::new(VecDeque::with_capacity(MAX_BUFFERED)),
             monitor: Mutex::new(VecDeque::new()),
             error: Mutex::new(None),
+            device_name: Mutex::new(None),
             denoiser: Mutex::new(None),
             dsp: Mutex::new(ChannelDsp::default()),
             repaint,
@@ -248,6 +251,15 @@ impl InputShared {
     /// How much the compressor took off in the last block, in dB.
     pub fn gain_reduction_db(&self) -> f32 {
         f32::from_bits(self.gain_reduction.load(Ordering::Relaxed))
+    }
+
+    /// The device being captured from, when the platform says which one it opened.
+    pub fn device_name(&self) -> Option<String> {
+        self.device_name.lock().unwrap().clone()
+    }
+
+    pub(crate) fn set_device_name(&self, name: Option<String>) {
+        *self.device_name.lock().unwrap() = name;
     }
 
     pub fn error(&self) -> Option<String> {
@@ -417,6 +429,9 @@ impl Denoiser {
 /// Mixes the given inputs into 16-bit PCM following the recording clock, one stream per track.
 pub struct Mixer {
     stop: Arc<AtomicBool>,
+    /// What is being mixed now: a session swaps an input (a microphone changed while it runs)
+    /// without stopping the thread.
+    inputs: Arc<Mutex<Vec<Arc<InputShared>>>>,
     /// When a track's channels last added up to more than full scale.
     limited_at: Arc<Mutex<Option<Instant>>>,
     thread: Option<JoinHandle<()>>,
@@ -434,11 +449,12 @@ impl Mixer {
         mut sink: impl FnMut(Vec<Vec<u8>>) + Send + 'static,
     ) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
+        let inputs = Arc::new(Mutex::new(inputs));
         let limited_at: Arc<Mutex<Option<Instant>>> = Arc::default();
         let thread = thread::Builder::new()
             .name("audio-mixer".into())
             .spawn({
-                let (stop, limited_at) = (stop.clone(), limited_at.clone());
+                let (stop, limited_at, inputs) = (stop.clone(), limited_at.clone(), inputs.clone());
                 move || {
                     while !ready.load(Ordering::Acquire) {
                         if stop.load(Ordering::Relaxed) {
@@ -446,10 +462,10 @@ impl Mixer {
                         }
                         thread::sleep(Duration::from_millis(2));
                     }
-                    let clear = || inputs.iter().for_each(|i| i.buffer.lock().unwrap().clear());
-                    clear();
+                    let mut current = inputs.lock().unwrap().clone();
+                    current.iter().for_each(|i| i.buffer.lock().unwrap().clear());
                     let mut produced: u64 = 0;
-                    let mut state = MixState::new(inputs.len(), tracks);
+                    let mut state = MixState::new(current.len(), tracks);
                     while !stop.load(Ordering::Relaxed) {
                         thread::sleep(Duration::from_millis(10));
                         let due = (clock.elapsed().as_secs_f64() * SAMPLE_RATE as f64) as u64;
@@ -458,7 +474,14 @@ impl Mixer {
                             continue;
                         }
                         produced += frames as u64;
-                        mix_block(&inputs, frames * CHANNELS, &mut state);
+                        // The lock is dropped before mixing: a session swapping an input waits
+                        // for this block at most.
+                        let now = inputs.lock().unwrap().clone();
+                        if now.len() != current.len() || !now.iter().zip(&current).all(|(a, b)| Arc::ptr_eq(a, b)) {
+                            state.follow(&current, &now);
+                            current = now;
+                        }
+                        mix_block(&current, frames * CHANNELS, &mut state);
                         let mut blocks = Vec::with_capacity(state.outs.len());
                         let mut limited = false;
                         for (out, limiter) in state.outs.iter_mut().zip(&mut state.limiters) {
@@ -473,7 +496,19 @@ impl Mixer {
                 }
             })
             .expect("spawn mixer thread");
-        Self { stop, limited_at, thread: Some(thread) }
+        Self { stop, inputs, limited_at, thread: Some(thread) }
+    }
+
+    /// Replaces what is mixed, without stopping. An input that was not there has its buffer
+    /// emptied: what it gathered before would be played late. The ones that stay keep theirs.
+    pub fn set_inputs(&self, inputs: Vec<Arc<InputShared>>) {
+        let mut current = self.inputs.lock().unwrap();
+        for input in &inputs {
+            if !current.iter().any(|old| Arc::ptr_eq(old, input)) {
+                input.buffer.lock().unwrap().clear();
+            }
+        }
+        *current = inputs;
     }
 
     /// Whether the inputs went over full scale in the last moments, so the limiter is lowering
@@ -569,6 +604,18 @@ struct MixState {
 }
 
 impl MixState {
+    /// Follows the inputs changing: what is kept of each one that stays (`Arc::ptr_eq`) goes
+    /// with it, the others start afresh. Tracks and limiters do not change.
+    fn follow(&mut self, before: &[Arc<InputShared>], now: &[Arc<InputShared>]) {
+        let kept = |input: &Arc<InputShared>| before.iter().position(|old| Arc::ptr_eq(old, input));
+        let (backlogs, delays, duckers) = (std::mem::take(&mut self.backlogs), std::mem::take(&mut self.delays), std::mem::take(&mut self.duckers));
+        self.backlogs = now.iter().map(|i| kept(i).map_or_else(Backlog::default, |n| backlogs[n].clone())).collect();
+        self.delays = now.iter().map(|i| kept(i).map_or_else(DelayLine::default, |n| delays[n].clone())).collect();
+        self.duckers = now.iter().map(|i| kept(i).map_or_else(Ducker::default, |n| duckers[n].clone())).collect();
+        // The block taken from an input does not outlive it.
+        self.blocks = vec![Vec::new(); now.len()];
+    }
+
     fn new(inputs: usize, tracks: Vec<usize>) -> Self {
         let tracks = if tracks.is_empty() { vec![0] } else { tracks };
         Self {
@@ -814,6 +861,22 @@ mod tests {
         let mut state = MixState::new(2, vec![0]);
         assert_eq!(mix_one(&[a.clone(), b], 4, &mut state), vec![0.6, 0.6, 0.1, 0.1]);
         assert!(a.buffer.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_input_swapped_while_mixing_is_heard_and_the_others_go_on() {
+        let desktop = input_with(&[0.1, 0.1], 1.0);
+        let mic = input_with(&[0.2, 0.2], 1.0);
+        let other_mic = input_with(&[0.4, 0.4], 1.0);
+        let mut state = MixState::new(2, vec![0]);
+        let before = [desktop.clone(), mic];
+        assert_eq!(mix_one(&before, 2, &mut state), vec![0.3, 0.3]);
+        // Another microphone takes the first one's place mid-session: the new one is heard and
+        // desktop audio goes on with the state it had.
+        let now = [desktop.clone(), other_mic];
+        state.follow(&before, &now);
+        desktop.buffer.lock().unwrap().extend([0.1, 0.1]);
+        assert_eq!(mix_one(&now, 2, &mut state), vec![0.5, 0.5]);
     }
 
     /// A 50 Hz tone: low sounds are where a limiter's gain would wobble from cycle to cycle.

@@ -52,8 +52,9 @@ después **Ejecutar de todas formas**.
 - **Graba** en MP4 con H.264, HEVC o AV1, hasta 120 fps. Si se corta la luz, al volver a abrirla repara la última grabación.
 - **Repetición instantánea:** guarda los últimos segundos de lo que acaba de pasar.
 - **Escenas y fuentes:** pantalla, ventana o juego, cámara (con fondo verde), imágenes, texto y alertas de Twitch.
-- **Audio:** la PC, el micrófono y hasta 8 programas por separado, con reducción de ruido, compresor y varias pistas.
-- **Chat y alertas de Twitch** en la ventanita, sin abrir un navegador.
+- **Audio:** la PC, el micrófono y hasta 8 programas por separado, con reducción de ruido,
+  ecualizador, compresor y varias pistas.
+- **Chat y alertas de Twitch** en la ventanita, sin abrir un navegador. También se elige la categoría del canal.
 - **Probar mi PC:** mira tu placa y la subida que le digas, y te recomienda una calidad.
 
 Está en español e inglés.
