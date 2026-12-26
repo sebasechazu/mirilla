@@ -36,7 +36,7 @@ use windows_capture::window::Window;
 use super::compositor::{PreviewRead, Stage};
 use super::duplication::{Duplication, OnFrame, Screen, device_for};
 use super::encoder::{Encoder, EncoderSettings, Outputs};
-use crate::camera::{CameraFrame, Place};
+use crate::camera::CameraFrame;
 use crate::media::Clock;
 use crate::capture::{AudioApp, CanvasSetup, PREVIEW_DEFAULT_WIDTH, PreviewFrame, RecordConfig, SessionOptions, Source, SourceId};
 use crate::i18n::tr;
@@ -888,13 +888,6 @@ impl Session {
                 stage.start_fade(duration);
             }
             stage.set_composition(composition.on_canvas(stage.size));
-        }
-    }
-
-    /// Moves the webcam (dragged on the preview).
-    pub fn set_webcam_place(&self, place: Place) {
-        if let Some(stage) = self.shared.stage.lock().unwrap().clone() {
-            stage.set_webcam_place(place);
         }
     }
 

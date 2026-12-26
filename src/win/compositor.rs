@@ -418,16 +418,6 @@ impl Compositor {
         Ok(())
     }
 
-    /// Moves the webcam (dragged on the preview), before the next composition says so.
-    pub fn set_webcam_place(&mut self, place: crate::camera::Place) {
-        for l in &mut self.composition.layers {
-            if l.content == Content::Camera && matches!(l.frame, crate::scene::Frame::Webcam(_)) {
-                l.frame = crate::scene::Frame::Webcam(place);
-                self.dirty = true;
-            }
-        }
-    }
-
     /// Keeps the canvas as it is now, to fade from it to what is drawn next over `duration`.
     pub fn start_fade(&mut self, duration: Duration) -> Result<()> {
         if self.previous.as_ref().is_none_or(|p| p.size != self.canvas.size) {
@@ -889,11 +879,6 @@ impl Stage {
 
     pub fn set_composition(&self, composition: Composition) {
         let _ = self.lock().set_composition(composition);
-        self.changed();
-    }
-
-    pub fn set_webcam_place(&self, place: crate::camera::Place) {
-        self.lock().set_webcam_place(place);
         self.changed();
     }
 

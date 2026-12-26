@@ -275,7 +275,7 @@ impl App {
             if let Some(frame) = camera.shared.latest.lock().unwrap().clone() {
                 shared.push_camera(&frame);
             }
-            *camera.shared.sink.lock().unwrap() = Some(Box::new(move |frame: &CameraFrame| shared.push_camera(frame)));
+            *camera.shared.sink.lock().unwrap() = Some(Box::new(move |frame: &camera::CameraFrame| shared.push_camera(frame)));
         }
     }
 
