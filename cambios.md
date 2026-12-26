@@ -15,6 +15,7 @@ Estados: **decidido** y **por definir**.
 | 26/12/2026 | Repasar los Ajustes y el menú «⋯», y dejar solo lo que se usa («Abrir la carpeta de grabaciones» se queda). Pendiente sacar las opciones repetidas («Grabar también al transmitir» de Ajustes y «Vista previa» del menú «⋯» y clic derecho) después de unir `revision` | Decidido |
 | 26/12/2026 | Mandar la transmisión a Twitch cifrada (RTMPS). Hoy la clave viaja sin cifrar. Hay que probarlo con una cuenta antes de cambiarlo | Por definir |
 | 26/12/2026 | Revisión de código y lotes 0–7 de correcciones/limpieza en `origin/revision` (`e1e70dc`): falta revisar y unir a `main` | Decidido |
+| 26/12/2026 | Unificar alertas, avisos y errores en una píldora del header con desplegable flotante (en lugar de apilar `warnings()` y mezclar `status` debajo de la vista previa en `src/app/main_ui.rs`), para no romper ni empujar contenedores. Prototipado en `docs/maqueta.html`; implementar en Rust después de unir `revision` | Decidido |
 
 ## Mejoras
 
@@ -30,10 +31,11 @@ Estados: **decidido** y **por definir**.
 | --- | --- | --- |
 | 24/12/2026 | Más adelante, quizás, un sonido pequeño cuando entra un mensaje. No debería salir en la grabación ni en la transmisión | Por definir |
 | 25/12/2026 | Soporte para Stream Deck (investigación completa abajo, antes en `docs/streamdeck.md` de `origin/stream-deck`) | Por definir |
-| 26/12/2026 | Rediseñar la parte derecha de la pantalla grande (escenas, fuentes y audio) para que se vea más ordenada y linda, con cada parte bien separada. Hoy Fuentes y Audio parecen una sola cosa. Queda en el mismo lugar: el diseño general está bien. Primero, verlo en la maqueta | Por definir |
-| 26/12/2026 | Escenas: al agregar varias, los botones pasan a más de un renglón y empujan lo de abajo. Que sumar escenas no agrande esa parte ni se encime con el resto | Por definir |
-| 26/12/2026 | Fuentes: sacar las palabras «Se ve» de al lado de cada casilla. Con la casilla alcanza | Por definir |
-| 26/12/2026 | Fuentes: donde aparecen la cámara y la pantalla no se ve como una lista. Falta confirmar qué se espera ver ahí | Por definir |
+| 26/12/2026 | Rediseñar la pantalla grande en 16:9 (`docs/maqueta.html`): tarjetas separadas para `ESCENA`, `FUENTES`, `AUDIO` y `DESTINOS/CALIDAD/ACCIONES`; `Grabar también` junto a `Solo grabar`; píldora de avisos/errores con panel flotante en el header. Listo en la maqueta; pasar a Rust después de unir `revision` | Decidido |
+| 26/12/2026 | Escenas: una sola fila de altura fija con scroll horizontal (`46px` en la maqueta), para que sumar escenas no empuje `FUENTES` ni `AUDIO` | Decidido |
+| 26/12/2026 | Fuentes: sacar «Se ve» de al lado de cada casilla, mostrar ícono por tipo y acento amarillo en la seleccionada, en contenedor de lista oscuro | Decidido |
+| 26/12/2026 | Fuentes: sacar el slider «Tamaño» de debajo de la lista (ya se ajusta desde la vista previa y en las propiedades de la fuente), para darle más alto a la lista | Decidido |
+| 26/12/2026 | Audio: en su propia tarjeta con alto acotado, scroll interno y el menú «+» abriendo hacia arriba para no cortarse | Decidido |
 
 ### Investigación: Mirilla y Stream Deck (25/12/2026)
 

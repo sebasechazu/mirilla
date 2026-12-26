@@ -64,7 +64,7 @@ select{font:inherit;font-size:16px;min-height:44px;flex:1;min-width:0;padding:8p
 .escenas+.fila{margin-top:8px}
 #pestanas{display:contents}#pestanas button,.nombre{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nombre{font:inherit;font-size:16px;font-weight:600;width:150px;min-height:44px;padding:8px 16px;border-radius:22px;border:1px solid var(--sol);background:var(--fondo);color:var(--tinta)}
-#fuentes{position:relative;max-height:268px;overflow-y:auto;padding:4px;margin:-4px -4px 0}
+#fuentes{position:relative;max-height:268px;overflow-y:auto;padding:2px;margin:0}
 .fuente{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .primera{width:100%;min-height:96px;border:2px dashed #4f7d7f;border-radius:12px;color:var(--suave)}
 .con-menu{position:relative}
@@ -97,7 +97,103 @@ progress[hidden]{display:none}progress::-webkit-progress-bar{background:#1d454b}
 input:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:2px}
 footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}footer a{color:var(--suave)}
 .partes>div+div{border-top:1px solid #2f5a60;margin-top:14px;padding-top:14px}
-@media(min-width:900px){.partes>div+div{border:0;margin:0;padding:0}.grande{padding:20px}.partes{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(290px,1fr);gap:28px}.banda{padding:32px 40px}h2{font-size:27px}}
+@media(min-width:900px){
+  .partes>div+div{border:0;margin:0;padding:0}
+  .banda{padding:14px 16px}
+  .banda>*{max-width:none}
+  .grande{width:1280px;height:720px;margin:0 auto;padding:14px 18px;display:flex;flex-direction:column;overflow:hidden}
+  .grande header{position:relative;margin-bottom:8px;z-index:20}
+  .avisos-wrap{position:relative;margin-left:auto;margin-right:auto}
+  .avisos-pildora{display:inline-flex;align-items:center;gap:7px;min-height:30px;padding:2px 12px;border-radius:999px;font-size:13px;font-weight:700;border:1px solid #ffd35c88;background:#3a2f12;color:var(--sol);cursor:pointer;line-height:1}
+  .avisos-pildora:hover{background:#4a3c16}
+  .avisos-pildora[data-nivel=error]{border-color:#e5484daa;background:#44181b;color:#ffd5d7}
+  .avisos-pildora[data-nivel=error]:hover{background:#551e22}
+  .avisos-pildora[hidden]{display:none}
+  .avisos-pildora .punto-aviso{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
+  .avisos-panel{position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);width:420px;max-height:280px;overflow-y:auto;background:#0d2b30;border:1px solid var(--sol);border-radius:12px;box-shadow:0 12px 32px #000a;padding:8px;z-index:30}
+  .avisos-panel[hidden]{display:none}
+  .avisos-panel-cab{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 8px;border-bottom:1px solid #1e464c;margin-bottom:6px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--suave)}
+  .avisos-panel-cab button{min-height:26px;padding:2px 10px;font-size:12px;border-radius:999px;border-color:#2e6068}
+  .aviso-item{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-radius:8px;background:#081c20;border-left:3px solid var(--sol);font-size:13px;line-height:1.35;color:var(--tinta)}
+  .aviso-item+.aviso-item{margin-top:6px}
+  .aviso-item[data-nivel=error]{border-left-color:var(--rojo)}
+  .aviso-item .aviso-tag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--sol);display:block;margin-bottom:2px}
+  .aviso-item[data-nivel=error] .aviso-tag{color:#ff8a8e}
+  .aviso-item .aviso-texto{flex:1;min-width:0}
+  .aviso-item .aviso-cerrar{flex:none;width:24px;height:24px;min-height:24px;padding:0;border:0;border-radius:6px;color:var(--suave);font-size:15px;line-height:1}
+  .aviso-item .aviso-cerrar:hover{background:#1a4147;color:var(--tinta)}
+  .solo{margin-left:0}
+  .partes{display:grid;grid-template-columns:minmax(0,1.46fr) minmax(356px,1fr);gap:20px;flex:1 1 0;min-height:0}
+  .partes>div{min-height:0;overflow-y:auto;overflow-x:hidden}
+  .partes>div:first-child{display:flex;flex-direction:column}
+  .partes>div:first-child .ayuda{margin:4px 0 8px;min-height:18px;font-size:13px;line-height:1.3;color:var(--suave)}
+  .salida-card{background:#0d2b30;border:1px solid #224c52;border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:10px;margin-top:auto}
+  .partes>div:first-child #salir{margin:0;padding:0;border:0;display:flex;flex-direction:column;gap:6px}
+  .salida-grid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:end}
+  .salida-grupo{display:flex;flex-direction:column;gap:5px;min-width:0}
+  .salida-grupo+.salida-grupo{border-left:1px solid #1e464c;padding-left:14px}
+  .salida-grupo h3{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--suave);margin:0}
+  .salida-destinos{display:flex;gap:14px;align-items:center;min-height:36px}
+  .partes>div:first-child #salir label{min-height:34px;font-size:14px;gap:7px}
+  .salida-calidad{display:flex;gap:8px;align-items:center}
+  .salida-calidad select{min-height:36px;font-size:14px;padding:4px 10px;border-radius:8px;border-color:#2e6068;background:#092125}
+  .salida-calidad #probar{min-height:36px;font-size:13px;font-weight:600;padding:4px 12px;border-radius:8px;border-color:#2e6068;background:#10343a;white-space:nowrap}
+  .salida-calidad #probar:hover{border-color:var(--sol)}
+  .partes>div:first-child .accion-bar{display:flex;align-items:center;gap:10px;margin:0;padding-top:10px;border-top:1px solid #1e464c}
+  .partes>div:first-child .accion-bar .empezar{flex:1 1 auto;min-height:42px;font-size:16px;border-radius:10px}
+  .partes>div:first-child .accion-bar .grabar{min-height:42px;font-size:14px;padding:6px 14px;border-radius:10px;border-color:#2e6068;background:#092125;white-space:nowrap}
+  .partes>div:first-child .accion-bar .grabar:hover{border-color:var(--sol)}
+  .partes>div:first-child .accion-bar .volver{flex:1 1 auto;min-height:42px;font-size:15px;border-radius:10px}
+  .grabar-junto{font-size:13px;color:var(--suave);min-height:34px;gap:6px;padding:0 2px;flex:none}
+  .grabar-junto input[type=checkbox]{width:18px;height:18px}
+  [data-momento=vivo] .grabar-junto{display:none}
+  .salida-card #avance{margin:2px 0 0}
+  .salida-card #subida{margin:2px 0 0;font-size:13px}
+  .preparar{min-height:0}
+  /* Columna derecha rediseñada: tres tarjetas bien separadas y resistentes al overflow. */
+  .derecha{display:flex;flex-direction:column;gap:10px;overflow:hidden!important;padding-right:0}
+  .grande .tarjeta{background:#0d2b30;border:1px solid #224c52;border-radius:12px;padding:8px 12px;margin:0;display:flex;flex-direction:column;min-height:0}
+  .grande .tarjeta+.tarjeta{border-top:1px solid #224c52;margin-top:0;padding-top:8px}
+  .tarjeta .titulo{margin:0 0 6px;gap:6px;min-height:32px;flex:none}
+  .tarjeta .titulo h3{font-size:15px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:var(--suave);margin:0 4px 0 0}
+  .tarjeta .icono{width:34px;height:34px;border-radius:9px;color:var(--suave)}
+  .tarjeta .icono svg{width:18px;height:18px}
+  .tarjeta .icono:hover{background:#1a4147;color:var(--tinta)}
+  .tarjeta .icono.mas{border-color:#35676e;background:#10343a;color:var(--tinta)}
+  .tarjeta .icono.mas:hover{border-color:var(--sol)}
+  .tarjeta .fila{min-height:36px;gap:8px}
+  .tarjeta .fila>span:first-child{flex:0 0 74px;font-size:14px;color:var(--suave)}
+  .tarjeta select{min-height:34px;font-size:14px;padding:4px 10px;border-radius:8px;border-color:#2e6068;background:#092125}
+  .tarjeta input[type=range]{height:30px}
+  .tarjeta-escena{flex:0 0 auto}
+  .tarjeta-escena .escenas{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;height:46px;max-height:46px;align-items:flex-start;gap:6px;padding:2px 2px 0;margin:0;scrollbar-width:thin;scrollbar-color:#2d5d64 transparent}
+  .tarjeta-escena #pestanas button,.tarjeta-escena .nombre{flex:none;min-height:34px;font-size:14px;padding:4px 14px;border-radius:999px;border-color:#2e6068;background:#0a2428}
+  .tarjeta-escena #pestanas button[aria-pressed=true]{background:var(--sol);border-color:var(--sol);color:#14221b;font-weight:700}
+  .tarjeta-escena .escenas+.fila{margin-top:4px}
+  .tarjeta-escena .escenas .icono.mas{width:34px;height:34px;border-radius:999px}
+  .tarjeta-fuentes{flex:1 1 0;min-height:0}
+  .tarjeta-fuentes .con-menu{display:flex;flex-direction:column;flex:1 1 0;min-height:0}
+  .tarjeta-fuentes #fuentes{flex:1 1 0;min-height:0;max-height:none;overflow-y:auto;background:#081c20;border:1px solid #1c4147;border-radius:10px;padding:0;margin:0;scrollbar-width:thin;scrollbar-color:#2d5d64 transparent}
+  .tarjeta-fuentes #fuentes .fila{min-height:36px;padding:0 10px 0 4px;gap:6px;border-bottom:1px solid #123136;transition:background .12s}
+  .tarjeta-fuentes #fuentes .fila:last-child{border-bottom:0}
+  .tarjeta-fuentes #fuentes .fila[data-oculta=true] .fuente{opacity:.52}
+  .tarjeta-fuentes #fuentes .fila:has(.fuente[aria-pressed=true]){background:#163b41;box-shadow:inset 3px 0 0 var(--sol)}
+  .tarjeta-fuentes #fuentes .fila:hover:not(:has(.fuente[aria-pressed=true])){background:#0f2e33}
+  .tarjeta-fuentes #fuentes .fuente{display:flex;align-items:center;gap:8px;min-height:34px;padding:2px 8px;border:0;border-radius:6px;background:transparent!important;font-size:15px;color:var(--tinta)}
+  .tarjeta-fuentes #fuentes .fuente[aria-pressed=true]{font-weight:600}
+  .tarjeta-fuentes #fuentes .fuente svg{width:16px;height:16px;flex:none;fill:none;stroke:var(--suave);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .tarjeta-fuentes #fuentes .fuente[aria-pressed=true] svg{stroke:var(--sol)}
+  .tarjeta-fuentes #fuentes .fuente span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tarjeta-fuentes #fuentes label{min-height:34px;padding:0 2px;gap:0}
+  .tarjeta-fuentes #fuentes input[type=checkbox]{width:18px;height:18px;cursor:pointer}
+  .tarjeta-audio{flex:0 0 auto;max-height:34%;min-height:0}
+  .audio-lista{overflow-y:auto;overflow-x:hidden;min-height:0;padding-right:2px;scrollbar-width:thin;scrollbar-color:#2d5d64 transparent}
+  .audio-lista #mic{min-height:30px;padding:2px 12px;font-size:13px;border-radius:999px;border-color:#2e6068}
+  .audio-lista .fila+.fila{margin-top:2px}
+  .tarjeta .menu{top:38px;z-index:10}
+  .tarjeta-audio .menu{top:auto;bottom:38px;left:auto;right:0}
+  h2{font-size:27px}
+}
 </style>
 </head>
 <body data-momento="preparar">
@@ -141,7 +237,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   <div class="lugar" id="lugar">
     <div class="banda preparar">
       <div class="grande" id="grande" tabindex="-1">
-        <header><h1><img src="images/mirilla-icono.svg" width="30" height="30" alt=""><span data-nombre=""></span></h1><span class="aire" id="aire" hidden></span><span class="solo">Solo la ves vos</span><button type="button" class="icono" id="abrir-ajustes" aria-label="Ajustes" title="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4l.6 2.6 1.8 1 2.5-.8 2 3.4-1.9 1.8v2l1.9 1.8-2 3.4-2.5-.8-1.8 1L14 21h-4l-.6-2.6-1.8-1-2.5.8-2-3.4L5 13v-2L3.1 9.2l2-3.4 2.5.8 1.8-1z"/><circle cx="12" cy="12" r="3"/></svg></button></header>
+        <header><h1><img src="images/mirilla-icono.svg" width="30" height="30" alt=""><span data-nombre=""></span></h1><span class="aire" id="aire" hidden></span><div class="avisos-wrap"><button type="button" class="avisos-pildora" id="avisos-pildora" aria-expanded="false" aria-controls="avisos-panel"><span class="punto-aviso" aria-hidden="true"></span><span id="avisos-resumen"></span></button><div class="avisos-panel" id="avisos-panel" role="region" aria-label="Avisos y errores" hidden><div class="avisos-panel-cab"><span>Avisos y errores</span><button type="button" id="avisos-limpiar">Descartar todo</button></div><div id="avisos-lista"></div></div></div><span class="solo">Solo la ves vos</span><button type="button" class="icono" id="abrir-ajustes" aria-label="Ajustes" title="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4l.6 2.6 1.8 1 2.5-.8 2 3.4-1.9 1.8v2l1.9 1.8-2 3.4-2.5-.8-1.8 1L14 21h-4l-.6-2.6-1.8-1-2.5.8-2-3.4L5 13v-2L3.1 9.2l2-3.4 2.5.8 1.8-1z"/><circle cx="12" cy="12" r="3"/></svg></button></header>
         <div class="partes">
           <div>
             <svg class="previa" id="previa" viewBox="0 0 1920 1080" role="group" aria-label="Vista previa de lo que se transmite">
@@ -149,46 +245,59 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
               <rect class="mover" id="mover" tabindex="0" role="button" fill="#fff" fill-opacity="0" stroke="#ffd35c" stroke-width="8" stroke-dasharray="26 14"/>
             </svg>
             <p class="ayuda" id="ayuda"></p>
-            <div class="accion">
-              <button type="button" class="empezar" id="empezar">Empezar a transmitir</button>
-              <button type="button" class="grabar" id="solo">Solo grabar</button>
-              <button type="button" class="volver" id="volver" hidden>Volver a la ventanita</button>
-              <button type="button" id="terminar" hidden>Terminar</button>
-            </div>
-            <section id="salir">
-              <h3>A dónde transmitís</h3>
-              <div class="accion" style="margin:0 0 4px;gap:4px 24px">
-                <label><input type="checkbox" id="d-Twitch" checked> Twitch</label>
-                <label><input type="checkbox" id="d-YouTube" checked> YouTube</label>
-                <label><input type="checkbox" id="grabar" checked> Grabar también</label>
+            <div class="salida-card">
+              <section id="salir">
+                <div class="salida-grid">
+                  <div class="salida-grupo">
+                    <h3>Destinos</h3>
+                    <div class="salida-destinos">
+                      <label><input type="checkbox" id="d-Twitch" checked> Twitch</label>
+                      <label><input type="checkbox" id="d-YouTube" checked> YouTube</label>
+                    </div>
+                  </div>
+                  <div class="salida-grupo">
+                    <h3><label for="calidad">Calidad</label></h3>
+                    <div class="salida-calidad">
+                      <select id="calidad"><option>1080p a 60 fps</option><option>1080p a 30 fps</option><option>720p a 60 fps</option><option>720p a 30 fps</option></select>
+                      <button type="button" id="probar">Probar mi PC</button>
+                    </div>
+                  </div>
+                </div>
+                <progress id="avance" max="100" value="0" aria-label="Probando la PC" hidden></progress>
+                <p id="subida" role="status" hidden></p>
+              </section>
+              <div class="accion-bar">
+                <button type="button" class="empezar" id="empezar">Empezar a transmitir</button>
+                <label class="grabar-junto" title="Graba también un archivo MP4 local mientras transmitís"><input type="checkbox" id="grabar" checked> Grabar también</label>
+                <button type="button" class="grabar" id="solo">Solo grabar</button>
+                <button type="button" class="volver" id="volver" hidden>Volver a la ventanita</button>
+                <button type="button" id="terminar" hidden>Terminar</button>
               </div>
-              <div class="fila calidad"><span><label for="calidad">Calidad</label></span><select id="calidad"><option>1080p a 60 fps</option><option>1080p a 30 fps</option><option>720p a 60 fps</option><option>720p a 30 fps</option></select><button type="button" id="probar">Probar mi PC</button></div>
-              <progress id="avance" max="100" value="0" aria-label="Probando la PC" hidden></progress>
-              <p id="subida" role="status" hidden></p>
-            </section>
+            </div>
           </div>
-          <div>
-            <section>
+          <div class="derecha">
+            <section class="tarjeta tarjeta-escena">
               <div class="titulo"><h3>Escena</h3><span class="hueco"></span><button type="button" class="icono" id="e-nombre" aria-label="Cambiar el nombre de la escena" title="Cambiar el nombre de la escena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg></button><button type="button" class="icono" id="e-quitar" aria-label="Quitar la escena" title="Quitar la escena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>
               <div class="escenas" id="escenas"><div id="pestanas"></div><button type="button" class="icono mas" id="e-mas" aria-label="Agregar una escena" title="Agregar una escena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
               <div class="fila"><span><label for="transicion">Transición</label></span><select id="transicion"><option value="0">Corte</option><option value="150">Fundido 150 ms</option><option value="250" selected>Fundido 250 ms</option><option value="500">Fundido 500 ms</option><option value="1000">Fundido 1000 ms</option></select></div>
             </section>
-            <section>
+            <section class="tarjeta tarjeta-fuentes">
               <div class="con-menu">
                 <div class="titulo"><h3>Fuentes</h3><button type="button" class="icono mas" id="f-mas" aria-label="Agregar una fuente" title="Agregar una fuente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span class="hueco"></span><button type="button" class="icono" id="f-subir" aria-label="Subir la fuente" title="Subir la fuente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6l6 6"/></svg></button><button type="button" class="icono" id="f-bajar" aria-label="Bajar la fuente" title="Bajar la fuente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6l6-6"/></svg></button><button type="button" class="icono" id="f-quitar" aria-label="Quitar la fuente" title="Quitar la fuente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>
                 <div class="menu" id="menu" role="menu" aria-label="Agregar una fuente" hidden></div>
                 <div id="fuentes"></div>
               </div>
-              <div class="fila"><span><label for="tamano">Tamaño</label></span><input type="range" id="tamano" min="25" max="300"></div>
             </section>
-            <section>
+            <section class="tarjeta tarjeta-audio">
               <div class="con-menu">
-                <div class="titulo"><h3>Audio</h3><button type="button" class="icono mas" id="s-mas" aria-label="Agregar el audio de un programa" title="Agregar el audio de un programa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
+                <div class="titulo"><h3>Audio</h3><span class="hueco"></span><button type="button" class="icono mas" id="s-mas" aria-label="Agregar el audio de un programa" title="Agregar el audio de un programa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
                 <div class="menu" id="menu-audio" role="menu" aria-label="Agregar el audio de un programa" hidden></div>
               </div>
-              <div class="fila"><span><label for="v-juego">Juego</label></span><input type="range" id="v-juego" value="65"></div>
-              <div class="fila"><span><label for="v-mic">Micrófono</label></span><input type="range" id="v-mic" value="80"><button type="button" id="mic" aria-pressed="false">Silenciar</button></div>
-              <div id="programas"></div>
+              <div class="audio-lista">
+                <div class="fila"><span><label for="v-juego">Juego</label></span><input type="range" id="v-juego" value="65"></div>
+                <div class="fila"><span><label for="v-mic">Micrófono</label></span><input type="range" id="v-mic" value="80"><button type="button" id="mic" aria-pressed="false">Silenciar</button></div>
+                <div id="programas"></div>
+              </div>
             </section>
           </div>
         </div>
@@ -518,17 +627,28 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     if (cambio) asomar($("escenas"), pestanas.get(actual.id));
     permitir("e-quitar", escenas.length > 1); permitir("e-mas", escenas.length < LIMITE.escenas);
   };
+  // Íconos compactos por tipo de fuente para que la lista se lea de un vistazo.
+  const ICONOS_FUENTE = {
+    juego: '<rect x="3" y="7" width="18" height="10" rx="4"/><path d="M7 12h4M9 10v4M15.5 11.5h.01M17.5 13h.01"/>',
+    pantalla: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+    camara: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',
+    imagen: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.6"/><path d="M21 16l-5-5-6 6-2-2-5 5"/>',
+    texto: '<path d="M5 6h14M12 6v13M8 19h8"/>',
+    alertas: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21a2 2 0 0 0 4 0"/>',
+  };
   const dibujarFuentes = () => {
     const firma = actual.id + ":" + actual.fuentes.map(f => f.id).join(), f = elegida(), donde = actual.fuentes.indexOf(f), cambio = firma !== firmaFuentes;
     if (cambio) {
       firmaFuentes = firma;
       $("fuentes").replaceChildren(...actual.fuentes.map(f => {
         const fila = nuevo("div", { className: "fila" }), etiqueta = nuevo("label"), marca = nuevo("input", { type: "checkbox" });
-        const boton = nuevo("button", { type: "button", className: "fuente", textContent: f.nombre, title: f.nombre });
-        fila.dataset.id = f.id; marca.setAttribute("aria-label", "Se ve: " + f.nombre);
+        const boton = nuevo("button", { type: "button", className: "fuente", title: f.nombre });
+        boton.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONOS_FUENTE[f.tipo] || ICONOS_FUENTE.pantalla}</svg><span></span>`;
+        boton.querySelector("span").textContent = f.nombre;
+        fila.dataset.id = f.id; marca.setAttribute("aria-label", "Se ve: " + f.nombre); marca.title = "Mostrar u ocultar";
         boton.addEventListener("click", () => { actual.elegida = f.id; dibujarSalida(); });
         marca.addEventListener("change", () => { f.se = marca.checked; actual.elegida = f.id; dibujarSalida(); });
-        etiqueta.append(marca, "Se ve"); fila.append(boton, etiqueta);
+        etiqueta.append(marca); fila.append(boton, etiqueta);
         return fila;
       }));
       if (!actual.fuentes.length) {
@@ -541,6 +661,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       const g = actual.fuentes.find(g => g.id === +fila.dataset.id);
       fila.querySelector("button").setAttribute("aria-pressed", String(g === f));
       fila.querySelector("input").checked = g.se;
+      fila.dataset.oculta = String(!g.se);
       if (cambio && g === f) asomar($("fuentes"), fila);
     }
     permitir("f-mas", actual.fuentes.length < LIMITE.fuentes); permitir("f-quitar", !!f);
@@ -572,14 +693,12 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     const alaVista = actual.fuentes.filter(f => f.se), f = elegida(), acomoda = !!f?.se;
     $("capas").replaceChildren(...[...alaVista].reverse().map(f => crear("use", { href: "#d-" + f.tipo, transform: `translate(${f.x} ${f.y}) scale(${f.t})` })));
     mostrar("mover", acomoda);
-    $("tamano").disabled = !acomoda;
     if (acomoda) {
       const [, , ancho, alto] = TIPOS[f.tipo];
       for (const [a, v] of Object.entries({ x: f.x, y: f.y, width: ancho * f.t, height: alto * f.t })) $("mover").setAttribute(a, v);
       $("mover").setAttribute("aria-label", `Mover: ${f.nombre}. Usá las flechas`);
       // A pantalla llena no hay para dónde moverla: se deja pasar el toque.
       $("mover").style.pointerEvents = llena(f) ? "none" : "";
-      $("tamano").max = Math.floor(tope(f) * 100); $("tamano").value = f.t * 100;
     }
     $("ayuda").textContent = !f ? "" : !f.se ? `${f.nombre}: marcá «Se ve» para acomodar.` : f.tipo === "juego" ? "Para ver la ventanita encima, poné el juego en «ventana sin bordes»." : llena(f) ? "" : `Arrastrá «${f.nombre}» en la vista previa para moverla.`;
     $("publico").setAttribute("aria-label", alaVista.length ? alaVista.map(f => f.nombre).join(", ") : "Escena vacía");
@@ -825,7 +944,6 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   $("e-mas").addEventListener("click", agregarEscena);
   $("e-quitar").addEventListener("click", quitarEscena);
   $("e-nombre").addEventListener("click", renombrar);
-  $("tamano").addEventListener("input", e => { const f = elegida(); f.t = e.target.value / 100; ubicar(f.x, f.y); });
   let agarre = null;
   const punto = e => { const r = $("previa").getBoundingClientRect(); return [(e.clientX - r.left) * 1920 / r.width, (e.clientY - r.top) * 1920 / r.width]; };
   $("mover").addEventListener("pointerdown", e => {
@@ -1236,6 +1354,61 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     if (!aire.avisada && aire.vivo > 11) { aire.placa = aire.avisada = true; return dibujar(); }
     dibujarAire();
   }, 1000);
+  // Centro único de avisos y errores en el header (no empuja ningún contenedor).
+  let avisosActivos = [
+    { id: 1, nivel: "error", tipo: "Error", texto: "No se pudo abrir la cámara «USB HD». Mirilla la está intentando reconectar." },
+    { id: 2, nivel: "aviso", tipo: "Aviso", texto: "El juego está en pantalla completa: ponelo en «ventana sin bordes» para ver la ventanita encima." },
+    { id: 3, nivel: "aviso", tipo: "Aviso", texto: "Queda poco lugar en el disco: 4,2 GB libres." },
+  ];
+  const dibujarAvisos = () => {
+    const pildora = $("avisos-pildora"), panel = $("avisos-panel"), lista = $("avisos-lista");
+    const errores = avisosActivos.filter(a => a.nivel === "error").length;
+    const total = avisosActivos.length;
+    pildora.hidden = !total;
+    if (!total) { panel.hidden = true; pildora.setAttribute("aria-expanded", "false"); return; }
+    pildora.dataset.nivel = errores ? "error" : "aviso";
+    $("avisos-resumen").textContent = errores
+      ? `${errores} ${errores === 1 ? "error" : "errores"}${total > errores ? ` · ${total - errores} ${total - errores === 1 ? "aviso" : "avisos"}` : ""}`
+      : `${total} ${total === 1 ? "aviso" : "avisos"}`;
+    lista.replaceChildren(...avisosActivos.map(a => {
+      const item = nuevo("div", { className: "aviso-item" }), cuerpo = nuevo("div", { className: "aviso-texto" });
+      const tag = nuevo("span", { className: "aviso-tag", textContent: a.tipo });
+      const txt = nuevo("span", { textContent: a.texto });
+      const btn = nuevo("button", { type: "button", className: "aviso-cerrar", textContent: "×", title: "Descartar" });
+      btn.setAttribute("aria-label", "Descartar aviso");
+      btn.addEventListener("click", ev => { ev.stopPropagation(); avisosActivos = avisosActivos.filter(x => x.id !== a.id); dibujarAvisos(); });
+      item.dataset.nivel = a.nivel;
+      cuerpo.append(tag, txt);
+      item.append(cuerpo, btn);
+      return item;
+    }));
+  };
+  $("avisos-pildora").addEventListener("click", ev => {
+    ev.stopPropagation();
+    const abrir = $("avisos-panel").hidden;
+    $("avisos-panel").hidden = !abrir;
+    $("avisos-pildora").setAttribute("aria-expanded", String(abrir));
+  });
+  $("avisos-limpiar").addEventListener("click", ev => { ev.stopPropagation(); avisosActivos = []; dibujarAvisos(); });
+  document.addEventListener("click", ev => {
+    if (!$("avisos-panel").hidden && !ev.target.closest(".avisos-wrap")) {
+      $("avisos-panel").hidden = true;
+      $("avisos-pildora").setAttribute("aria-expanded", "false");
+    }
+  });
+  dibujarAvisos();
+
+  // Escala la ventana 1280×720 de forma proporcional para mantener 16:9 en cualquier pantalla.
+  const ajustarEscala = () => {
+    const g = $("grande");
+    if (innerWidth < 900) { g.style.zoom = ""; return; }
+    const banda = g.parentElement;
+    const availW = Math.max(320, (banda ? banda.clientWidth : innerWidth) - 32);
+    const availH = Math.max(320, innerHeight - 110);
+    g.style.zoom = Math.min(1, availW / 1280, availH / 720).toFixed(4);
+  };
+  addEventListener("resize", ajustarEscala);
+  ajustarEscala();
   dibujarMomento(); dibujarSalida(); dibujar();
 }
 </script>
