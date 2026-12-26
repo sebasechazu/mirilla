@@ -1574,15 +1574,22 @@ fn encode_amf0_str(s: &str, out: &mut Vec<u8>) {
     out.extend_from_slice(&bytes[..len as usize]);
 }
 
+/// How deep AMF0 values may nest: deeper ones are refused, since a message made to nest
+/// forever would overflow the stack and close the program.
+const AMF0_MAX_DEPTH: usize = 32;
+
 pub fn amf0_decode_all(mut data: &[u8]) -> Result<Vec<Amf0Value>, String> {
     let mut values = Vec::new();
     while !data.is_empty() {
-        values.push(decode_amf0_value(&mut data)?);
+        values.push(decode_amf0_value(&mut data, 0)?);
     }
     Ok(values)
 }
 
-fn decode_amf0_value(data: &mut &[u8]) -> Result<Amf0Value, String> {
+fn decode_amf0_value(data: &mut &[u8], depth: usize) -> Result<Amf0Value, String> {
+    if depth > AMF0_MAX_DEPTH {
+        return Err("AMF0 value nested too deep".into());
+    }
     let marker = take_u8(data)?;
     match marker {
         0x00 => {
@@ -1591,18 +1598,18 @@ fn decode_amf0_value(data: &mut &[u8]) -> Result<Amf0Value, String> {
         }
         0x01 => Ok(Amf0Value::Boolean(take_u8(data)? != 0)),
         0x02 => Ok(Amf0Value::String(decode_amf0_str(data)?)),
-        0x03 => Ok(Amf0Value::Object(decode_amf0_entries(data)?)),
+        0x03 => Ok(Amf0Value::Object(decode_amf0_entries(data, depth)?)),
         0x05 => Ok(Amf0Value::Null),
         0x06 => Ok(Amf0Value::Undefined),
         0x08 => {
             let _ = take_bytes(data, 4)?;
-            Ok(Amf0Value::EcmaArray(decode_amf0_entries(data)?))
+            Ok(Amf0Value::EcmaArray(decode_amf0_entries(data, depth)?))
         }
         0x0A => {
             let count = u32::from_be_bytes(take_bytes(data, 4)?.try_into().unwrap()) as usize;
             let mut items = Vec::with_capacity(count.min(1024));
             for _ in 0..count {
-                items.push(decode_amf0_value(data)?);
+                items.push(decode_amf0_value(data, depth + 1)?);
             }
             Ok(Amf0Value::StrictArray(items))
         }
@@ -1615,7 +1622,7 @@ fn decode_amf0_value(data: &mut &[u8]) -> Result<Amf0Value, String> {
     }
 }
 
-fn decode_amf0_entries(data: &mut &[u8]) -> Result<Vec<(String, Amf0Value)>, String> {
+fn decode_amf0_entries(data: &mut &[u8], depth: usize) -> Result<Vec<(String, Amf0Value)>, String> {
     let mut entries = Vec::new();
     while !data.is_empty() {
         if data.len() >= 3 && data[0] == 0 && data[1] == 0 && data[2] == 0x09 {
@@ -1623,7 +1630,7 @@ fn decode_amf0_entries(data: &mut &[u8]) -> Result<Vec<(String, Amf0Value)>, Str
             break;
         }
         let key = decode_amf0_str(data)?;
-        let val = decode_amf0_value(data)?;
+        let val = decode_amf0_value(data, depth + 1)?;
         entries.push((key, val));
     }
     Ok(entries)
@@ -1827,6 +1834,20 @@ mod tests {
         let encoded = amf0_encode_command(&vals);
         let decoded = amf0_decode_all(&encoded).unwrap();
         assert_eq!(decoded, vals);
+    }
+
+    #[test]
+    fn amf0_refuses_endless_nesting() {
+        // Thousands of arrays one inside another: an error, not a closed program.
+        let mut deep = Vec::new();
+        for _ in 0..5000 {
+            deep.extend_from_slice(&[0x0A, 0, 0, 0, 1]);
+        }
+        deep.push(0x05);
+        assert!(amf0_decode_all(&deep).is_err());
+
+        let nested = amf0_encode_command(&[Amf0Value::Object(vec![("a".into(), Amf0Value::Object(vec![("b".into(), Amf0Value::Number(1.0))]))])]);
+        assert!(amf0_decode_all(&nested).is_ok());
     }
 
     #[test]

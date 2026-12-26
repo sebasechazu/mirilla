@@ -5,6 +5,31 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 [cambios.md](cambios.md), y las versiones de RustKam, el proyecto del que parte el código, en
 [su historial](docs/historial-rustkam.md).
 
+## [0.1.2] - 2026-12-26
+
+### Nuevo
+
+- **La categoría de Twitch se elige desde Mirilla**, en la pantalla grande, también en vivo. Si ya tenías la cuenta conectada, desconectala y volvé a conectarla una vez en **Ajustes > Transmisión**, porque Twitch pide un permiso más.
+- **Cambiar de micrófono sin cortar** la transmisión ni la grabación: tocá el nombre del micrófono en Audio. Ahora se ve cuál se está usando.
+- **Botón «Filtros»** en Audio, con un ecualizador nuevo de graves, medios y agudos.
+- **Brillo, contraste y saturación** para la cámara, en sus propiedades.
+- **Programas que todavía no están abiertos:** elegí **Otro programa…** al agregar una ventana o un audio, y Mirilla lo toma cuando se abra. Si cerrás el juego, espera a que vuelva.
+
+### Arreglos
+
+- **La captura de pantalla ya no debería parpadear** al abrir menús o ventanas.
+- **«Guardar como» y los demás cuadros que abre Mirilla** ya no salen en la transmisión ni en la grabación.
+- **El aviso de placa al límite** aparece solo si se pierde más del 1 % de los cuadros, y ya no pide un tope de fps.
+- Agregar o quitar el audio de un programa en vivo ya no deja mudo al juego.
+- Si no se puede abrir la parte siguiente de una grabación larga, sigue en la que estaba.
+- Al cerrar Mirilla en vivo sin conexión, la grabación se guarda primero.
+- «Probar mi PC» no cambia la calidad si empezaste a transmitir mientras probaba.
+- El chat de la ventanita deja lugar para los mensajes cuando hay una alerta.
+
+### Se fue
+
+- «Exportar los ajustes…» del menú «⋯».
+
 ## [0.1.1] - 2026-12-25
 
 - **La cámara ya no queda congelada sin aviso.** Si deja de mandar imágenes por unos segundos, Mirilla la vuelve a abrir sola, sin cortar la grabación ni la transmisión. Si no vuelve, saca la imagen y te avisa. El diagnóstico anota cuándo pasó.
@@ -34,5 +59,6 @@ Primera versión pública de Mirilla. Es para Windows de 64 bits: Windows 10 ver
 - **El chat y las alertas de Twitch no se probaron con una cuenta real.**
 - La ventanita se ve sobre juegos en «ventana sin bordes», no en pantalla completa exclusiva.
 
+[0.1.2]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.2
 [0.1.1]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.1
 [0.1.0]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.0

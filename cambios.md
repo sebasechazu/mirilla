@@ -104,19 +104,21 @@ Estados: **decidido**, **por definir** y **hecho**.
 | 25/12/2026 | Si la cámara deja de mandar imágenes, Mirilla la abre de nuevo sola y, si no vuelve, avisa. Falta verlo con una cámara que se trabe de verdad | Hecho |
 | 26/12/2026 | Primera transmisión con la 0.1.1, de 8 minutos a Twitch en 1080p a 60 fps: el video, el micrófono y la cámara anduvieron bien. Se perdieron 39 de unos 30.000 cuadros, y ninguno por la conexión | Hecho |
 | 26/12/2026 | La versión base ya está. Lo que sigue son mejoras y arreglos | Decidido |
-| 26/12/2026 | Antes de seguir con los cambios, Mavis revisa el código completo, para corregir y mejorar. Antes lo revisaron Claude y Gemini | Decidido |
-| 26/12/2026 | Arreglar los parpadeos de la captura de pantalla: en la 0.1.1, algunos cuadros salen oscuros y sin puntero. Los valores coinciden con convertir de más los colores sRGB (`copy`, en `src/win/duplication.rs`) | Decidido |
-| 26/12/2026 | Ocultar de la captura también las ventanas que abre Mirilla, como «Guardar como»: en vivo se vio, con las carpetas de la persona | Decidido |
-| 26/12/2026 | Que el aviso de placa al límite no pida un tope de 60 fps si el juego ya va por debajo | Por definir |
-| 26/12/2026 | Elegir la categoría (el juego) de Twitch desde Mirilla: hoy queda la última que tenía el canal. Pide un permiso más de Twitch, así que hay que volver a conectar la cuenta | Decidido |
-| 26/12/2026 | Cambiar de micrófono sin cortar la transmisión ni la grabación. Hoy la elección se bloquea al empezar | Decidido |
-| 26/12/2026 | Que Mirilla muestre qué micrófono está usando: con «Predeterminado» usa el que elige Windows, y al enchufar una cámara con micrófono pasó a ser ese | Por definir |
-| 26/12/2026 | Que los filtros de audio se encuentren más fácil: ya están, pero escondidos en el clic derecho sobre el nombre del canal | Por definir |
-| 26/12/2026 | Sumar los filtros de OBS que faltan: ecualizador para el audio, y corrección de color para la cámara | Por definir |
-| 26/12/2026 | Sacar «Exportar los ajustes…» del menú «⋯»: es un resto de RustKam. El programa no los importa: solo sirve copiar el archivo a mano junto a la versión portable. Lo decidido era [no tener perfiles](PRODUCT.md) | Decidido |
+| 26/12/2026 | Antes de seguir con los cambios, Mavis revisa el código completo, para corregir y mejorar. Antes lo revisaron Claude y Gemini | Hecho |
+| 26/12/2026 | Arreglar los parpadeos de la captura de pantalla: en la 0.1.1, algunos cuadros salen oscuros y sin puntero. Los valores coinciden con convertir de más los colores sRGB (`copy`, en `src/win/duplication.rs`) | Hecho |
+| 26/12/2026 | Ocultar de la captura también las ventanas que abre Mirilla, como «Guardar como»: en vivo se vio, con las carpetas de la persona | Hecho |
+| 26/12/2026 | Que el aviso de placa al límite no pida un tope de 60 fps si el juego ya va por debajo | Hecho |
+| 26/12/2026 | Elegir la categoría (el juego) de Twitch desde Mirilla: hoy queda la última que tenía el canal. Pide un permiso más de Twitch, así que hay que volver a conectar la cuenta | Hecho |
+| 26/12/2026 | Cambiar de micrófono sin cortar la transmisión ni la grabación. Hoy la elección se bloquea al empezar | Hecho |
+| 26/12/2026 | Que Mirilla muestre qué micrófono está usando: con «Predeterminado» usa el que elige Windows, y al enchufar una cámara con micrófono pasó a ser ese | Hecho |
+| 26/12/2026 | Que los filtros de audio se encuentren más fácil: ya están, pero escondidos en el clic derecho sobre el nombre del canal | Hecho |
+| 26/12/2026 | Sumar los filtros de OBS que faltan: ecualizador para el audio, y corrección de color para la cámara | Hecho |
+| 26/12/2026 | Sacar «Exportar los ajustes…» del menú «⋯»: es un resto de RustKam. El programa no los importa: solo sirve copiar el archivo a mano junto a la versión portable. Lo decidido era [no tener perfiles](PRODUCT.md) | Hecho |
 | 26/12/2026 | Repasar los Ajustes y el menú «⋯», y dejar solo lo que se usa. «Abrir la carpeta de grabaciones» se queda | Decidido |
 | 26/12/2026 | «Buscar versiones nuevas»: queda como está. Anda con el GitHub de Mirilla, viene apagado al abrir y se puede buscar desde el menú «⋯» | Decidido |
-| 26/12/2026 | Agregar a las fuentes y al audio un programa que todavía no está abierto. Hoy solo se listan los que tienen una ventana abierta, suenen o no | Por definir |
+| 26/12/2026 | Agregar a las fuentes y al audio un programa que todavía no está abierto. Hoy solo se listan los que tienen una ventana abierta, suenen o no | Hecho |
+| 26/12/2026 | Probar con una transmisión de verdad lo de la 0.1.2: parpadeos, «Guardar como», micrófono en vivo y categoría de Twitch | Por definir |
+| 26/12/2026 | Mandar la transmisión a Twitch cifrada (RTMPS). Hoy la clave viaja sin cifrar. Hay que probarlo con una cuenta antes de cambiarlo | Por definir |
 
 ## Mejoras
 

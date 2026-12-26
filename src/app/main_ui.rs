@@ -392,20 +392,20 @@ impl App {
         });
         let text = draft.text.trim().to_owned();
         if let Some(category) = pick {
-            draft.open = false;
-            self.twitch_state.found.clear();
-            self.twitch_state.category_error = None;
-            self.ask_category(ctx, CategoryAsk::Set(category));
+            if self.ask_category(ctx, CategoryAsk::Set(category)) {
+                draft.open = false;
+                self.twitch_state.found.clear();
+                self.twitch_state.category_error = None;
+            }
         } else if draft.open {
             // Se busca 400 ms después de la última tecla, con dos letras o más.
             let typing = text.chars().count() >= 2 && text != draft.searched;
             if typing {
                 ctx.request_repaint_after(Duration::from_millis(400));
-                if ctx.input(|i| i.time) - draft.typed_at >= 0.4 {
-                    draft.searched = text.clone();
+                if ctx.input(|i| i.time) - draft.typed_at >= 0.4 && self.ask_category(ctx, CategoryAsk::Search(text.clone())) {
+                    draft.searched = text;
                     self.twitch_state.found.clear();
                     self.twitch_state.category_error = None;
-                    self.ask_category(ctx, CategoryAsk::Search(text));
                 }
             }
         }
@@ -661,6 +661,11 @@ impl App {
     /// Termina la prueba cuando ya se sabe qué codificadores hay, y pone la calidad que recomienda.
     fn pc_test_tick(&mut self, ctx: &egui::Context) {
         let PcTest::Running(since) = self.pc_test else { return };
+        // Una sesión que empezó con la prueba corriendo ya eligió su calidad: la prueba no la pisa.
+        if self.is_session_active() {
+            self.pc_test = PcTest::Not;
+            return;
+        }
         ctx.request_repaint_after(Duration::from_millis(33));
         let Some(catalog) = encoder_catalog(ctx).filter(|_| since.elapsed() >= TEST_FOR) else { return };
         let hardware = catalog.encoders(VideoCodec::H264, self.config.gpu_adapter).iter().any(|e| e.hardware);

@@ -250,13 +250,6 @@ impl App {
                 session.set_composition(composition.clone(), None);
             }
             self.scene_ui.pushed = Some(composition);
-            // Frame Blend motion blur turned on or off: the capture starts again at the rate it needs.
-            if let Some(session) = self.shown_session_mut()
-                && session.capture_rate_stale()
-                && let Err(e) = session.restart_capture()
-            {
-                self.set_status(tr!("No se pudo capturar la fuente: {}", "Could not capture the source: {}", e), None, true);
-            }
         }
         if self.config.scene().items.iter().any(|i| matches!(&i.kind, LayerKind::Text(t) if matches!(t.source, TextSource::File(_)))) {
             ctx.request_repaint_after(TEXT_FILE_POLL);
@@ -333,14 +326,25 @@ impl App {
     /// Makes the source `id` the scene's screen or window, adding one to the scene if it has none.
     pub(super) fn set_scene_capture(&mut self, id: SourceId) {
         let label = self.sources.iter().find(|s| s.id == id).map(|s| s.label.clone()).unwrap_or_default();
+        // A region belongs to the source it was drawn on.
+        if let Some(item) = self.config.scene_mut().capture_mut()
+            && let Some(capture) = item.kind.capture_mut()
+        {
+            capture.region = None;
+        }
+        self.set_scene_capture_label(label);
+    }
+
+    /// Makes the source labelled `label` the scene's screen or window, adding one to the scene if
+    /// it has none; the region drawn on it stays.
+    pub(super) fn set_scene_capture_label(&mut self, label: String) {
         let (cursor, mode, layout) = (self.config.cursor, self.config.canvas, self.config.vertical_layout);
         let scene = self.config.scene_mut();
         let room = scene.items.len() < MAX_ITEMS;
         match scene.capture_mut() {
             Some(item) => {
                 let old = item.kind.capture().cloned().unwrap_or_default();
-                // A region belongs to the source it was drawn on.
-                let new = CaptureItem { label: label.clone(), region: None, ..old };
+                let new = CaptureItem { label: label.clone(), ..old };
                 item.kind = capture_kind(&label, new);
                 item.name = item.kind.label().to_owned();
             }
@@ -534,6 +538,8 @@ impl App {
                 && let Some(to) = to
             {
                 self.config.scenes.swap(i, to);
+                // El nombre que se estaba cambiando era el de la escena que se movió.
+                self.scene_ui.renaming = None;
                 self.config.active_scene = match self.config.active_scene {
                     n if n == i => to,
                     n if n == to => i,
@@ -779,6 +785,8 @@ impl App {
             Image,
             Text,
             Alerts,
+            /// Un programa que todavía no está abierto.
+            Program,
         }
         let ctx = ui.ctx().clone();
         // Las ventanas van y vienen: la lista se arma de nuevo cada vez que se abre el menú.
@@ -803,6 +811,10 @@ impl App {
                         }
                     }
                 });
+                ui.separator();
+                if ui.button(tr!("Otro programa…", "Another program…")).clicked() {
+                    picked = Some(Pick::Program);
+                }
             });
             submenu(ui, tr!("Cámara", "Camera"), |ui| {
                 if self.cameras.is_empty() {
@@ -833,6 +845,24 @@ impl App {
             }
             Some(Pick::Camera(device)) => {
                 self.set_scene_camera(&ctx, device);
+                return;
+            }
+            Some(Pick::Program) => {
+                // Un programa que todavía no está abierto: la fuente se guarda con su nombre, y se
+                // captura cuando se abra.
+                let exe = rfd::FileDialog::new()
+                    .add_filter(tr!("Programas", "Programs"), &["exe"])
+                    .pick_file()
+                    .and_then(|path| path.file_name().map(|name| name.to_string_lossy().into_owned()));
+                let Some(exe) = exe else { return };
+                let name = exe.strip_suffix(".exe").or_else(|| exe.strip_suffix(".EXE")).unwrap_or(&exe);
+                let label = format!("{name} — {exe}");
+                self.config.region = None;
+                self.config.source_label = Some(label.clone());
+                self.selected = None;
+                self.set_scene_capture_label(label);
+                self.scene_ui.selected = self.config.scene().capture().map(|i| i.id);
+                self.apply_source_change(&ctx, true, None);
                 return;
             }
             Some(Pick::Image) => rfd::FileDialog::new()
@@ -887,6 +917,13 @@ impl App {
 
     /// La ayuda de abajo de la vista previa: qué se puede hacer con la fuente elegida.
     pub(super) fn source_help(&self) -> String {
+        // Una ventana que la escena espera y todavía no está abierta: se dice qué se espera, no un error.
+        if self.selected.is_none()
+            && self.window_gone.is_none()
+            && let Some(app) = self.waited_window().and_then(|label| window_app(&label).map(str::to_owned))
+        {
+            return tr!("Esperando que se abra {}…", "Waiting for {} to open…", app);
+        }
         let Some(item) = self.scene_ui.selected.and_then(|id| self.config.scene().find(id)) else {
             return if self.config.scene().items.is_empty() {
                 tr!("Agregá una fuente con el botón «+» de la derecha.", "Add a source with the '+' button on the right.").to_owned()

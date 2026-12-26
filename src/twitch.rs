@@ -365,8 +365,6 @@ pub enum CategoryAsk {
 pub struct TwitchWorker {
     stop: Arc<AtomicBool>,
     pub rx: Receiver<TwitchEvent>,
-    /// Whether this one is changing the channel's category: no other request replaces it.
-    pub setting: bool,
 }
 
 impl Drop for TwitchWorker {
@@ -421,14 +419,14 @@ impl TwitchWorker {
         let (tx, rx) = mpsc::channel();
         let link = Link { stop: stop.clone(), tx, ctx };
         thread::spawn(move || run(link));
-        Self { stop, rx, setting: false }
+        Self { stop, rx }
     }
 
     /// One with no thread, that says what the other end is given.
     #[cfg(test)]
     pub fn pretend() -> (Self, Sender<TwitchEvent>) {
         let (tx, rx) = mpsc::channel();
-        (Self { stop: Arc::new(AtomicBool::new(false)), rx, setting: false }, tx)
+        (Self { stop: Arc::new(AtomicBool::new(false)), rx }, tx)
     }
 
     /// Reads the chat and the alerts of the account in `cfg` until dropped.
@@ -440,8 +438,7 @@ impl TwitchWorker {
     /// and `may_renew` the token is renewed once and the request is made again; without it the chat
     /// is the one that renews (the refresh token works once), and the answer says to try again.
     pub fn start_category(cfg: TwitchConfig, may_renew: bool, ask: CategoryAsk, ctx: eframe::egui::Context) -> Self {
-        let setting = matches!(ask, CategoryAsk::Set(_));
-        let mut worker = Self::start(ctx, move |link| {
+        Self::start(ctx, move |link| {
             let mut reader = Reader { cfg, link, seen: VecDeque::new(), checked: None, failures: 0 };
             let event = match reader.category(&ask, may_renew) {
                 Ok(event) => event,
@@ -450,9 +447,7 @@ impl TwitchWorker {
                 Err(Trouble::Passing(why)) => TwitchEvent::CategoryError(why),
             };
             reader.link.say(event);
-        });
-        worker.setting = setting;
-        worker
+        })
     }
 
     /// Starts the OAuth 2.0 Device Code flow (opens the browser verification page automatically).

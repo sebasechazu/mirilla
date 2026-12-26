@@ -337,10 +337,22 @@ impl App {
                 if apps.is_empty() {
                     ui.label(RichText::new(tr!("No hay otro programa con sonido", "No other program with sound")).color(TEXT_SECONDARY));
                 }
-                egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                let listed = egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                     apps.into_iter().find(|app| ui.add(Button::new(program_name(&app.exe)).truncate()).on_hover_text(&app.title).clicked()).map(|app| app.exe.clone())
                 })
-                .inner
+                .inner;
+                // Un programa que todavía no está abierto se elige por su archivo.
+                ui.separator();
+                let other = ui.button(tr!("Otro programa…", "Another program…")).clicked();
+                if other {
+                    ui.close();
+                }
+                listed.or_else(|| {
+                    other
+                        .then(|| rfd::FileDialog::new().add_filter(tr!("Programas", "Programs"), &["exe"]).pick_file())
+                        .flatten()
+                        .and_then(|path| path.file_name().map(|name| name.to_string_lossy().into_owned()))
+                })
             })
             .flatten();
         });

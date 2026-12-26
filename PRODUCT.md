@@ -56,7 +56,7 @@ Lo que sigue se leyó en la documentación oficial el 24/12/2026. No se probó n
 
 | | Twitch | YouTube |
 | --- | --- | --- |
-| Quién inicia sesión | El usuario, con el permiso `user:read:chat` | Un chat público se lee [con una clave o con la cuenta](https://developers.google.com/youtube/v3/live/docs/liveChatMessages/streamList); uno privado o para miembros, solo con la cuenta |
+| Quién inicia sesión | El usuario, con el permiso `user:read:chat`. Para elegir la categoría, también `channel:manage:broadcast` | Un chat público se lee [con una clave o con la cuenta](https://developers.google.com/youtube/v3/live/docs/liveChatMessages/streamList); uno privado o para miembros, solo con la cuenta |
 | Cómo llegan los mensajes | Por una [conexión que queda abierta](https://dev.twitch.tv/docs/eventsub/handling-websocket-events/) | Por una conexión que YouTube cierra a los 10 segundos, más o menos, y hay que reabrir |
 | Límite | [Por usuario](https://dev.twitch.tv/docs/eventsub/manage-subscriptions/): que la use más gente no lo gasta | [10.000 unidades por día](https://developers.google.com/youtube/v3/determine_quota_cost) para todo el programa, a 5 por pedido |
 | Clave secreta | [No hace falta](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/) en un programa registrado como público | Google avisa que un programa de escritorio [no puede guardar secretos](https://developers.google.com/youtube/data/live/guides/auth/installed-apps) |
@@ -178,7 +178,7 @@ Procesador se ve ahí el aviso de que gasta más.
 
 - **Resoluciones y fps:** todas las de hoy. Las fijas solo achican; para agrandar está la personalizada.
 - **Audio de un solo programa:** se suma con el + de Audio en la pantalla grande, hasta 8, cada uno con su volumen.
-- **Filtros de audio por canal:** mezclar a mono, puerta de ruido, compresor, bajar el canal al hablar, desfase,
+- **Filtros de audio por canal:** mezclar a mono, puerta de ruido, ecualizador, compresor, bajar el canal al hablar, desfase,
   escucharlo y pistas. Quitar el ruido sigue siendo solo del micrófono.
 - **Transición entre escenas:** corte, o fundido de 150, 250, 500 o 1000 ms. Se usa también al cambiar en vivo.
 
@@ -364,7 +364,8 @@ Todavía no se midió, así que no es un requisito cumplido.
 - **Alertas sin navegador:** las [dibuja Mirilla](#las-alertas).
 - **Calidad que se adapta:** si la conexión no alcanza, baja un rato y después vuelve.
 - **Probar la subida:** «Probar mi PC» mide también la subida, y dice si alcanza para las plataformas marcadas.
-- **Placa al límite:** si el juego la usa toda, Mirilla avisa y sugiere ponerle un tope de fps al juego.
+- **Placa al límite:** si el juego la usa toda, y se pierde más del 1 % de los cuadros, Mirilla avisa y sugiere
+  bajarle los gráficos al juego.
 - Con la ventanita, la vista previa se apaga: esa imagen no se arma. Vuelve al agrandar.
 - La tirita se redibuja solo si cambia algo, como el tiempo, un mensaje o una señal.
 - Mirilla avisa si el video lo codifica el procesador en lugar de la placa de video.
@@ -418,7 +419,7 @@ Leído en el código heredado el 24/12/2026. Cuánto se gana no está medido: ha
 
 - El Administrador de tareas muestra [cuánto se usa la placa](https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/)
   desde Windows 10. **A comprobar:** cómo leerlo desde Mirilla sin gastar de más.
-- Mirilla solo sugiere: el tope lo pone la persona en el juego o en el panel de su placa.
+- Mirilla solo sugiere: los gráficos los baja la persona en el juego.
 
 ## Plan por etapas
 

@@ -664,7 +664,7 @@ fn hotkeys_page(ui: &mut egui::Ui, dialog: &mut SettingsDialog) {
     let SettingsDialog { draft: c, capturing, .. } = dialog;
     let scene_names = App::scene_hotkey_names(&c.scenes);
     let mut scene_keys = std::mem::take(&mut c.hotkeys.scenes);
-    scene_keys.resize(scene_keys.len().max(scene_names.len()), None);
+    scene_keys.resize(scene_names.len(), None);
     let actions = hotkey_actions();
     let mut slots = c.hotkeys.slots_mut();
     // A second combination moves up when the first is cleared, or taken by another action.
