@@ -701,9 +701,31 @@ fn mix_block(inputs: &[Arc<InputShared>], samples: usize, state: &mut MixState) 
     }
 }
 
+/// Per-monitor DSP state (independent from the mixer's clock and state).
+struct MonitorState {
+    delays: Vec<DelayLine>,
+    duckers: Vec<Ducker>,
+    blocks: Vec<Vec<f32>>,
+    limiter: Limiter,
+}
+
+impl MonitorState {
+    fn new(inputs: usize) -> Self {
+        Self {
+            delays: vec![DelayLine::default(); inputs],
+            duckers: vec![Ducker::default(); inputs],
+            blocks: vec![Vec::new(); inputs],
+            limiter: Limiter::new(),
+        }
+    }
+}
+
 /// The monitored channels, as the monitor's output thread reads them.
 pub struct MonitorFeed {
     inputs: Vec<Arc<InputShared>>,
+    /// Microphone inputs used as ducking trigger even when the mic itself is not monitored.
+    mics: Vec<Arc<InputShared>>,
+    state: Mutex<MonitorState>,
     stop: AtomicBool,
 }
 
@@ -712,27 +734,64 @@ impl MonitorFeed {
         self.stop.load(Ordering::Relaxed)
     }
 
-    /// `frames` of the monitored channels mixed at their volume, into `out` (interleaved
-    /// stereo); silence where they have nothing yet. A channel more than `MONITOR_LATENCY`
-    /// behind is brought back to `MONITOR_TARGET` first.
+    /// `frames` of the monitored channels mixed at their volume, with their sync delay, ducking
+    /// and a limiter matching the recorded tracks, into `out` (interleaved stereo).
     pub(crate) fn fill(&self, frames: usize, out: &mut Vec<f32>) {
+        let samples = frames * CHANNELS;
         out.clear();
-        out.resize(frames * CHANNELS, 0.0);
-        for input in &self.inputs {
-            if !input.settings().monitor.monitored() {
-                continue;
+        out.resize(samples, 0.0);
+        let settings: Vec<ChannelSettings> = self.inputs.iter().map(|i| i.settings()).collect();
+        let offsets: Vec<i32> = settings.iter().map(|s| s.filters.sync_offset_ms).collect();
+        let mut state_guard = self.state.lock().unwrap();
+        let state = &mut *state_guard;
+        for (delay, frames) in state.delays.iter_mut().zip(dsp::sync_delays(&offsets)) {
+            if delay.delay() != frames {
+                delay.set_delay(frames);
             }
+        }
+        for (i, input) in self.inputs.iter().enumerate() {
+            let block = &mut state.blocks[i];
+            block.clear();
+            block.resize(samples, 0.0);
             let gain = input.gain();
             let mut buf = input.monitor.lock().unwrap();
             if buf.len() > MONITOR_LATENCY {
                 let late = buf.len() - MONITOR_TARGET;
                 buf.drain(..late - late % CHANNELS);
             }
-            let take = buf.len().min(out.len());
-            for (o, s) in out.iter_mut().zip(buf.drain(..take)) {
-                *o += s * gain;
+            let take = buf.len().min(samples);
+            for (o, s) in block.iter_mut().zip(buf.drain(..take)) {
+                *o = s * gain;
+            }
+            drop(buf);
+            state.delays[i].process(block);
+        }
+        // Trigger from monitored mics' blocks when available, or their peak atomic otherwise.
+        let mut trigger = self
+            .inputs
+            .iter()
+            .zip(&state.blocks)
+            .filter(|(input, _)| input.kind == InputKind::Microphone)
+            .map(|(_, block)| dsp::peak(block))
+            .fold(0f32, f32::max);
+        for mic in &self.mics {
+            if !self.inputs.iter().any(|i| Arc::ptr_eq(i, mic)) {
+                trigger = trigger.max(f32::from_bits(mic.peak.load(Ordering::Relaxed)) * mic.gain());
             }
         }
+        for (i, input) in self.inputs.iter().enumerate() {
+            if input.kind != InputKind::Microphone {
+                state.duckers[i].process(&settings[i].filters.ducking, trigger, &mut state.blocks[i]);
+            }
+        }
+        for (i, block) in state.blocks.iter().enumerate() {
+            if settings[i].monitor.monitored() {
+                for (o, v) in out.iter_mut().zip(block) {
+                    *o += v;
+                }
+            }
+        }
+        state.limiter.process(out);
         out.iter_mut().for_each(|s| *s = s.clamp(-1.0, 1.0));
     }
 }
@@ -747,8 +806,9 @@ pub struct Monitor {
 }
 
 impl Monitor {
-    pub fn start(device: Option<String>, inputs: Vec<Arc<InputShared>>) -> Self {
-        let feed = Arc::new(MonitorFeed { inputs, stop: AtomicBool::new(false) });
+    pub fn start(device: Option<String>, inputs: Vec<Arc<InputShared>>, mics: Vec<Arc<InputShared>>) -> Self {
+        let state = Mutex::new(MonitorState::new(inputs.len()));
+        let feed = Arc::new(MonitorFeed { inputs, mics, state, stop: AtomicBool::new(false) });
         let error: Arc<Mutex<Option<String>>> = Arc::default();
         let thread = match thread::Builder::new()
             .name("audio-monitor".into())
@@ -1130,7 +1190,7 @@ mod tests {
         heard.deliver(vec![0.8; 960]);
         unheard.deliver(vec![0.8; 960]);
         assert!(unheard.monitor.lock().unwrap().is_empty(), "nothing is kept for a monitor off");
-        let feed = MonitorFeed { inputs: vec![heard.clone(), unheard], stop: AtomicBool::new(false) };
+        let feed = MonitorFeed { inputs: vec![heard.clone(), unheard], mics: Vec::new(), state: Mutex::new(MonitorState::new(2)), stop: AtomicBool::new(false) };
         let mut out = Vec::new();
         feed.fill(600, &mut out);
         assert_eq!(out.len(), 1200);

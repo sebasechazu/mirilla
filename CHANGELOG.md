@@ -32,6 +32,8 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 - Si una actualización automática no llega a instalarse, Mirilla avisa al volver a abrirse en vez de borrar el instalador en silencio.
 - Pulido de interfaz: nombre unificado «Audio de la PC», estado de ocultamiento más claro en reposo, manijas de tamaño correctas en Texto y Alertas, codificadores H.264 en Transmisión, vista previa de nombre de archivo actualizada y «Mostrar» independiente por cuenta extra.
 - Al cambiar de plataforma en una cuenta extra se limpia la clave anterior; se validan todas las cuentas extra antes de salir al aire y las capas de imagen se recargan si el archivo cambia en disco.
+- El monitoreo de audio ahora aplica desfase, ducking y limitador igual que las pistas grabadas.
+- Abrir Ajustes o el menú de micrófonos enumera los dispositivos de audio en segundo plano para no trabar la interfaz.
 
 ## [0.1.2] - 2026-12-26
 

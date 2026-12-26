@@ -252,9 +252,10 @@ impl App {
         if !same {
             let dead = self.monitor.as_ref().is_some_and(|m| !m.is_alive());
             let retry_now = !dead || self.app_audio_checked.elapsed() >= Duration::from_secs(2);
+            let mics: Vec<Arc<InputShared>> = self.mic.iter().map(|m| m.shared.clone()).collect();
             if retry_now {
                 self.monitor = None;
-                self.monitor = Some(Monitor::start(self.config.monitor_device.clone(), wanted));
+                self.monitor = Some(Monitor::start(self.config.monitor_device.clone(), wanted, mics));
             }
         }
     }
@@ -475,7 +476,8 @@ impl App {
                     .on_hover_text(tr!("El micrófono que se está usando. Clic para cambiarlo.", "The microphone in use. Click to change it."));
                 // Al abrirlo se vuelve a preguntar por los dispositivos: lo recién enchufado aparece.
                 if name.clicked() {
-                    self.refresh_devices();
+                    let ctx = ui.ctx().clone();
+                    self.refresh_devices_async(&ctx);
                 }
                 if let Some(chosen) = drop_menu(ui, &name, 260.0, |ui| device_menu(ui, &row)).flatten() {
                     act = Some((row.id.clone(), chosen));

@@ -307,12 +307,16 @@ struct Telemetry {
     memory: Option<u64>,
 }
 
+type DeviceList = (Vec<Device>, Vec<Device>, Option<String>);
+
 pub struct App {
     config: Config,
     sources: Vec<Source>,
     selected: Option<SourceId>,
     system_devices: Vec<Device>,
     mic_devices: Vec<Device>,
+    /// Background WASAPI device enumeration in flight (keeps UI responsive).
+    devices_rx: Option<Receiver<DeviceList>>,
     preview: Option<Session>,
     rec: RecState,
     system: Option<Input>,
@@ -484,6 +488,7 @@ impl App {
             selected: None,
             system_devices: Vec::new(),
             mic_devices: Vec::new(),
+            devices_rx: None,
             preview: None,
             rec: RecState::Idle,
             meters: Vec::new(),
@@ -745,6 +750,25 @@ impl App {
         self.system_devices = audio::list_devices(InputKind::System);
         self.mic_devices = audio::list_devices(InputKind::Microphone);
         self.default_output = audio::default_output();
+    }
+
+    fn refresh_devices_async(&mut self, ctx: &egui::Context) {
+        if self.devices_rx.is_some() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        let ctx = ctx.clone();
+        thread::Builder::new()
+            .name("audio-devices".into())
+            .spawn(move || {
+                let sys = audio::list_devices(InputKind::System);
+                let mic = audio::list_devices(InputKind::Microphone);
+                let out = audio::default_output();
+                let _ = tx.send((sys, mic, out));
+                ctx.request_repaint();
+            })
+            .ok();
+        self.devices_rx = Some(rx);
     }
 
     /// The chosen desktop audio device, if it is connected. One that is not (unplugged, a dock not
@@ -1794,6 +1818,18 @@ impl App {
             }
         }
         self.split_upkeep(ctx);
+        if let Some(rx) = &self.devices_rx {
+            match rx.try_recv() {
+                Ok((sys, mic, out)) => {
+                    self.system_devices = sys;
+                    self.mic_devices = mic;
+                    self.default_output = out;
+                    self.devices_rx = None;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => self.devices_rx = None,
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
         if let Some(e) = self.hotkeys.as_ref().and_then(GlobalHotkeys::take_error) {
             // The desktop took none of them: push-to-talk would keep Mic/Aux silent for good.
             self.set_push_to_talk(false);
@@ -2093,7 +2129,8 @@ impl App {
             self.overlay.try_expand();
             return;
         }
-        self.refresh_devices();
+        let ctx = self.ctx.clone();
+        self.refresh_devices_async(&ctx);
         self.settings = Some(SettingsDialog {
             draft: self.config.clone(),
             page,
@@ -3673,6 +3710,7 @@ mod tests {
             selected: None,
             system_devices: Vec::new(),
             mic_devices: Vec::new(),
+            devices_rx: None,
             preview: None,
             rec: RecState::Idle,
             system: None,
