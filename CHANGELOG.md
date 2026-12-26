@@ -16,6 +16,11 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 - Un campo inválido dentro de `stream`, `twitch`, `hotkeys` o `scenes` en `settings.json` ya no descarta el resto del objeto (claves, tokens o escenas).
 - Si `settings.json` no se puede leer al arrancar (por ejemplo, bloqueado), Mirilla avisa y evita sobrescribirlo con valores por defecto.
 - Cambiar de fuente en vivo ya no deja la sesión sin captura ni la corta cuando la ventana nueva ya se cerró; cambiar «Capturar el cursor» en el mismo monitor mantiene la duplicación de escritorio.
+- El bitrate adaptable ahora funciona también por debajo de 1000 kbps y cuando se empieza a transmitir sobre una grabación o repetición en curso.
+- Cambiar un atajo durante una sesión vuelve a registrarlo al cerrar Ajustes.
+- Confirmar el fin de transmisión en modo tirita muestra la ventana si estaba oculta o minimizada; el cartel no queda colgado si la transmisión se corta con la grabación activa.
+- Los avisos de estado repetidos vuelven a mostrarse tras 12 segundos, los errores de captura se conservan al terminar el guardado, y el diálogo de conflicto de transmisión explica el motivo real (códec, bitrate, CBR o fotogramas clave).
+- Si una actualización termina de descargarse mientras hay una sesión activa, queda lista para instalar al terminar.
 
 ## [0.1.2] - 2026-12-26
 

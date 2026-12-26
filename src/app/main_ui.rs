@@ -440,10 +440,10 @@ impl App {
         let now = ui.input(|i| i.time);
         let seen_id = egui::Id::unique("mirilla status seen");
         let status = self.status.as_ref().filter(|status| {
-            let seen = ui.data(|d| d.get_temp::<(String, f64)>(seen_id)).filter(|(text, _)| *text == status.text);
+            let seen = ui.data(|d| d.get_temp::<(u64, f64)>(seen_id)).filter(|(seq, _)| *seq == status.seq);
             let since = seen.map_or(now, |(_, at)| at);
             if since == now {
-                ui.data_mut(|d| d.insert_temp(seen_id, (status.text.clone(), now)));
+                ui.data_mut(|d| d.insert_temp(seen_id, (status.seq, now)));
                 ui.ctx().request_repaint_after(Duration::from_secs_f64(NOTICE_FOR + 0.1));
             }
             status.error || now - since < NOTICE_FOR

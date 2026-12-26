@@ -90,7 +90,11 @@ pub struct AdaptiveBitrate {
 impl AdaptiveBitrate {
     pub fn new(target_kbps: u32) -> Self {
         let floor_kbps = ((target_kbps as f64) * 0.45).round() as u32;
-        let floor_kbps = floor_kbps.max(ADAPTIVE_MIN_KBPS).min(target_kbps.max(ADAPTIVE_MIN_KBPS));
+        let floor_kbps = if target_kbps <= ADAPTIVE_MIN_KBPS {
+            floor_kbps.max(250).min(target_kbps)
+        } else {
+            floor_kbps.max(ADAPTIVE_MIN_KBPS).min(target_kbps)
+        };
         Self { target_kbps, current_kbps: target_kbps, floor_kbps, last_drop: None, stable_since: None }
     }
 
@@ -181,6 +185,14 @@ mod tests {
         assert_eq!(ab.on_stable(t0 + Duration::from_secs(5)), None);
         let recovered = ab.on_stable(t0 + Duration::from_secs(26)).expect("steps up");
         assert!(recovered > dropped);
+    }
+
+    #[test]
+    fn adaptive_bitrate_also_steps_down_below_1000_kbps() {
+        let t0 = Instant::now();
+        let mut ab = AdaptiveBitrate::new(800);
+        let dropped = ab.on_congestion(t0).expect("steps down even below 1000 kbps");
+        assert!((250..800).contains(&dropped));
     }
 
     #[test]

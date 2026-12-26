@@ -20,7 +20,7 @@ mod widgets;
 
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -189,6 +189,8 @@ enum Updating {
     No,
     /// The installer is being downloaded and checked; then Mirilla closes to run it.
     Downloading(Receiver<Result<PathBuf, String>>),
+    /// The download finished while a session was active: kept installable once idle.
+    WaitingForIdle(PathBuf),
     /// Why it could not be done; the dialog then links to the website instead.
     Failed(String),
 }
@@ -199,10 +201,19 @@ struct UpdateCheck {
     manual: bool,
 }
 
+static NEXT_STATUS: AtomicU64 = AtomicU64::new(1);
+
 struct Status {
+    seq: u64,
     text: String,
     file: Option<PathBuf>,
     error: bool,
+}
+
+impl Status {
+    fn new(text: String, file: Option<PathBuf>, error: bool) -> Self {
+        Self { seq: NEXT_STATUS.fetch_add(1, Ordering::Relaxed), text, file, error }
+    }
 }
 
 /// The video bitrate a session is set to instead of its quality's, bits a second: the stream's
@@ -353,8 +364,10 @@ pub struct App {
     settings_page: SettingsPage,
     /// «Probar mi PC».
     pc_test: main_ui::PcTest,
-    /// El último mensaje que vio la ventanita, y desde cuándo.
-    bar_status: Option<(String, Instant)>,
+    /// El último mensaje que vio la ventanita (su secuencia), y desde cuándo.
+    bar_status: Option<(u64, Instant)>,
+    /// Error de captura/codificador que detuvo la sesión mientras se terminaba de guardar el archivo.
+    saving_stop_error: Option<String>,
     /// Los cuadros perdidos de los últimos 10 segundos, por la PC y por la conexión, con cuándo
     /// se leyó cada muestra: un cuadro suelto no es una placa al límite.
     losses: VecDeque<(Instant, [u64; 2])>,
@@ -490,6 +503,7 @@ impl App {
             settings_page: SettingsPage::General,
             pc_test: main_ui::PcTest::default(),
             bar_status: None,
+            saving_stop_error: None,
             losses: VecDeque::new(),
             cpu: CpuMeter { last: None, percent: 0.0 },
             actions,
@@ -729,7 +743,7 @@ impl App {
         if error {
             self.diag.log(format!("Error: {text}"));
         }
-        self.status = Some(Status { text, file, error });
+        self.status = Some(Status::new(text, file, error));
     }
 
     fn channel(&self, kind: InputKind) -> (bool, Option<String>, f32) {
@@ -1104,6 +1118,9 @@ impl App {
         if self.overlay.applied_mode == OverlayMode::Bar {
             if confirm == Confirm::StopStream {
                 (self.overlay.controls_open, self.overlay.asking_to_end) = (true, true);
+                if self.hidden || ctx.input(|i| i.viewport().minimized) == Some(true) {
+                    self.show_window(ctx);
+                }
                 ctx.request_repaint();
                 return;
             }
@@ -1287,6 +1304,14 @@ impl App {
         *stream = Some(client);
         self.status = None;
         self.stream_ui.primary_error = None;
+        if self.config.adaptive_bitrate {
+            let target = self.config.stream.video_bitrate_kbps;
+            self.adaptive = Some(crate::perf::AdaptiveBitrate::new(target));
+            self.last_stream_drops = 0;
+            if let Some(s) = &mut self.diag.session {
+                s.adaptive_target_kbps = Some(target);
+            }
+        }
         // The other targets of the live, each on its own connection.
         self.start_extra_targets(ctx);
         if stream_ui::auto_record_on_stream_start(self.config.auto_record_when_streaming, self.is_recording()) {
@@ -1340,6 +1365,9 @@ impl App {
     fn finish_stop_streaming(&mut self, ctx: &egui::Context) {
         let stop_recording = stream_ui::auto_record_stops_with_stream(self.stream_ui.auto_recording, self.config.keep_recording_when_stream_stops, self.is_recording());
         (self.stream_ui.flushing, self.stream_ui.auto_recording, self.stream_ui.primary_error) = (false, false, None);
+        self.overlay.asking_to_end = false;
+        self.adaptive = None;
+        self.last_stream_drops = 0;
         let RecState::Active { session, recording, replay, stream, extras, .. } = &mut self.rec else { return };
         let Some(client) = stream.take() else { return };
         session.shared.outputs.lock().unwrap().clear_streams();
@@ -1561,6 +1589,11 @@ impl App {
         }
         let (encoder, stop_error) = session.stop();
         let reason = stop_message(&why, stop_error.as_deref(), recording.is_some());
+        if let Some(err) = &stop_error {
+            self.diag.log(format!("Error al detener la captura: {err}"));
+        } else if let StopReason::EncoderFailed(err) = &why {
+            self.diag.log(format!("Error del codificador: {err}"));
+        }
         if recording.is_none() {
             // Only the replay buffer: nothing to write; let the encoder wind down elsewhere.
             if let Some(encoder) = encoder {
@@ -1572,6 +1605,10 @@ impl App {
             }
             return;
         }
+        self.saving_stop_error = stop_error.clone().or_else(|| match &why {
+            StopReason::EncoderFailed(err) => Some(err.clone()),
+            _ => None,
+        });
         let (tx, rx) = mpsc::channel();
         let ctx2 = ctx.clone();
         // Finalizing the MP4 can take a moment; keep the UI responsive.
@@ -1737,7 +1774,7 @@ impl App {
                             self.status = None;
                         }
                         self.update = release;
-                        if matches!(self.updating, Updating::Failed(_)) {
+                        if matches!(self.updating, Updating::Failed(_) | Updating::WaitingForIdle(_)) {
                             self.updating = Updating::No;
                         }
                     }
@@ -1751,9 +1788,7 @@ impl App {
         {
             self.updating = match result {
                 // Started from a hotkey or the tray while downloading: closing would end it.
-                Ok(_) if self.is_session_active() => Updating::Failed(
-                    tr!("Terminá la grabación y la repetición primero.", "Stop the recording and the replay buffer first.").to_owned(),
-                ),
+                Ok(msi) if self.is_session_active() => Updating::WaitingForIdle(msi),
                 Ok(msi) => {
                     #[cfg(windows)]
                     update::install_on_exit(msi);
@@ -1815,16 +1850,29 @@ impl App {
             && let Ok(result) = rx.try_recv()
         {
             self.rec = RecState::Idle;
+            let stop_err = self.saving_stop_error.take();
             // Before the status: if the source is gone, its error must not hide where the file went.
             self.restart_preview(ctx);
             match result {
                 Ok(path) => {
                     self.recording_finished(&path);
-                    let msg = tr!("Grabación guardada en '{}'", "Recording saved to '{}'", crate::platform::sys::display_path(&path).display());
+                    let display = crate::platform::sys::display_path(&path);
+                    let (msg, is_err) = match stop_err {
+                        Some(err) => (
+                            tr!(
+                                "Grabación guardada en '{}' (se detuvo por error: {})",
+                                "Recording saved to '{}' (stopped due to error: {})",
+                                display.display(),
+                                err
+                            ),
+                            true,
+                        ),
+                        None => (tr!("Grabación guardada en '{}'", "Recording saved to '{}'", display.display()), false),
+                    };
                     if self.config.notifications {
                         crate::platform::sys::notify(&msg);
                     }
-                    self.set_status(msg, Some(path), false)
+                    self.set_status(msg, Some(path), is_err)
                 }
                 Err(e) => self.set_status(tr!("Error al guardar la grabación: {}", "Error saving the recording: {}", e), None, true),
             }
@@ -2063,6 +2111,10 @@ impl App {
             self.load_scene_into_legacy();
             let ctx = self.ctx.clone();
             self.restart_preview(&ctx);
+        }
+        let hotkeys_changed = old.hotkeys != self.config.hotkeys;
+        if hotkeys_changed && self.hotkeys_bound {
+            self.bind_hotkeys();
         }
         if let Err(e) = self.config.save() {
             let text = tr!("No se pudieron guardar los ajustes: {}", "Could not save the settings: {}", e);
@@ -2532,12 +2584,16 @@ impl App {
             self.losses.pop_front();
         }
         let recent = |n: usize| self.losses.back().map_or(0, |(_, s)| s[n]) - self.losses.front().map_or(0, |(_, s)| s[n]);
-        let cut = status.is_some_and(|s| matches!(s.state, StreamConnectionState::Reconnecting(_) | StreamConnectionState::Failed(_)));
+        let reconnecting = status.as_ref().is_some_and(|s| matches!(s.state, StreamConnectionState::Reconnecting(_)));
+        let failed = status.as_ref().is_some_and(|s| matches!(s.state, StreamConnectionState::Failed(_)));
+        let cut = reconnecting || failed;
         let free = *self.telemetry.disk_free.lock().unwrap();
         let low = free.filter(|&free| self.is_recording() && disk_level(free) != DiskLevel::Ok);
         let signs = Signs { mic_muted: self.config.mic && self.config.mic_muted, paused: self.is_paused(), load: too_many_lost(recent(0), self.config.fps), network: cut || too_many_lost(recent(1), self.config.fps), low_disk: low.is_some() };
-        let notice = if cut {
+        let notice = if reconnecting {
             Some(tr!("Se cortó la conexión: reconectando…", "The connection dropped: reconnecting…").to_owned())
+        } else if failed {
+            Some(tr!("Se cortó la conexión con el destino principal", "Connection to the primary destination failed").to_owned())
         } else if let Some(free) = low {
             Some(tr!("Queda poco lugar en el disco: {}", "The disk is running low: {}", format_bytes(free)))
         } else if signs.load && self.telemetry.encoder.as_deref().is_some_and(crate::perf::is_software_encoder) {
@@ -2561,8 +2617,8 @@ impl App {
         let (elapsed_secs, recorded_secs) = self.session_clocks();
         let (signs, mut notice) = self.session_troubles();
         // Lo último que pasó: un error queda a la vista; una foto, unos segundos.
-        if self.bar_status.as_ref().map(|(text, _)| text) != self.status.as_ref().map(|s| &s.text) {
-            self.bar_status = self.status.as_ref().map(|s| (s.text.clone(), Instant::now()));
+        if self.bar_status.as_ref().map(|(seq, _)| *seq) != self.status.as_ref().map(|s| s.seq) {
+            self.bar_status = self.status.as_ref().map(|s| (s.seq, Instant::now()));
         }
         let mut figures = self.figures();
         if let (Some(status), Some((_, at))) = (&self.status, &self.bar_status) {
@@ -2714,7 +2770,7 @@ impl App {
                 if self.config.high_priority_recording {
                     crate::platform::sys::set_recording_priority(true);
                 }
-                if self.config.adaptive_bitrate && self.is_streaming() {
+                if self.config.adaptive_bitrate && self.is_streaming() && self.adaptive.is_none() {
                     self.adaptive = Some(crate::perf::AdaptiveBitrate::new(self.config.stream.video_bitrate_kbps));
                     self.last_stream_drops = 0;
                 }
@@ -2882,18 +2938,31 @@ impl App {
             Confirm::StartStream => (tr!("¿Empezar a transmitir?", "Go live?"), None, tr!("Empezar", "Go live")),
             Confirm::StopStream => (tr!("¿Terminar la transmisión?", "End the stream?"), None, tr!("Terminar", "End")),
             Confirm::StreamConflict(c) => {
-                let why = if c.codec.streamable() {
-                    tr!(
-                        "Se está grabando a {} kbps, y la transmisión va a {}: el video se empieza de nuevo con los ajustes de la transmisión.",
-                        "It is recording at {} kbps and the stream goes at {}: the video starts over with the stream's settings.",
-                        c.video_kbps,
-                        self.config.stream.video_bitrate_kbps
-                    )
-                } else {
+                let target_kbps = self.config.stream.video_bitrate_kbps;
+                let why = if !c.codec.streamable() {
                     tr!(
                         "Se está grabando en {}, y las transmisiones van en H.264: el video se empieza de nuevo con los ajustes de la transmisión.",
                         "It is recording in {} and streams go in H.264: the video starts over with the stream's settings.",
                         c.codec.label()
+                    )
+                } else if c.video_kbps > target_kbps + target_kbps / 10 {
+                    tr!(
+                        "Se está grabando a {} kbps, y la transmisión va a {}: el video se empieza de nuevo con los ajustes de la transmisión.",
+                        "It is recording at {} kbps and the stream goes at {}: the video starts over with the stream's settings.",
+                        c.video_kbps,
+                        target_kbps
+                    )
+                } else if self.config.stream.rate_control == RateControl::Cbr && !c.cbr {
+                    tr!(
+                        "Se está grabando en {} y la transmisión pide CBR: el video se empieza de nuevo con los ajustes de la transmisión.",
+                        "It is recording in {} and the stream requires CBR: the video starts over with the stream's settings.",
+                        rate_label(c.cbr)
+                    )
+                } else {
+                    tr!(
+                        "Se está grabando con fotogramas clave cada {} s y la transmisión admite hasta 4 s: el video se empieza de nuevo con los ajustes de la transmisión.",
+                        "It is recording with keyframes every {} s and the stream allows up to 4 s: the video starts over with the stream's settings.",
+                        c.keyframe_secs
                     )
                 };
                 (tr!("La grabación sigue en otro archivo. ¿Empezar a transmitir?", "The recording goes on in another file. Go live?"), Some(why), tr!("Empezar", "Go live"))
@@ -2944,6 +3013,8 @@ impl App {
         let busy = self.is_session_active();
         let mut skip = false;
         let mut start = None;
+        let mut install_ready = false;
+        let waiting_msi = matches!(self.updating, Updating::WaitingForIdle(_));
         let response = egui::Modal::new(egui::Id::unique("update"))
             .frame(dialog_frame(16))
             .show(ctx, |ui| {
@@ -2961,6 +3032,19 @@ impl App {
                     Updating::Failed(e) => {
                         ui.add_space(6.0);
                         ui.label(RichText::new(e).color(RED));
+                    }
+                    Updating::WaitingForIdle(_) if busy => {
+                        ui.add_space(6.0);
+                        ui.label(
+                            RichText::new(tr!("Terminá la grabación y la repetición primero.", "Stop the recording and the replay buffer first.")).color(RED),
+                        );
+                    }
+                    Updating::WaitingForIdle(_) => {
+                        ui.add_space(6.0);
+                        ui.label(
+                            RichText::new(tr!("La actualización ya se descargó y está lista para instalar.", "The update is downloaded and ready to install."))
+                                .color(TEXT_SECONDARY),
+                        );
                     }
                     _ if installer.is_some() => {
                         ui.add_space(6.0);
@@ -2992,7 +3076,11 @@ impl App {
                                 ));
                             }
                             if response.clicked() {
-                                start = Some(installer.clone());
+                                if waiting_msi {
+                                    install_ready = true;
+                                } else {
+                                    start = Some(installer.clone());
+                                }
                             }
                             // For whoever prefers to download it themselves.
                             let web = ui.add_enabled(!downloading, Button::new(tr!("Web", "Web")).min_size(vec2(0.0, 26.0)));
@@ -3013,6 +3101,16 @@ impl App {
         if skip {
             self.config.skipped_version = Some(release.version.clone());
             let _ = self.config.save();
+        }
+        if install_ready
+            && !self.is_session_active()
+            && let Updating::WaitingForIdle(msi) = std::mem::replace(&mut self.updating, Updating::No)
+        {
+            #[cfg(windows)]
+            update::install_on_exit(msi);
+            #[cfg(not(windows))]
+            let _ = msi;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         #[cfg(windows)]
         if let Some(installer) = start {
@@ -3140,11 +3238,11 @@ impl eframe::App for App {
 }
 
 fn saved(text: String, file: PathBuf) -> Status {
-    Status { text, file: Some(file), error: false }
+    Status::new(text, Some(file), false)
 }
 
 fn failed(text: String) -> Status {
-    Status { text, file: None, error: true }
+    Status::new(text, None, true)
 }
 
 /// Never leaves the MP4 half-written when the app closes mid-recording or mid-save. Returns the
@@ -3528,6 +3626,7 @@ mod tests {
             settings_page: SettingsPage::General,
             pc_test: main_ui::PcTest::default(),
             bar_status: None,
+            saving_stop_error: None,
             losses: VecDeque::new(),
             cpu: CpuMeter { last: None, percent: 0.0 },
             actions: Arc::new(Mutex::new(Vec::new())),

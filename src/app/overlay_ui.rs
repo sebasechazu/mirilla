@@ -502,9 +502,10 @@ fn draw_controls(ui: &egui::Ui, state: &mut OverlayState, view: &BarView<'_>, re
     let list = state.list_height(view);
     let notice = state.notice(view).map(str::to_owned);
     let base = Draw { ui, at: rect.min + vec2(0.0, if down { 0.0 } else { list * k }), k };
-    if state.asking_to_end {
+    if state.asking_to_end && view.streaming {
         ask_to_end(&base, state, action);
     } else {
+        state.asking_to_end = false;
         buttons(&base, state, view, action);
     }
 
