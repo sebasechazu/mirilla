@@ -412,6 +412,8 @@ pub struct App {
     twitch_worker: Option<crate::twitch::TwitchWorker>,
     /// While the account is being connected, besides the one that reads the chat.
     twitch_sign_in: Option<crate::twitch::TwitchWorker>,
+    /// The category request in flight, one at a time.
+    twitch_category: Option<crate::twitch::TwitchWorker>,
     adaptive: Option<crate::perf::AdaptiveBitrate>,
     last_stream_drops: u64,
     /// In-memory sanitized diagnostic log and performance report.
@@ -531,6 +533,7 @@ impl App {
             twitch_state: Default::default(),
             twitch_worker: None,
             twitch_sign_in: None,
+            twitch_category: None,
             adaptive: None,
             last_stream_drops: 0,
             diag: crate::diag::DiagLog::new(),
@@ -2347,7 +2350,12 @@ impl App {
 
     fn poll_twitch(&mut self) {
         use crate::twitch::{SignIn, TwitchEvent};
-        let events: Vec<TwitchEvent> = [&self.twitch_worker, &self.twitch_sign_in].into_iter().flatten().flat_map(|w| w.rx.try_iter()).collect();
+        let events: Vec<TwitchEvent> = [&self.twitch_worker, &self.twitch_sign_in, &self.twitch_category]
+            .into_iter()
+            .flatten()
+            .flat_map(|w| w.rx.try_iter())
+            .collect();
+        let mut answered = false;
         for event in events {
             match event {
                 TwitchEvent::Connected => {
@@ -2382,8 +2390,11 @@ impl App {
                         t.user_id.clone_from(&user_id);
                         t.access_token.clone_from(&access_token);
                         t.refresh_token.clone_from(&refresh_token);
+                        t.can_set_category = true;
                     });
                     self.twitch_state.sign_in = SignIn::Idle;
+                    // Another account: its category is not known yet.
+                    (self.twitch_state.category, self.twitch_state.category_error) = (None, None);
                     // In a stream already, the chat starts again with this account.
                     (self.twitch_sign_in, self.twitch_worker) = (None, None);
                 }
@@ -2391,7 +2402,23 @@ impl App {
                     self.twitch_state.sign_in = SignIn::Failed(text);
                     self.twitch_sign_in = None;
                 }
+                TwitchEvent::Category(category) => {
+                    self.twitch_state.category = Some(category);
+                    answered = true;
+                }
+                TwitchEvent::Found(found) => {
+                    self.twitch_state.found = found;
+                    answered = true;
+                }
+                TwitchEvent::CategoryError(text) => {
+                    self.twitch_state.category_error = Some(text);
+                    answered = true;
+                }
             }
+        }
+        // One request at a time: the next one can be sent when this one answered.
+        if answered {
+            self.twitch_category = None;
         }
     }
 
@@ -2418,8 +2445,22 @@ impl App {
     fn disconnect_twitch(&mut self) {
         self.cancel_twitch();
         self.twitch_worker = None;
+        self.twitch_category = None;
         self.twitch_state.connected = false;
+        (self.twitch_state.category, self.twitch_state.category_error) = (None, None);
+        self.twitch_state.found.clear();
         self.change_twitch(crate::twitch::TwitchConfig::sign_out);
+    }
+
+    /// Pide algo de la categoría a Twitch, un pedido por vez. Una búsqueda reemplaza a la que
+    /// espera; un cambio ya enviado, no.
+    fn ask_category(&mut self, ctx: &egui::Context, ask: crate::twitch::CategoryAsk) {
+        if self.twitch_category.as_ref().is_some_and(|w| w.setting) {
+            return;
+        }
+        // With the chat running it is the chat that renews: the refresh token works only once.
+        let may_renew = self.twitch_worker.is_none();
+        self.twitch_category = Some(crate::twitch::TwitchWorker::start_category(self.config.twitch.clone(), may_renew, ask, ctx.clone()));
     }
 
     fn toggle_overlay_mode(&mut self, ctx: &egui::Context) {
@@ -2479,7 +2520,7 @@ impl App {
         } else if signs.load && self.telemetry.encoder.as_deref().is_some_and(crate::perf::is_software_encoder) {
             Some(tr!("El procesador no llega: bajá la calidad", "The CPU cannot keep up: lower the quality").to_owned())
         } else if signs.load {
-            Some(tr!("Placa al límite: bajá los gráficos o los fps del juego", "Graphics card at its limit: lower the game's graphics or fps").to_owned())
+            Some(tr!("Placa al límite: bajale los gráficos al juego", "Graphics card at its limit: lower the game's graphics").to_owned())
         } else if signs.network {
             Some(tr!("La conexión no alcanza: se pierden cuadros", "The connection falls short: frames are lost").to_owned())
         } else if self.telemetry.mic_warning {
@@ -3062,7 +3103,8 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         self.apply_overlay_mode(&ctx);
         if self.streaming_to_twitch() {
-            if self.twitch_worker.is_none() && self.config.twitch.has_credentials() {
+            // Not while a category request runs: both would spend the same refresh token.
+            if self.twitch_worker.is_none() && self.twitch_category.is_none() && self.config.twitch.has_credentials() {
                 self.twitch_worker = Some(crate::twitch::TwitchWorker::start_eventsub(self.config.twitch.clone(), ctx.clone()));
             }
         } else if self.twitch_worker.is_some() {
@@ -3091,6 +3133,7 @@ impl eframe::App for App {
         self.properties_window(&ctx);
         self.audio_filters_window(&ctx);
         self.stats_window(&ctx);
+        self.category_window(&ctx);
         self.diag_window(&ctx, frame);
         self.settings_dialog(&ctx, frame);
         self.confirm_dialog(&ctx);
@@ -3543,6 +3586,7 @@ mod tests {
             twitch_state: Default::default(),
             twitch_worker: None,
             twitch_sign_in: None,
+            twitch_category: None,
             adaptive: None,
             last_stream_drops: 0,
             diag: crate::diag::DiagLog::new(),

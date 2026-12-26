@@ -555,10 +555,10 @@ pub fn http_post_form(url: &str, form_body: &str) -> Result<String, String> {
     send().map_err(|e| e.to_string())
 }
 
-/// Sends an HTTP GET or POST with custom headers and optional JSON body.
+/// Sends an HTTP request (`"GET"`, `"POST"`, `"PATCH"`, …) with custom headers and optional JSON body.
 pub fn http_request_json(
     url: &str,
-    method_post: bool,
+    method: &str,
     headers: &[(&str, &str)],
     json_body: Option<&str>,
 ) -> Result<(u16, String), String> {
@@ -566,7 +566,7 @@ pub fn http_request_json(
     use windows::Web::Http::{HttpMethod, HttpRequestMessage, HttpStringContent};
     use windows::core::HSTRING;
     let send = || -> windows::core::Result<(u16, String)> {
-        let method = if method_post { HttpMethod::Post()? } else { HttpMethod::Get()? };
+        let method = HttpMethod::Create(&HSTRING::from(method))?;
         let req = HttpRequestMessage::Create(&method, &uri(url)?)?;
         let req_headers = req.Headers()?;
         for (k, v) in headers {
@@ -1046,11 +1046,11 @@ mod tests {
         };
         hide_new_windows(true);
         let hidden = new_window();
-        unsafe { ShowWindow(hidden, SW_SHOW) };
+        let _ = unsafe { ShowWindow(hidden, SW_SHOW) };
         assert_eq!(affinity(hidden), WDA_EXCLUDEFROMCAPTURE.0, "a new window is out of captures");
         hide_new_windows(false);
         let shown = new_window();
-        unsafe { ShowWindow(shown, SW_SHOW) };
+        let _ = unsafe { ShowWindow(shown, SW_SHOW) };
         assert_eq!(affinity(shown), WDA_NONE.0, "a new window is in captures again");
         let _ = unsafe { DestroyWindow(hidden) };
         let _ = unsafe { DestroyWindow(shown) };
