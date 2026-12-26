@@ -1687,8 +1687,6 @@ mod tests {
         (a - b).abs() < 1e-3
     }
 
-    /// The Font row as Properties shows it (a window, a scroll area, the grid), with a
-    /// downloaded font and enough system fonts that the list scrolls.
     #[test]
     fn a_moved_or_resized_box_keeps_a_part_on_the_canvas() {
         let t = Transform::at(0.1, 0.1, 0.5, 0.5);

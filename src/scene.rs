@@ -373,8 +373,7 @@ pub struct TextItem {
     pub source: TextSource,
     /// Pixels on a 1080-high canvas.
     pub font_size: f32,
-    /// The font family (a system font, or one downloaded or imported in the Font Browser).
-    /// Layers from before fonts could be chosen are Segoe UI.
+    /// The font family (e.g. Segoe UI). Layers from before fonts could be chosen are Segoe UI.
     #[serde(default = "default_font_family")]
     pub font_family: String,
     pub bold: bool,

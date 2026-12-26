@@ -129,11 +129,8 @@ fn selftest(args: &[String]) -> Result<(), String> {
             record: Some(capture::RecordConfig {
                 quality: config::Quality::Medium,
                 resolution,
-                stretch_16_9: false,
                 audio: true,
                 audio_tracks: tracks,
-                region,
-                overlay: webcam.then_some(camera::Place::default()),
                 bitrate_override: None,
                 cbr: false,
                 keyframe_secs: 2,

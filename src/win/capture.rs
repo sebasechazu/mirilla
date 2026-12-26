@@ -157,8 +157,6 @@ pub struct Shared {
     pub outputs: Arc<Mutex<Outputs>>,
     /// Canvas size and encoded size, known once the encoder exists.
     pub sizes: Mutex<Option<(Size, Size)>>,
-    /// The size the recording was set up for, known once the encoder exists.
-    pub recorded_area: Mutex<Option<(u32, u32)>>,
     /// The size of the capture's pictures, once one has arrived.
     capture_size: Mutex<Option<Size>>,
     /// The canvas and its compositor, once there is something to draw.
@@ -183,7 +181,6 @@ impl Shared {
             encoder: Mutex::new(None),
             outputs: Arc::default(),
             sizes: Mutex::new(None),
-            recorded_area: Mutex::new(None),
             capture_size: Mutex::new(None),
             stage: Mutex::new(None),
             composition: Mutex::new(composition),
@@ -262,7 +259,6 @@ impl Shared {
         )?;
         *self.encoder.lock().unwrap() = Some(created);
         *self.sizes.lock().unwrap() = Some((input, output));
-        *self.recorded_area.lock().unwrap() = Some(input);
         self.encoder_ready.store(true, Ordering::Release);
         Ok(())
     }
@@ -987,11 +983,6 @@ impl Session {
         self.canvas_size()
     }
 
-    /// The size the recording was set up for, once its encoder exists.
-    pub fn recorded_area(&self) -> Option<(u32, u32)> {
-        *self.shared.recorded_area.lock().unwrap()
-    }
-
     /// The canvas as RGBA pixels, every layer on it: (width, height, pixels).
     pub fn snapshot(&self) -> Result<(u32, u32, Vec<u8>), String> {
         let stage = self.shared.stage.lock().unwrap().clone();
@@ -1000,10 +991,6 @@ impl Session {
         };
         stage.snapshot().map_err(|e| e.to_string())
     }
-
-    /// The preview is made from the canvas on its own clock: it shows a still canvas again by
-    /// itself once the window is shown.
-    pub fn refresh_preview_if_needed(&self) {}
 
     /// Stops capturing and hands back the encoder (if recording) so it can be finalized.
     /// The error is whatever made the capture thread exit, if anything.
@@ -1160,11 +1147,8 @@ mod tests {
         let record = record.then(|| RecordConfig {
             quality: crate::config::Quality::Low,
             resolution: crate::config::Resolution::Native,
-            stretch_16_9: false,
             audio: false,
             audio_tracks: 1,
-            region: None,
-            overlay: None,
             bitrate_override: None,
             cbr: false,
             keyframe_secs: 2,

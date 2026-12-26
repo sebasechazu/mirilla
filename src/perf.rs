@@ -2,7 +2,7 @@
 //! - Recommended quality (`1080p`/`720p` at `60`/`30` fps) based on hardware encoder and upload.
 //! - Upload sufficiency check (sum of targets + 20% headroom, per YouTube guidelines).
 //! - Adaptive bitrate state machine (steps down on congestion, recovers when stable).
-//! - Software encoder detection and GPU-overload check.
+//! - Software encoder detection.
 
 use std::time::{Duration, Instant};
 

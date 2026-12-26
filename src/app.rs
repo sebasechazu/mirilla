@@ -49,7 +49,7 @@ use settings_ui::{SettingsDialog, SettingsPage, file_dialog, hotkey_hint, open_u
 #[cfg(test)]
 use settings_ui::take_from_others;
 #[cfg(test)]
-use crate::config::{MAX_VOLUME, Quality, SECONDS_MOVE_UP};
+use crate::config::{MAX_VOLUME, Quality};
 use theme::*;
 /// Lo más chica que puede ser la pantalla grande.
 pub const MIN_WINDOW: Vec2 = vec2(900.0, 620.0);
@@ -931,6 +931,7 @@ impl App {
     }
 
     /// The camera overlay, when a camera is configured and running.
+    #[cfg(test)]
     fn overlay(&self) -> Option<Place> {
         self.camera.as_ref().filter(|c| !c.shared.ended()).and(self.config.camera.as_ref()).map(|c| c.place)
     }
@@ -1568,11 +1569,8 @@ impl App {
         let record = RecordConfig {
             quality: self.config.quality,
             resolution: self.config.resolution,
-            stretch_16_9: self.config.stretch_16_9,
             audio: !inputs.is_empty(),
             audio_tracks: tracks.len().max(1),
-            region: self.config.region,
-            overlay: self.overlay(),
             bitrate_override: recording_bitrate(&self.config, stream_settings),
             cbr: stream_settings && self.config.stream.rate_control == RateControl::Cbr,
             keyframe_secs: if stream_settings { self.config.stream.keyframe_interval_secs } else { 2 },
@@ -2925,38 +2923,19 @@ impl App {
 
     // ------------------------------------------------------------------ main window
 
-    /// Whether Stretch to 16:9 applies to a frame of `size` from `session`: the checkbox is
-    /// on, no region is set or being picked, and, while recording, the frame is the size the
-    /// recording was set up for. The preview and the screenshot use the same check, as the
-    /// recording does, except on Linux with a GPU, where a resized window stays stretched.
-    fn stretch_applies(&self, session: Option<&Session>, size: Option<(u32, u32)>) -> bool {
-        // On Windows the canvas is stretched already: the preview shows it as it is.
-        cfg!(not(windows))
-            && self.config.stretch_16_9
-            && self.config.region.is_none()
-            && !self.picking_region
-            && session.and_then(Session::recorded_area).is_none_or(|area| {
-                size.is_some_and(|s| (s.0 & !1, s.1 & !1) == area)
-            })
-    }
-
     /// La vista previa, de `size`: lo que se graba o se transmite, y donde se acomodan las fuentes.
     fn preview_area(&mut self, ui: &mut egui::Ui, size: Vec2) {
         let k = scale(ui);
         let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
         let rect = crisp(rect);
-        let (source, stretch) = {
+        let source = {
             let session = self.active_session().or(self.preview.as_ref());
             let source = session.and_then(Session::source_size);
             #[cfg(test)]
             let source = source.or(self.texture.as_ref().map(|_| (1920, 1080)));
-            (source, self.stretch_applies(session, source))
-        };
-        let preview_source = if stretch {
-            source.map(|s| crate::config::canvas_size(true, s))
-        } else {
             source
         };
+        let preview_source = source;
         let mut screenshot = false;
         response.context_menu(|ui| {
             menu_look(ui, k * 0.86);
@@ -3259,10 +3238,6 @@ impl eframe::App for App {
         if let Some(session) = self.active_session().or(self.preview.as_ref()) {
             let bar_mode = self.overlay.applied_mode == OverlayMode::Bar;
             session.shared.preview_hidden.store(no_preview || bar_mode, Ordering::Release);
-            #[cfg(windows)]
-            if !no_preview && (self.texture.is_some() || self.active_session().is_some()) {
-                session.refresh_preview_if_needed();
-            }
         }
         if let Some(camera) = &self.camera {
             camera.shared.hidden.store(no_preview, Ordering::Relaxed);
@@ -4875,12 +4850,11 @@ mod tests {
         settings_pass(&ctx, &mut app, vec![egui::Event::Key { key: egui::Key::P, physical_key: None, pressed: true, repeat: false, modifiers: ctrl_alt }]);
         let hotkeys = &app.settings.as_ref().unwrap().draft.hotkeys;
         assert_eq!((hotkeys.second.record.as_deref(), hotkeys.pause.as_deref()), (Some("Ctrl+Alt+P"), None));
-        // The first cleared: the second moves up (not on Linux, see `SECONDS_MOVE_UP`).
+        // The first cleared: the second moves up.
         app.settings.as_mut().unwrap().draft.hotkeys.record = None;
         settings_pass(&ctx, &mut app, Vec::new());
         let hotkeys = &app.settings.as_ref().unwrap().draft.hotkeys;
-        let wanted = if SECONDS_MOVE_UP { (Some("Ctrl+Alt+P"), None) } else { (None, Some("Ctrl+Alt+P")) };
-        assert_eq!((hotkeys.record.as_deref(), hotkeys.second.record.as_deref()), wanted);
+        assert_eq!((hotkeys.record.as_deref(), hotkeys.second.record.as_deref()), (Some("Ctrl+Alt+P"), None));
         // Adding one, then Escape: nothing changes.
         app.settings.as_mut().unwrap().capturing = Some(14);
         settings_pass(&ctx, &mut app, Vec::new());

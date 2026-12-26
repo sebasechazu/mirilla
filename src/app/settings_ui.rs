@@ -12,7 +12,7 @@ use super::theme::*;
 use super::widgets::{check, combo, icon_button, number, select, text_field};
 use super::{Action, App, hotkey_actions};
 use crate::audio::Device;
-use crate::config::{Config, DELAY_RANGE, Destination, HOTKEY_ACTIONS, MAX_EXTRA_TARGETS, Quality, RateControl, SECONDS_MOVE_UP};
+use crate::config::{Config, DELAY_RANGE, Destination, HOTKEY_ACTIONS, MAX_EXTRA_TARGETS, Quality, RateControl};
 use crate::hotkeys;
 use crate::i18n::{Language, tr};
 use crate::twitch::SignIn;
@@ -678,7 +678,7 @@ fn hotkeys_page(ui: &mut egui::Ui, dialog: &mut SettingsDialog) {
     let mut slots = c.hotkeys.slots_mut();
     // A second combination moves up when the first is cleared, or taken by another action.
     for (i, [first, second]) in slots.iter_mut().enumerate() {
-        if SECONDS_MOVE_UP && first.is_none() && second.is_some() && !matches!(*capturing, Some(row) if row % HOTKEY_ACTIONS == i) {
+        if first.is_none() && second.is_some() && !matches!(*capturing, Some(row) if row % HOTKEY_ACTIONS == i) {
             **first = second.take();
         }
     }
