@@ -513,9 +513,9 @@ fn destination_rows(ui: &mut egui::Ui, c: &mut Config, n: usize, to: Destination
 }
 
 /// Con qué se transmite, igual para todos los destinos.
-fn connection_rows(ui: &mut egui::Ui, c: &mut Config, shown_keys: &[bool; 2]) {
+fn connection_rows(ui: &mut egui::Ui, c: &mut Config, _shown_keys: &[bool; 2]) {
     heading(ui, tr!("Video y conexión", "Video and connection"));
-    output_ui::encoder_row(ui, c, "stream_video_encoder");
+    output_ui::encoder_row_for_codec(ui, c, "stream_video_encoder", crate::config::VideoCodec::H264);
     mark(ui, &mut c.stream.auto_reconnect, tr!("Reconectar si se corta", "Reconnect if it drops"));
     advanced(ui, SettingsPage::Stream, |ui| {
         setting(ui, tr!("Bitrate de video", "Video bitrate"), |ui, _| {
@@ -563,12 +563,12 @@ fn connection_rows(ui: &mut egui::Ui, c: &mut Config, shown_keys: &[bool; 2]) {
                 "Only if you registered an application of your own at Twitch. To change it, disconnect the account first."
             ));
         });
-        second_accounts(ui, c, shown_keys.iter().any(|&shown| shown));
+        second_accounts(ui, c);
     });
 }
 
 /// Otras cuentas de Twitch o YouTube a donde va lo mismo, además de las dos de arriba.
-fn second_accounts(ui: &mut egui::Ui, c: &mut Config, show_keys: bool) {
+fn second_accounts(ui: &mut egui::Ui, c: &mut Config) {
     let k = scale(ui);
     c.stream.ensure_destinations();
     // La primera de cada lugar es la de arriba.
@@ -587,9 +587,18 @@ fn second_accounts(ui: &mut egui::Ui, c: &mut Config, show_keys: bool) {
                 if to != before {
                     let service = Destination::ALL[to].service();
                     (target.service, target.server) = (service, service.default_server().unwrap_or("").to_owned());
+                    target.key.clear();
                 }
-                let width = (ui.available_width() - 52.0 * k).max(0.0);
-                text_field(ui, &mut target.key, width, tr!("Clave", "Key"), |edit| edit.password(!show_keys));
+                let show_id = ui.scope_id().with(("show_extra_key", target.id));
+                let mut show = ui.data(|d| d.get_temp::<bool>(show_id).unwrap_or(false));
+                let toggle = if show { tr!("Ocultar", "Hide") } else { tr!("Mostrar", "Show") };
+                let toggle_w = small_button_width(ui, toggle);
+                let width = (ui.available_width() - 52.0 * k - toggle_w - 8.0 * k).max(0.0);
+                text_field(ui, &mut target.key, width, tr!("Clave", "Key"), |edit| edit.password(!show));
+                if small_button(ui, toggle).clicked() {
+                    show = !show;
+                    ui.data_mut(|d| d.insert_temp(show_id, show));
+                }
                 if icon_button(ui, Icon::Close, false, true, tr!("Quitar", "Remove")).clicked() {
                     remove = Some(n);
                 }

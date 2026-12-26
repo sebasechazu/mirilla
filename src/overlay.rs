@@ -498,7 +498,11 @@ impl OverlayCache {
         let (key, make): (String, Box<dyn FnOnce() -> Result<Bitmap, String>>) = match &item.kind {
             LayerKind::Image(image) => {
                 let path = image.path.clone();
-                (format!("image:{}", path.display()), Box::new(move || load_image(&path)))
+                let stamp = std::fs::metadata(&path).ok().map(|m| {
+                    let mtime = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+                    (m.len(), mtime)
+                });
+                (format!("image:{}:{stamp:?}", path.display()), Box::new(move || load_image(&path)))
             }
             LayerKind::Text(text) => {
                 let look = TextLook::of(text, canvas_height);

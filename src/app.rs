@@ -1301,13 +1301,24 @@ impl App {
         }
         let stream = &self.config.stream;
         let server = stream.effective_server();
-        // Cada lugar marcado necesita su clave: mejor saberlo antes de salir en uno solo.
-        let missing = stream.destinations().into_iter().find(|to| {
-            let key = if to.is(stream.service) { Some(&stream.key) } else { stream.extra_of(*to).map(|n| &stream.extra_targets[n].key) };
-            key.is_none_or(|key| key.trim().is_empty())
-        });
+        // Cada lugar y cuenta marcada necesita su clave: mejor saberlo antes de salir en vivo.
+        let missing = stream
+            .destinations()
+            .into_iter()
+            .find(|to| {
+                let key = if to.is(stream.service) { Some(&stream.key) } else { stream.extra_of(*to).map(|n| &stream.extra_targets[n].key) };
+                key.is_none_or(|key| key.trim().is_empty())
+            })
+            .map(|to| to.name().to_owned())
+            .or_else(|| {
+                stream
+                    .extra_targets
+                    .iter()
+                    .find(|t| t.enabled && t.key.trim().is_empty())
+                    .map(|t| t.label())
+            });
         let target = match missing {
-            Some(to) => Err(tr!("Falta la clave de {}: pegala en Ajustes › Transmisión.", "The {} key is missing: paste it in Settings › Stream.", to.name())),
+            Some(name) => Err(tr!("Falta la clave de {}: pegala en Ajustes › Transmisión.", "The {} key is missing: paste it in Settings › Stream.", name)),
             None => parse_rtmp_url(&server, &stream.key),
         };
         let target = match target {
@@ -1565,7 +1576,12 @@ impl App {
             Ok(s) => s,
             Err(e) => {
                 self.restart_preview(ctx);
-                self.set_status(tr!("No se pudo iniciar la grabación: {}", "Could not start recording: {}", e), None, true);
+                let msg = if for_stream {
+                    tr!("No se pudo iniciar la transmisión: {}", "Could not start streaming: {}", e)
+                } else {
+                    tr!("No se pudo iniciar la sesión: {}", "Could not start the session: {}", e)
+                };
+                self.set_status(msg, None, true);
                 return false;
             }
         };
@@ -1825,20 +1841,25 @@ impl App {
                 }
             }
         }
-        if let Updating::Downloading(rx) = &self.updating
-            && let Ok(result) = rx.try_recv()
-        {
-            self.updating = match result {
-                // Started from a hotkey or the tray while downloading: closing would end it.
-                Ok(msi) if self.is_session_active() => Updating::WaitingForIdle(msi),
-                Ok(msi) => {
-                    #[cfg(windows)]
-                    update::install_on_exit(msi);
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                    Updating::No
-                }
-                Err(e) => Updating::Failed(tr!("No se pudo descargar la actualización: {}", "Could not download the update: {}", e)),
+        if let Updating::Downloading(rx) = &self.updating {
+            let recv = match rx.try_recv() {
+                Ok(r) => Some(r),
+                Err(mpsc::TryRecvError::Empty) => None,
+                Err(mpsc::TryRecvError::Disconnected) => Some(Err(tr!("La descarga se interrumpió.", "The download was interrupted.").to_owned())),
             };
+            if let Some(result) = recv {
+                self.updating = match result {
+                    // Started from a hotkey or the tray while downloading: closing would end it.
+                    Ok(msi) if self.is_session_active() => Updating::WaitingForIdle(msi),
+                    Ok(msi) => {
+                        #[cfg(windows)]
+                        update::install_on_exit(msi);
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        Updating::No
+                    }
+                    Err(e) => Updating::Failed(tr!("No se pudo descargar la actualización: {}", "Could not download the update: {}", e)),
+                };
+            }
         }
         let commands: Vec<TrayCommand> = self.tray_commands.lock().unwrap().drain(..).collect();
         for command in commands {
@@ -1872,54 +1893,67 @@ impl App {
             self.set_taskbar_button(true);
             self.hidden = false;
         }
-        let stream_state = match &self.rec {
-            RecState::Active { stream: Some(client), .. } => Some(client.status().state),
-            _ => None,
+        let stream_states: Vec<StreamConnectionState> = match &self.rec {
+            RecState::Active { stream, extras, .. } => stream
+                .iter()
+                .chain(extras.iter().filter_map(|t| t.client.as_ref()))
+                .map(|c| c.status().state)
+                .collect(),
+            _ => Vec::new(),
         };
+        let streaming = stream_states.iter().any(|s| !matches!(s, StreamConnectionState::Stopped | StreamConnectionState::Failed(_)));
+        let stream_connecting = streaming
+            && !stream_states.iter().any(|s| matches!(s, StreamConnectionState::Live))
+            && stream_states.iter().any(|s| matches!(s, StreamConnectionState::Connecting | StreamConnectionState::Reconnecting(_)));
         let state = TrayState {
             recording: self.is_recording(),
             paused: self.is_paused(),
             replay: self.is_replaying(),
-            streaming: stream_state.is_some(),
-            stream_connecting: matches!(stream_state, Some(StreamConnectionState::Connecting | StreamConnectionState::Reconnecting(_))),
+            streaming,
+            stream_connecting,
             language: i18n::current(),
         };
         if let Some(tray) = &mut self.tray {
             tray.update(state);
         }
 
-        if let RecState::Saving(rx) = &self.rec
-            && let Ok(result) = rx.try_recv()
-        {
-            self.rec = RecState::Idle;
-            let stop_err = self.saving_stop_error.take();
-            // Before the status: if the source is gone, its error must not hide where the file went.
-            self.restart_preview(ctx);
-            match result {
-                Ok(path) => {
-                    self.recording_finished(&path);
-                    let display = crate::platform::sys::display_path(&path);
-                    let (msg, is_err) = match stop_err {
-                        Some(err) => (
-                            tr!(
-                                "Grabación guardada en '{}' (se detuvo por error: {})",
-                                "Recording saved to '{}' (stopped due to error: {})",
-                                display.display(),
-                                err
+        if let RecState::Saving(rx) = &self.rec {
+            let recv = match rx.try_recv() {
+                Ok(r) => Some(r),
+                Err(mpsc::TryRecvError::Empty) => None,
+                Err(mpsc::TryRecvError::Disconnected) => Some(Err(tr!("El guardado se interrumpió.", "Saving was interrupted.").to_owned())),
+            };
+            if let Some(result) = recv {
+                self.rec = RecState::Idle;
+                let stop_err = self.saving_stop_error.take();
+                // Before the status: if the source is gone, its error must not hide where the file went.
+                self.restart_preview(ctx);
+                match result {
+                    Ok(path) => {
+                        self.recording_finished(&path);
+                        let display = crate::platform::sys::display_path(&path);
+                        let (msg, is_err) = match stop_err {
+                            Some(err) => (
+                                tr!(
+                                    "Grabación guardada en '{}' (se detuvo por error: {})",
+                                    "Recording saved to '{}' (stopped due to error: {})",
+                                    display.display(),
+                                    err
+                                ),
+                                true,
                             ),
-                            true,
-                        ),
-                        None => (tr!("Grabación guardada en '{}'", "Recording saved to '{}'", display.display()), false),
-                    };
-                    if self.config.notifications {
-                        crate::platform::sys::notify(&msg);
+                            None => (tr!("Grabación guardada en '{}'", "Recording saved to '{}'", display.display()), false),
+                        };
+                        if self.config.notifications {
+                            crate::platform::sys::notify(&msg);
+                        }
+                        self.set_status(msg, Some(path), is_err)
                     }
-                    self.set_status(msg, Some(path), is_err)
+                    Err(e) => self.set_status(tr!("Error al guardar la grabación: {}", "Error saving the recording: {}", e), None, true),
                 }
-                Err(e) => self.set_status(tr!("Error al guardar la grabación: {}", "Error saving the recording: {}", e), None, true),
+                // Restarting with the stream's settings: the old recording is saved, start again.
+                self.resume_outputs(ctx);
             }
-            // Restarting with the stream's settings: the old recording is saved, start again.
-            self.resume_outputs(ctx);
         }
 
         let (done, running) = std::mem::take(&mut self.jobs).into_iter().partition(JoinHandle::is_finished);
@@ -2162,6 +2196,8 @@ impl App {
             let text = tr!("No se pudieron guardar los ajustes: {}", "Could not save the settings: {}", e);
             self.settings_error = Some(text.clone());
             self.set_status(text, None, true);
+        } else if let Ok(saved) = serde_json::to_string(&self.config) {
+            self.saved_settings = saved;
         }
     }
 
@@ -2234,18 +2270,17 @@ impl App {
         }
     }
 
-    /// Keeps the window out of captures only while it would end up in one: with the setting on,
-    /// a running session excludes it; idle, it stays visible so screenshots (Snipping Tool,
-    /// Print Screen, another app) show the window rather than a transparent hole.
+    /// Keeps the window out of captures while a session is running; idle, it stays visible so
+    /// screenshots (Snipping Tool, Print Screen, another app) show the window rather than a hole.
     fn apply_capture_visibility(&mut self) {
         let exclude = self.is_session_active();
         if self.capture_excluded == exclude {
             return;
         }
-        self.capture_excluded = exclude;
         crate::platform::sys::hide_new_windows(exclude);
         if let Some(window) = self.native_window {
             let ok = crate::platform::sys::exclude_from_capture(window, exclude);
+            self.capture_excluded = if exclude { ok } else { false };
             if exclude {
                 self.overlay.capture_hidden_ok = ok;
                 if !ok {
@@ -2259,6 +2294,8 @@ impl App {
                     );
                 }
             }
+        } else {
+            self.capture_excluded = exclude;
         }
     }
 

@@ -910,7 +910,6 @@ pub struct DrawLayer {
     pub blur_fill: bool,
     /// Of a capture: "Stretch to 16:9" is enabled (distinct from manual `Fit::Stretch`).
     pub stretch_16_9: bool,
-    /// Of the capture: its motion blur, when on.
     /// Its alpha is not looked at (captures and cameras say nothing useful there).
     pub opaque: bool,
     /// The webcam's style, for its crop.
@@ -1010,7 +1009,6 @@ impl Composition {
         }
     }
 
-    /// The capture's motion blur, when on.
     /// The same layers on another canvas size.
     pub fn on_canvas(mut self, canvas: (u32, u32)) -> Self {
         self.canvas = canvas;
@@ -1018,7 +1016,7 @@ impl Composition {
     }
 }
 
-/// Whether a canvas size can be encoded: even sides, and within H.264 level 4.2's frame size
+/// Whether a canvas size can be encoded: even sides, and within H.264 level 4.0/4.1's frame size
 /// (8192 macroblocks of 16 × 16).
 pub fn encodable((w, h): (u32, u32)) -> bool {
     w >= 2 && h >= 2 && w % 2 == 0 && h % 2 == 0 && w.div_ceil(16) * h.div_ceil(16) <= 8192

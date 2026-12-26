@@ -79,7 +79,7 @@ fn clock_text(secs: u64) -> String {
 /// A target's state, as a colour and a word.
 fn state_look(state: &StreamConnectionState) -> (Color32, String) {
     match state {
-        StreamConnectionState::Live => (GREEN, "LIVE".to_owned()),
+        StreamConnectionState::Live => (GREEN, tr!("En vivo", "Live").to_owned()),
         StreamConnectionState::Connecting => (ACCENT, tr!("Conectando…", "Connecting…").to_owned()),
         StreamConnectionState::Reconnecting(n) => (ACCENT, format!("{} (#{n})", tr!("Reconectando…", "Reconnecting…"))),
         StreamConnectionState::Failed(_) => (RED, tr!("Error de transmisión", "Stream error").to_owned()),
@@ -226,7 +226,7 @@ impl App {
             session.shared.outputs.lock().unwrap().discard_delay();
         }
         self.finish_stop_streaming(ctx);
-        self.set_status(format!("Stream error: {err}"), None, true);
+        self.set_status(tr!("Error de transmisión: {}", "Stream error: {}", err), None, true);
         true
     }
 

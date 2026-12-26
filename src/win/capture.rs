@@ -222,8 +222,6 @@ impl Shared {
             None => device,
         };
         let made = Arc::new(Stage::new(device, wanted)?);
-        // A session that records (or streams, or keeps a replay) shows "only while recording"
-        // motion blur.
         made.set_composition(composition.on_canvas(wanted));
         if let Some(frame) = self.camera.lock().unwrap().take() {
             made.push_camera(&frame);

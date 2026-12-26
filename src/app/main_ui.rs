@@ -218,10 +218,12 @@ impl App {
             });
             ui.add_space(4.0 * k);
             // Windows la esconde de la captura solo mientras hay algo saliendo.
-            let (text, color) = if self.overlay.capture_hidden_ok {
+            let (text, color) = if !self.overlay.capture_hidden_ok {
+                (tr!("Windows no pudo ocultarla", "Windows could not hide it"), RED)
+            } else if moment.on {
                 (tr!("Solo la ves vos", "Only you can see it"), ACCENT)
             } else {
-                (tr!("Windows no pudo ocultarla", "Windows could not hide it"), RED)
+                (tr!("Se oculta al grabar o transmitir", "Hidden while recording or streaming"), TEXT_SECONDARY)
             };
             ui.label(RichText::new(text).size(15.0 * k).color(color)).on_hover_text(tr!(
                 "Mientras grabás o transmitís, esta ventana y la ventanita no salen en el video.",

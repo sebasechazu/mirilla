@@ -676,7 +676,7 @@ fn mix_block(inputs: &[Arc<InputShared>], samples: usize, state: &mut MixState) 
         drop(buf);
         state.delays[i].process(block);
     }
-    // Mic/Aux as heard (filtered, at its volume, muted or not) is what ducks the others.
+    // Mic/Aux as heard (filtered, at its volume; muted/PTT-waiting gives 0) is what ducks the others.
     let trigger = inputs
         .iter()
         .zip(&state.blocks)

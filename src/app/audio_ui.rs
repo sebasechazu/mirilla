@@ -163,7 +163,7 @@ impl App {
 
     pub(super) fn channel_label(&self, id: &ChannelId) -> String {
         match id {
-            ChannelId::Desktop => tr!("Juego", "Game").to_owned(),
+            ChannelId::Desktop => tr!("Audio de la PC", "PC audio").to_owned(),
             ChannelId::Mic => tr!("Micrófono", "Mic").to_owned(),
             ChannelId::App(exe) => program_name(exe),
         }
@@ -575,7 +575,7 @@ impl App {
     /// Los filtros del canal elegido con el clic derecho, sin salir de la pantalla grande. Los mismos
     /// están en Ajustes › Audio.
     pub(super) fn audio_filters_window(&mut self, ctx: &egui::Context) {
-        let Some(id) = self.audio_filters.clone() else { return };
+        let Some(mut id) = self.audio_filters.clone() else { return };
         if self.channel_settings(&id).is_none() {
             self.audio_filters = None;
             return;
@@ -584,7 +584,8 @@ impl App {
         let open = tool_window(ctx, "audio filters", &title, 440.0, |ui| {
             // De un canal a otro sin cerrar la ventana.
             if let Some(picked) = self.channel_row(ui, &id) {
-                self.audio_filters = Some(picked);
+                self.audio_filters = Some(picked.clone());
+                id = picked;
             }
             if id == ChannelId::Mic {
                 let mut denoise = self.config.mic_denoise;
