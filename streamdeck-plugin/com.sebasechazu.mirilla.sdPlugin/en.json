@@ -1,0 +1,24 @@
+{
+  "Name": "Mirilla",
+  "Description": "Control Mirilla from your Stream Deck (record, go live, microphone, scenes and replay).",
+  "com.sebasechazu.mirilla.record": {
+    "Name": "Record",
+    "Tooltip": "Start or stop recording in Mirilla"
+  },
+  "com.sebasechazu.mirilla.stream": {
+    "Name": "Go live",
+    "Tooltip": "Start or stop the stream in Mirilla"
+  },
+  "com.sebasechazu.mirilla.mic": {
+    "Name": "Microphone",
+    "Tooltip": "Mute or unmute the microphone in Mirilla"
+  },
+  "com.sebasechazu.mirilla.scene": {
+    "Name": "Scene",
+    "Tooltip": "Switch to a Mirilla scene"
+  },
+  "com.sebasechazu.mirilla.savereplay": {
+    "Name": "Save replay",
+    "Tooltip": "Save the instant replay in Mirilla"
+  }
+}

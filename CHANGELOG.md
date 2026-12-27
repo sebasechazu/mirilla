@@ -5,6 +5,20 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 [cambios.md](cambios.md), y las versiones de RustKam, el proyecto del que parte el código, en
 [su historial](docs/historial-rustkam.md).
 
+## [0.1.4] - 2026-12-26
+
+### Cambios
+
+- **Plugin de Stream Deck con íconos propios**: cada botón tiene su dibujo y se distingue de un vistazo si está grabando, en vivo, mudo o en la escena activa.
+- **Cada botón Escena elige la suya** en su pantalla de ajustes, de la lista que manda Mirilla. Si la escena se renombra o cambia de lugar, el botón la sigue; si se borra, avisa en vez de cambiar a otra.
+- **El plugin dice por qué no anda**: sin conexión, el botón muestra «Abrí Mirilla», «Permití control» o «Sin conexión», y su pantalla de ajustes explica qué activar.
+
+### Arreglos
+
+- El plugin de Stream Deck de la 0.1.3 daba error al instalarse: a su `manifest.json` le faltaban el identificador (`UUID`) y todas las imágenes. Ahora la CI y la publicación lo validan con la herramienta de Elgato, y con un error no sale.
+- El plugin lleva el mismo número de versión que Mirilla, para que Stream Deck reconozca cada actualización.
+- Un botón ya no cambia de dibujo por su cuenta al tocarlo: muestra solo lo que confirma Mirilla.
+
 ## [0.1.3] - 2026-12-26
 
 ### Cambios
@@ -100,6 +114,8 @@ Primera versión pública de Mirilla. Es para Windows de 64 bits: Windows 10 ver
 - **El chat y las alertas de Twitch no se probaron con una cuenta real.**
 - La ventanita se ve sobre juegos en «ventana sin bordes», no en pantalla completa exclusiva.
 
+[0.1.4]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.4
+[0.1.3]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.3
 [0.1.2]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.2
 [0.1.1]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.1
 [0.1.0]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.0

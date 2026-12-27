@@ -6,12 +6,15 @@
   "description": "Plugin oficial de Stream Deck para controlar Mirilla por canal local (named pipe).",
   "scripts": {
     "build": "tsc",
-    "watch": "tsc --watch"
+    "watch": "tsc --watch",
+    "test": "node --test test/escena.test.mjs test/plugin.test.mjs",
+    "package": "node scripts/empaquetar.mjs"
   },
   "dependencies": {
     "@elgato/streamdeck": "^2.0.0"
   },
   "devDependencies": {
+    "@elgato/cli": "^1.10.8",
     "@types/node": "^22.0.0",
     "typescript": "^5.7.0"
   }

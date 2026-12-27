@@ -115,6 +115,10 @@ El chat es solo para leer y unifica los mensajes de ambas plataformas en la vent
 
 1. En **Ajustes › General**, activá **Permitir control local (Stream Deck)**.
 2. Instalá el archivo `.streamDeckPlugin` de la [última versión](https://github.com/sebasechazu/mirilla/releases/latest) con doble clic (o compilalo desde [streamdeck-plugin/](streamdeck-plugin/README.md)).
+3. Arrastrá los botones que quieras. En cada botón **Escena**, elegí cuál en sus ajustes, abajo en la ventana de Stream Deck.
+
+Si un botón muestra un signo de admiración, no hay conexión: **Abrí Mirilla** quiere decir que está cerrada, y **Permití
+control**, que falta el paso 1. Necesita Stream Deck 6.6 o más nuevo.
 
 ## Qué falta probar
 

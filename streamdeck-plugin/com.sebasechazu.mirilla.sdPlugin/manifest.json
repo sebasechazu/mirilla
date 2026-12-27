@@ -1,10 +1,15 @@
 {
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.sebasechazu.mirilla",
   "Name": "Mirilla",
   "Version": "0.1.0.0",
   "Author": "sebasechazu",
   "Description": "Controlá Mirilla desde tu Stream Deck (grabar, transmitir, micrófono, escenas y repetición).",
+  "Icon": "imgs/plugin",
   "Category": "Mirilla",
+  "CategoryIcon": "imgs/categoria",
   "CodePath": "bin/plugin.js",
+  "PropertyInspectorPath": "ui/ajustes.html",
   "SDKVersion": 2,
   "Software": {
     "MinimumVersion": "6.6"
@@ -20,38 +25,108 @@
     "Debug": "enabled"
   },
   "ApplicationsToMonitor": {
-    "windows": ["mirilla.exe"]
+    "windows": [
+      "mirilla.exe"
+    ]
   },
   "Actions": [
     {
       "UUID": "com.sebasechazu.mirilla.record",
       "Name": "Grabar",
       "Tooltip": "Empezar o terminar de grabar en Mirilla",
-      "States": [{ "Title": "Grabar" }, { "Title": "REC" }]
+      "Icon": "imgs/acciones/grabar",
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/botones/grabar",
+          "Title": "Grabar",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        },
+        {
+          "Image": "imgs/botones/grabar-si",
+          "Title": "REC",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ]
     },
     {
       "UUID": "com.sebasechazu.mirilla.stream",
       "Name": "Transmitir",
       "Tooltip": "Empezar o terminar la transmisión en Mirilla",
-      "States": [{ "Title": "Vivo" }, { "Title": "EN VIVO" }]
+      "Icon": "imgs/acciones/transmitir",
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/botones/transmitir",
+          "Title": "Vivo",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        },
+        {
+          "Image": "imgs/botones/transmitir-si",
+          "Title": "EN VIVO",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ]
     },
     {
       "UUID": "com.sebasechazu.mirilla.mic",
       "Name": "Micrófono",
       "Tooltip": "Silenciar o activar el micrófono en Mirilla",
-      "States": [{ "Title": "Mic" }, { "Title": "Mudo" }]
+      "Icon": "imgs/acciones/microfono",
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/botones/microfono",
+          "Title": "Mic",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        },
+        {
+          "Image": "imgs/botones/microfono-mudo",
+          "Title": "Mudo",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ]
     },
     {
       "UUID": "com.sebasechazu.mirilla.scene",
       "Name": "Escena",
       "Tooltip": "Cambiar a una escena de Mirilla",
-      "States": [{ "Title": "Escena" }, { "Title": "Activa" }]
+      "Icon": "imgs/acciones/escena",
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/botones/escena",
+          "Title": "Escena",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        },
+        {
+          "Image": "imgs/botones/escena-si",
+          "Title": "Activa",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ]
     },
     {
       "UUID": "com.sebasechazu.mirilla.savereplay",
       "Name": "Guardar repetición",
       "Tooltip": "Guardar la repetición instantánea en Mirilla",
-      "States": [{ "Title": "Replay" }]
+      "Icon": "imgs/acciones/repeticion",
+      "States": [
+        {
+          "Image": "imgs/botones/repeticion",
+          "Title": "Replay",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ]
     }
   ]
 }
