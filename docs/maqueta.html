@@ -66,6 +66,7 @@ select{font:inherit;font-size:16px;min-height:44px;flex:1;min-width:0;padding:8p
 .nombre{font:inherit;font-size:16px;font-weight:600;width:150px;min-height:44px;padding:8px 16px;border-radius:22px;border:1px solid var(--sol);background:var(--fondo);color:var(--tinta)}
 #fuentes{position:relative;max-height:268px;overflow-y:auto;padding:2px;margin:0}
 .fuente{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fuente svg{width:18px;height:18px;margin-right:8px;vertical-align:-3px;fill:none;stroke:var(--suave);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .primera{width:100%;min-height:96px;border:2px dashed #4f7d7f;border-radius:12px;color:var(--suave)}
 .con-menu{position:relative}
 .menu{position:absolute;z-index:2;top:46px;left:0;width:min(260px,100%);padding:6px;background:#14363b;border:1px solid var(--sol);border-radius:14px;box-shadow:0 8px 24px #0008}
@@ -84,6 +85,14 @@ dialog{color:var(--tinta);background:#0b2226;border:2px solid var(--sol);border-
 .barra-sitio span{color:var(--suave)}
 .ajuste>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ajuste>div>input[type=text]{flex:1 1 130px}.ajuste button{border-radius:12px;padding:8px 12px}
 .hojas input[type=text],.hojas input[type=number]{font:inherit;font-size:16px;min-height:44px;min-width:0;padding:8px 12px;border-radius:10px;border:1px solid #4f7d7f;background:var(--fondo);color:var(--tinta)}.hojas input[type=number]{width:110px}
+#canal[hidden],#canal-sin-cuenta[hidden]{display:none}
+.salida-canal,#canal-sin-cuenta{margin:12px 0}.salida-canal{display:grid;gap:12px}
+#titulo,#categorias-buscar{width:100%;font:inherit;font-size:16px;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid #4f7d7f;background:var(--fondo);color:var(--tinta)}
+#categoria,#canal-conectar{width:100%;border-radius:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#salir .salida-canal h3{display:flex;align-items:center;justify-content:space-between;gap:8px}#salir .salida-canal h3 label{min-height:0;display:block;font:inherit}
+#titulo-estado{font-weight:400;font-size:13px;line-height:1;letter-spacing:0;text-transform:none;white-space:nowrap}#titulo-estado[data-listo]{color:#5fcf9b}#titulo-estado[data-sobra],#titulo-problema{color:#ff8a8d}#titulo-problema{font-size:13px;line-height:1.3;margin:6px 0 0}
+#categorias{width:min(440px,calc(100vw - 32px));padding:14px 18px 18px}#categorias .titulo{margin:0 0 10px}#categorias h2{font-size:20px;margin:0}
+#categorias-lista{display:grid;gap:8px;margin-top:10px;min-height:44px}#categorias-lista button{border-radius:10px}
 #subida{font-size:15px;line-height:1.3;margin:8px 0 0;color:var(--suave)}#subida.falta{color:var(--sol)}
 .ajuste[hidden],.nota[hidden]{display:none}.nota{color:var(--suave);font-size:15px;line-height:1.3;margin:0 0 8px}.codigo{font-size:24px;letter-spacing:.04em;color:var(--sol);margin-right:4px}.conectada{color:#5fcf9b;overflow-wrap:anywhere}.aviso{color:var(--sol);font-size:15px;line-height:1.3;margin:0 0 8px}.filtro{border-top:1px solid #1d454b}.pistas{gap:4px 16px!important}
 #atajos .ajuste{grid-template-columns:minmax(0,1fr) auto;line-height:1.3;min-height:56px}#atajos .ajuste>div{flex-wrap:nowrap;justify-content:flex-end}.marca{min-height:48px}.marca input{flex:none}.hojas :disabled,.apagada{opacity:.55}.hojas fieldset:disabled :disabled{opacity:1}
@@ -123,7 +132,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   .aviso-item .aviso-cerrar{flex:none;width:24px;height:24px;min-height:24px;padding:0;border:0;border-radius:6px;color:var(--suave);font-size:15px;line-height:1}
   .aviso-item .aviso-cerrar:hover{background:#1a4147;color:var(--tinta)}
   .solo{margin-left:0}
-  .partes{display:grid;grid-template-columns:minmax(0,1.46fr) minmax(356px,1fr);gap:20px;flex:1 1 0;min-height:0}
+  .partes{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(356px,1fr);gap:20px;flex:1 1 0;min-height:0}
   .partes>div{min-height:0;overflow-y:auto;overflow-x:hidden}
   .partes>div:first-child{display:flex;flex-direction:column}
   .partes>div:first-child .ayuda{margin:4px 0 8px;min-height:18px;font-size:13px;line-height:1.3;color:var(--suave)}
@@ -147,6 +156,13 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   .grabar-junto{font-size:13px;color:var(--suave);min-height:34px;gap:6px;padding:0 2px;flex:none}
   .grabar-junto input[type=checkbox]{width:18px;height:18px}
   [data-momento=vivo] .grabar-junto{display:none}
+  .salida-canal{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}
+  .partes>div:first-child .salida-canal,.partes>div:first-child #canal-sin-cuenta{margin:4px 0 0}
+  .salida-canal .salida-grupo+.salida-grupo{border-left:0;padding-left:0}
+  .salida-card #titulo,.salida-card #categoria,.salida-card #canal-conectar{min-height:36px;font-size:14px;padding:4px 10px;border-radius:8px;border-color:#2e6068;background:#092125}
+  .salida-card #categoria:hover,.salida-card #canal-conectar:hover{border-color:var(--sol)}
+  .partes>div:first-child #salir .salida-canal h3 label{font-size:12px;min-height:0}
+  .salida-card #titulo-problema{margin:2px 0 0}
   .salida-card #avance{margin:2px 0 0}
   .salida-card #subida{margin:2px 0 0;font-size:13px}
   .preparar{min-height:0}
@@ -181,7 +197,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   .tarjeta-fuentes #fuentes .fila:hover:not(:has(.fuente[aria-pressed=true])){background:#0f2e33}
   .tarjeta-fuentes #fuentes .fuente{display:flex;align-items:center;gap:8px;min-height:34px;padding:2px 8px;border:0;border-radius:6px;background:transparent!important;font-size:15px;color:var(--tinta)}
   .tarjeta-fuentes #fuentes .fuente[aria-pressed=true]{font-weight:600}
-  .tarjeta-fuentes #fuentes .fuente svg{width:16px;height:16px;flex:none;fill:none;stroke:var(--suave);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .tarjeta-fuentes #fuentes .fuente svg{width:16px;height:16px;margin:0;flex:none;fill:none;stroke:var(--suave);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .tarjeta-fuentes #fuentes .fuente[aria-pressed=true] svg{stroke:var(--sol)}
   .tarjeta-fuentes #fuentes .fuente span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .tarjeta-fuentes #fuentes label{min-height:34px;padding:0 2px;gap:0}
@@ -266,6 +282,21 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
                 </div>
                 <progress id="avance" max="100" value="0" aria-label="Probando la PC" hidden></progress>
                 <p id="subida" role="status" hidden></p>
+                <div class="salida-canal" id="canal">
+                  <div class="salida-grupo">
+                    <h3><label for="titulo">Título del stream</label><span id="titulo-estado" role="status"></span></h3>
+                    <input type="text" id="titulo" value="Buscando tesoros con ustedes" placeholder="Escribí un título" autocomplete="off">
+                  </div>
+                  <div class="salida-grupo">
+                    <h3 id="categoria-nombre">Categoría</h3>
+                    <button type="button" id="categoria" aria-describedby="categoria-nombre">Aventuras</button>
+                  </div>
+                </div>
+                <p id="titulo-problema" role="alert" hidden></p>
+                <div class="salida-grupo" id="canal-sin-cuenta" hidden>
+                  <h3>Título y categoría</h3>
+                  <button type="button" id="canal-conectar">Conectá tu cuenta de Twitch para ponerlos</button>
+                </div>
               </section>
               <div class="accion-bar">
                 <button type="button" class="empezar" id="empezar">Empezar a transmitir</button>
@@ -364,6 +395,11 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   <div class="titulo"><h2 id="ajustes-titulo">Ajustes</h2><span class="hueco"></span><button type="button" class="icono" id="cerrar-ajustes" aria-label="Cerrar" title="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="paginas" id="paginas" role="tablist" aria-label="Páginas de ajustes"></div>
   <div class="hojas" id="hojas"></div>
+</dialog>
+<dialog id="categorias" aria-labelledby="categorias-titulo">
+  <div class="titulo"><h2 id="categorias-titulo">Categoría de Twitch</h2><span class="hueco"></span><button type="button" class="icono" id="categorias-cerrar" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <input type="text" id="categorias-buscar" placeholder="Escribí el juego" aria-label="Escribí el juego" autocomplete="off">
+  <div id="categorias-lista"></div>
 </dialog>
 <dialog id="pregunta" aria-labelledby="pregunta-texto"><p id="pregunta-texto"></p><div class="accion"><button type="button" id="pregunta-no">Cancelar</button><button type="button" class="empezar" id="pregunta-si"></button></div></dialog>
 
@@ -806,9 +842,62 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     $("empezar").disabled = !d.length;
     $("empezar").textContent = d.length ? "Empezar a transmitir" : "Elegí Twitch o YouTube";
     for (const id of ["d-Twitch", "d-YouTube", "calidad", "grabar"]) $(id).disabled = vivo;
-    $("probar").hidden = vivo; dibujarSubida();
+    $("probar").hidden = vivo; dibujarSubida(); dibujarCanal();
     $("publico-titulo").textContent = solo() ? "Lo que queda grabado" : "Lo que ve tu público";
   };
+
+  // El título y la categoría del canal: solo con Twitch marcado y la cuenta conectada.
+  const LARGO = 140;
+  let titulo = $("titulo").value, guardando = 0;
+  const dibujarCanal = () => {
+    const twitch = $("d-Twitch").checked, lista = cuenta === "conectada";
+    $("canal").hidden = !twitch || !lista; $("canal-sin-cuenta").hidden = !twitch || lista;
+    if ($("canal").hidden) $("titulo-problema").hidden = true;
+  };
+  const letras = () => [...$("titulo").value.trim()].length;
+  const estadoDelTitulo = (texto, dato) => {
+    const e = $("titulo-estado"); e.textContent = texto;
+    e.toggleAttribute("data-listo", dato === "listo"); e.toggleAttribute("data-sobra", dato === "sobra");
+  };
+  const contar = () => {
+    const n = letras();
+    if (n > LARGO) estadoDelTitulo(`${n}/${LARGO}`, "sobra"); else estadoDelTitulo(`Enter guarda · ${n}/${LARGO}`);
+  };
+  const problema = texto => { $("titulo-problema").textContent = texto; $("titulo-problema").hidden = !texto; };
+  const guardarTitulo = () => {
+    const nuevoTitulo = $("titulo").value.trim(), sobran = letras() - LARGO;
+    if (sobran > 0) return problema(`Es muy largo: Twitch acepta hasta ${LARGO} letras y sobran ${sobran}.`);
+    if (!nuevoTitulo) { $("titulo").value = titulo; estadoDelTitulo(""); return problema("El título no puede quedar vacío. Sigue el que estaba."); }
+    problema(""); $("titulo").value = nuevoTitulo;
+    if (nuevoTitulo === titulo) return guardando || estadoDelTitulo("");
+    titulo = nuevoTitulo; clearTimeout(guardando); estadoDelTitulo("Guardando…");
+    guardando = setTimeout(() => {
+      estadoDelTitulo("Guardado", "listo");
+      guardando = setTimeout(() => { guardando = 0; if (document.activeElement !== $("titulo")) estadoDelTitulo(""); }, 6000);
+    }, 700);
+  };
+  $("titulo").addEventListener("focus", contar);
+  $("titulo").addEventListener("input", () => { clearTimeout(guardando); guardando = 0; problema(""); contar(); });
+  $("titulo").addEventListener("blur", guardarTitulo);
+  $("titulo").addEventListener("keydown", e => {
+    if (e.key === "Escape") { $("titulo").value = titulo; problema(""); }
+    if (e.key === "Enter" || e.key === "Escape") $("titulo").blur();
+  });
+  // La búsqueda es de ejemplo.
+  const CATEGORIAS = ["Aventuras", "Charlando", "Música", "Arte", "Programación", "Retro", "Estrategia"];
+  const buscarCategoria = () => {
+    const busca = $("categorias-buscar").value.trim().toLowerCase();
+    $("categorias-lista").replaceChildren(...(busca.length < 2 ? [] : CATEGORIAS.filter(c => c.toLowerCase().includes(busca))).map(c => {
+      const b = nuevo("button", { type: "button", textContent: c });
+      b.addEventListener("click", () => { $("categoria").textContent = c; $("categorias").close(); });
+      return b;
+    }));
+  };
+  $("categorias-buscar").addEventListener("input", buscarCategoria);
+  $("categoria").addEventListener("click", () => { $("categorias-buscar").value = ""; buscarCategoria(); $("categorias").showModal(); $("categorias-buscar").focus(); });
+  $("categorias-cerrar").addEventListener("click", () => $("categorias").close());
+  $("categorias").addEventListener("click", e => { if (e.target === $("categorias")) $("categorias").close(); });
+  $("canal-conectar").addEventListener("click", () => abrirAjustes("Transmisión"));
 
   // La prueba de la PC es de ejemplo: siempre recomienda la misma opción, y se puede cambiar.
   const RECOMENDADA = 2;
@@ -984,7 +1073,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   $("e-quitar").addEventListener("click", quitarEscena);
   $("e-nombre").addEventListener("click", renombrar);
   let agarre = null;
-  const punto = e => { const r = $("previa").getBoundingClientRect(); return [(e.clientX - r.left) * 1920 / r.width, (e.clientY - r.top) * 1920 / r.width]; };
+  const punto = e => { const r = $("previa").getBoundingClientRect(), k = Math.max(1920 / r.width, 1080 / r.height); return [(e.clientX - r.left - r.width / 2) * k + 960, (e.clientY - r.top - r.height / 2) * k + 540]; };
   $("mover").addEventListener("pointerdown", e => {
     const f = elegida(), [x, y] = punto(e);
     agarre = [x - f.x, y - f.y]; $("mover").setPointerCapture(e.pointerId);
@@ -1059,7 +1148,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       if (a === "codigo") espera = setTimeout(() => pasar("conectada", true), 9000);
       const b = (texto, hacer) => { const b = nuevo("button", { type: "button", textContent: texto }); b.addEventListener("click", () => hacer(b)); return b; };
       const partes = {
-        "": () => [[b("Conectar", () => pasar("pidiendo", true))], "Se abre Twitch en tu navegador para que aceptes con tu cuenta. Mirilla lee el chat y las alertas, y puede cambiar la categoría. No escribe en el chat."],
+        "": () => [[b("Conectar", () => pasar("pidiendo", true))], "Se abre Twitch en tu navegador para que aceptes con tu cuenta. Mirilla lee el chat y las alertas, y puede cambiar el título y la categoría. No escribe en el chat."],
         pidiendo: () => [[Object.assign(b("Conectando…"), { disabled: true })], ""],
         codigo: () => [[nuevo("strong", { className: "codigo", textContent: "KTRMWQPD" }), b("Copiar", b => { b.textContent = "Copiado"; }), b("Cancelar", () => pasar("", true))], "Se abrió Twitch en tu navegador. Entrá con tu cuenta, fijate que el código sea este y aceptá."],
         conectada: () => [[nuevo("span", { className: "conectada", textContent: "Conectado como tu_canal" }), b("Desconectar", () => pasar("", true))], ""],
@@ -1068,7 +1157,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       c.append(...partes[0]); fila.append(nuevo("span", { textContent: "Chat y alertas" }), c);
       caja.replaceChildren(fila, nuevo("p", { className: "nota", textContent: partes[1], hidden: !partes[1] }));
       if (tenia) caja.querySelector("button:enabled")?.focus();
-      dibujar();
+      dibujarCanal(); dibujar();
     };
     caja.pasar = pasar;
     caja.setAttribute("aria-live", "polite");

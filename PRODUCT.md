@@ -52,7 +52,7 @@ Lo que sigue se leyó en la documentación oficial el 24/12/2026. No se probó n
 
 | | Twitch | YouTube |
 | --- | --- | --- |
-| Quién inicia sesión | El usuario, con el permiso `user:read:chat`. Para elegir la categoría, también `channel:manage:broadcast` | Un chat público se lee [con una clave o con la cuenta](https://developers.google.com/youtube/v3/live/docs/liveChatMessages/streamList); uno privado o para miembros, solo con la cuenta |
+| Quién inicia sesión | El usuario, con el permiso `user:read:chat`. Para cambiar el título y la categoría, también `channel:manage:broadcast` | Un chat público se lee [con una clave o con la cuenta](https://developers.google.com/youtube/v3/live/docs/liveChatMessages/streamList); uno privado o para miembros, solo con la cuenta |
 | Cómo llegan los mensajes | Por una [conexión que queda abierta](https://dev.twitch.tv/docs/eventsub/handling-websocket-events/) | Por una conexión que YouTube cierra a los 10 segundos, más o menos, y hay que reabrir |
 | Límite | [Por usuario](https://dev.twitch.tv/docs/eventsub/manage-subscriptions/): que la use más gente no lo gasta | [10.000 unidades por día](https://developers.google.com/youtube/v3/determine_quota_cost) para todo el programa, a 5 por pedido |
 | Clave secreta | [No hace falta](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/) en un programa registrado como público | Google avisa que un programa de escritorio [no puede guardar secretos](https://developers.google.com/youtube/data/live/guides/auth/installed-apps) |
@@ -68,6 +68,20 @@ Lo que sigue se leyó en la documentación oficial el 24/12/2026. No se probó n
 - Si la conexión se corta, vuelve a intentar cada vez más espaciado, hasta una vez por minuto.
 - Se puede conectar también en vivo. La página de Twitch sí la ve el público si se transmite la pantalla entera, y
   Mirilla lo avisa.
+
+#### El título y la categoría de Twitch
+
+En la pantalla grande, uno al lado del otro, antes de empezar y también en vivo. Usan el mismo permiso: quien ya elegía la
+categoría no tiene que volver a conectar la cuenta. En YouTube, más adelante.
+
+- El título se guarda con Enter o al salir del campo, nunca con cada letra, y Escape deja el que estaba. Al lado dice si se
+  guardó; si no, queda lo escrito, el motivo y **Reintentar**. Empezar a transmitir con un título a medio guardar lo guarda.
+- Muestra el que tiene el canal, y lo vuelve a leer al volver a la ventana.
+- Antes de mandarlo se fija que en Twitch siga el que se veía. Si cambió en otro lado, no lo pisa: ofrece **Poner el mío** o
+  **Dejar el de Twitch**. No se fija durante el minuto siguiente a guardar uno, porque Twitch puede contestar atrasado.
+- Se manda solo lo que cambia: el título no toca la categoría, ni al revés.
+- Twitch [no acepta un título vacío ni de más de 140 letras](https://dev.twitch.tv/docs/api/reference/#modify-channel-information).
+  Mirilla no los manda.
 
 #### Para cuánta gente alcanza YouTube
 

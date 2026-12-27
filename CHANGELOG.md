@@ -9,6 +9,8 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 
 ### Cambios
 
+- **El título del stream se pone desde Mirilla**, al lado de la categoría en la pantalla grande, antes de empezar o en vivo. Se guarda con Enter o al salir del campo, y dice si quedó guardado o por qué no. Si el título cambió desde la página de Twitch, pregunta antes de pisarlo. No hace falta volver a conectar la cuenta si ya podías elegir la categoría.
+- **Sin la cuenta de Twitch conectada**, la pantalla grande ofrece conectarla para poner el título y la categoría.
 - **Plugin de Stream Deck con íconos propios**: cada botón tiene su dibujo y se distingue de un vistazo si está grabando, en pausa, en vivo, mudo o en la escena activa.
 - **Cuatro botones más**: pausar, captura, ventanita y chat.
 - **Cada botón Escena elige la suya** en su pantalla de ajustes, de la lista que manda Mirilla. Si la escena se renombra o cambia de lugar, el botón la sigue; si se borra, avisa en vez de cambiar a otra.
@@ -17,9 +19,10 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 
 ### Arreglos
 
-- **Cuadros oscuros al abrir bolsos y menús del juego**: con el puntero a la vista, Windows a veces entrega una imagen suelta con los colores mal convertidos y sin el puntero. Mirilla ahora la reconoce en la placa de video y deja la anterior, en todas las formas de capturar. El arreglo de la 0.1.2 cubría solo un caso.
+- **Cuadros oscuros al abrir bolsos y menús del juego**: con el puntero a la vista, Windows a veces entrega una imagen suelta con los colores mal convertidos y sin el puntero. Mirilla ahora la reconoce en la placa de video y deja la anterior, en todas las formas de capturar. El arreglo de la 0.1.2 cubría solo un caso. Probado jugando, con «Capturar el cursor» prendido.
 - **Mover el mouse con una ventana del juego abierta ya no vuelve a copiar la pantalla**: cuando Windows avisa que solo se movió el puntero, Mirilla lo dibuja sobre la última imagen buena.
 - Una imagen que llega en sRGB, en 10 bits o en luz lineal (pantallas con HDR o con gestión de color) se pasa siempre a los colores normales, y el puntero se dibuja igual.
+- El permiso de Twitch se renueva antes de vencer. Antes, en una transmisión larga, cambiar la categoría podía fallar un rato.
 - El plugin de Stream Deck de la 0.1.3 daba error al instalarse («category icon not defined»): a su `manifest.json` le faltaban todas las imágenes y el identificador (`UUID`). Ahora la CI y la publicación lo validan con la herramienta de Elgato, y con un error no sale. Probado en un Stream Deck real.
 - El plugin lleva el mismo número de versión que Mirilla, para que Stream Deck reconozca cada actualización.
 - Un botón ya no cambia de dibujo por su cuenta al tocarlo, que dejaba los colores al revés: muestra solo lo que confirma Mirilla.

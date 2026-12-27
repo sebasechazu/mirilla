@@ -235,9 +235,14 @@ fn moment(on: bool) -> Moment {
 
 /// Dibuja la pantalla grande unos cuadros, hasta que cada cosa queda en su lugar.
 fn big(stage: &mut Stage, app: &mut App, size: Vec2, name: &str) -> Vec<(String, Rect)> {
+    big_at(stage, app, size, 1.0, name)
+}
+
+/// `big`, con `ppp` píxeles por punto.
+fn big_at(stage: &mut Stage, app: &mut App, size: Vec2, ppp: f32, name: &str) -> Vec<(String, Rect)> {
     let frame = eframe::Frame::_new_kittest();
     let mut draw = |stage: &mut Stage| {
-        stage.frame(size, 1.0, Vec::new(), |ui| {
+        stage.frame(size, ppp, Vec::new(), |ui| {
             app.main_screen(ui);
             let ctx = ui.ctx().clone();
             app.properties_window(&ctx);
@@ -254,7 +259,7 @@ fn big(stage: &mut Stage, app: &mut App, size: Vec2, name: &str) -> Vec<(String,
     let output = draw(stage);
     let texts = texts(&output);
     if let Some(dir) = folder() {
-        stage.picture(output, size, 1.0).save(&dir.join(format!("{name}.png")));
+        stage.picture(output, size, ppp).save(&dir.join(format!("{name}.png")));
     }
     texts
 }
@@ -304,7 +309,7 @@ fn connected(ctx: &egui::Context) -> App {
     let twitch = &mut app.config.twitch;
     (twitch.login, twitch.user_id, twitch.access_token, twitch.can_set_category) = ("lucho_mdz".into(), "1".into(), "a".into(), true);
     app.twitch_state.title = Some(TITLE.into());
-    app.twitch_state.category = Some(Category { id: "1".into(), name: "Veloren".into() });
+    app.twitch_state.category = Some(Category { id: "1".into(), name: "Aventuras".into() });
     app
 }
 
@@ -316,10 +321,12 @@ fn captura_del_titulo_y_la_categoria() {
     let mut stage = Stage::new();
     let mut app = connected(&stage.ctx);
     let ready = big(&mut stage, &mut app, PAGE, "titulo");
-    let (title, category) = (find(&ready, TITLE), find(&ready, "Veloren"));
+    let (title, category) = (find(&ready, TITLE), find(&ready, "Aventuras"));
     assert!(title.right() < category.left() && (title.center().y - category.center().y).abs() < 2.0, "uno al lado del otro: {title:?} {category:?}");
     find(&ready, "Título del stream");
     find(&ready, "Categoría");
+    // La imagen del README y de docs/index.html (mirilla-pantalla-grande.png), más nítida.
+    big_at(&mut stage, &mut app, PAGE, 1.5, "portada");
     // En la ventana más chica entra todo, también con un problema a la vista.
     app.title.trouble = Some(title_ui::TitleTrouble::Changed("Hoy arrancamos más tarde".into()));
     for (size, name) in [(PAGE, "titulo-cambiado"), (MIN_WINDOW, "titulo-minima")] {
@@ -402,7 +409,7 @@ fn el_titulo_se_escribe_en_la_pantalla_grande() {
     assert!(app.twitch_channel.is_none());
     find(&frame(&mut app, Vec::new()), "Guardado");
     assert_eq!(app.twitch_state.title.as_deref(), Some(wanted.as_str()));
-    assert_eq!(app.twitch_state.category.as_ref().unwrap().name, "Veloren", "la categoría no cambia");
+    assert_eq!(app.twitch_state.category.as_ref().unwrap().name, "Aventuras", "la categoría no cambia");
 
     // Escape deja el que estaba.
     into.iter().for_each(|events| drop(frame(&mut app, events.clone())));
