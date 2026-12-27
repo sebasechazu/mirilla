@@ -336,8 +336,8 @@ impl App {
                 aside(
                     ui,
                     tr!(
-                        "Para elegir la categoría desde Mirilla, desconectá y volvé a conectar la cuenta.",
-                        "To choose the category from Mirilla, disconnect and connect the account again."
+                        "Para cambiar el título y la categoría desde Mirilla, desconectá y volvé a conectar la cuenta.",
+                        "To change the title and the category from Mirilla, disconnect and connect the account again."
                     ),
                     false,
                 );
@@ -389,8 +389,8 @@ impl App {
             aside(
                 ui,
                 tr!(
-                    "Se abre Twitch en tu navegador para que aceptes con tu cuenta. Mirilla lee el chat y las alertas, y puede cambiar la categoría. No escribe en el chat.",
-                    "Twitch opens in your browser for you to accept with your account. Mirilla reads the chat and the alerts, and can change the category. It does not write in the chat."
+                    "Se abre Twitch en tu navegador para que aceptes con tu cuenta. Mirilla lee el chat y las alertas, y puede cambiar el título y la categoría. No escribe en el chat.",
+                    "Twitch opens in your browser for you to accept with your account. Mirilla reads the chat and the alerts, and can change the title and the category. It does not write in the chat."
                 ),
                 false,
             );

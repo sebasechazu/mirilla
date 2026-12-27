@@ -296,26 +296,143 @@ fn captura_de_la_pantalla_grande() {
     find(&empty, "Agregar una fuente");
 }
 
-/// La categoría del canal en la pantalla grande, y la ventana para buscar otra.
-#[test]
-fn captura_de_la_categoria() {
-    let mut stage = Stage::new();
-    let mut app = example(&stage.ctx);
+/// `example`, con la cuenta de Twitch conectada y un canal con título y categoría.
+fn connected(ctx: &egui::Context) -> App {
+    let mut app = example(ctx);
     app.overlay.pretend = Some(moment(false));
     app.config.stream.stream_to(Destination::Twitch, true);
-    (app.config.twitch.login, app.config.twitch.user_id, app.config.twitch.access_token) = ("lucho_mdz".into(), "1".into(), "a".into());
-    app.config.twitch.can_set_category = true;
-    app.twitch_state.category = Some(Category { id: "51664".into(), name: "VALORANT".into() });
-    let ready = big(&mut stage, &mut app, PAGE, "categoria");
+    let twitch = &mut app.config.twitch;
+    (twitch.login, twitch.user_id, twitch.access_token, twitch.can_set_category) = ("lucho_mdz".into(), "1".into(), "a".into(), true);
+    app.twitch_state.title = Some(TITLE.into());
+    app.twitch_state.category = Some(Category { id: "1".into(), name: "Veloren".into() });
+    app
+}
+
+const TITLE: &str = "Buscando tesoros con ustedes";
+
+/// El título y la categoría del canal en la pantalla grande, y la ventana para buscar otra.
+#[test]
+fn captura_del_titulo_y_la_categoria() {
+    let mut stage = Stage::new();
+    let mut app = connected(&stage.ctx);
+    let ready = big(&mut stage, &mut app, PAGE, "titulo");
+    let (title, category) = (find(&ready, TITLE), find(&ready, "Veloren"));
+    assert!(title.right() < category.left() && (title.center().y - category.center().y).abs() < 2.0, "uno al lado del otro: {title:?} {category:?}");
+    find(&ready, "Título del stream");
     find(&ready, "Categoría");
-    find(&ready, "VALORANT");
+    // En la ventana más chica entra todo, también con un problema a la vista.
+    app.title.trouble = Some(title_ui::TitleTrouble::Changed("Hoy arrancamos más tarde".into()));
+    for (size, name) in [(PAGE, "titulo-cambiado"), (MIN_WINDOW, "titulo-minima")] {
+        let texts = big(&mut stage, &mut app, size, name);
+        for text in ["Poner el mío", "Dejar el de Twitch", "Empezar a transmitir"] {
+            assert!(find(&texts, text).bottom() < size.y - 8.0, "«{text}» fits in {size:?}");
+        }
+    }
+    app.title.trouble = None;
+    app.title.saved(TITLE);
+    find(&big(&mut stage, &mut app, PAGE, "titulo-guardado"), "Guardado");
+    app.overlay.pretend = Some(moment(true));
+    find(&big(&mut stage, &mut app, PAGE, "titulo-en-vivo"), TITLE);
+    app.overlay.pretend = Some(moment(false));
     // La ventana de búsqueda, con tres resultados puestos a mano: no se busca nada.
     stage.ctx.data_mut(|d| d.insert_temp(category_draft_id(), CategoryDraft { open: true, text: "val".into(), typed_at: 0.0, searched: "val".into() }));
-    app.twitch_state.found = ["VALORANT", "Valheim", "Valley"].map(|name| Category { id: "1".into(), name: name.into() }).to_vec();
+    app.twitch_state.found = ["Valle", "Valheim", "Valley"].map(|name| Category { id: "1".into(), name: name.into() }).to_vec();
     let window = big(&mut stage, &mut app, PAGE, "categoria-busqueda");
     for name in ["Categoría de Twitch", "Valheim", "Valley"] {
         find(&window, name);
     }
+    stage.ctx.data_mut(|d| d.insert_temp(category_draft_id(), CategoryDraft::default()));
+    // Sin leer todavía, sin conexión, sin el permiso y sin cuenta.
+    app.twitch_state.title = None;
+    find(&big(&mut stage, &mut app, PAGE, "titulo-buscando"), "Buscando…");
+    app.twitch_state.category_error = Some("sin conexión".into());
+    find(&big(&mut stage, &mut app, PAGE, "titulo-sin-conexion"), "No se pudo leer. Tocá para reintentar");
+    app.config.twitch.can_set_category = false;
+    find(&big(&mut stage, &mut app, PAGE, "titulo-sin-permiso"), "Conectá Twitch de nuevo para cambiarlos");
+    app.config.twitch.sign_out();
+    find(&big(&mut stage, &mut app, PAGE, "titulo-sin-cuenta"), "Conectá tu cuenta de Twitch para ponerlos");
+    crate::i18n::set(crate::i18n::Language::English);
+    app.config.twitch = connected(&stage.ctx).config.twitch;
+    (app.twitch_state.title, app.twitch_state.category_error) = (Some(TITLE.into()), None);
+    find(&big(&mut stage, &mut app, MIN_WINDOW, "titulo-ingles"), "Stream title");
+    crate::i18n::set(crate::i18n::Language::Spanish);
+}
+
+/// Escribir el título con el teclado: Enter o salir del campo lo mandan, y Escape no.
+#[test]
+fn el_titulo_se_escribe_en_la_pantalla_grande() {
+    use crate::twitch::ChannelAsk;
+    let mut stage = Stage::new();
+    let mut app = connected(&stage.ctx);
+    let mut frame = |app: &mut App, events: Vec<egui::Event>| texts(&stage.frame(PAGE, 1.0, events, |ui| app.main_screen(ui)));
+    let click = |at: egui::Pos2| {
+        let button = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        [vec![egui::Event::PointerMoved(at), button(true)], vec![button(false)]]
+    };
+    let key = |key| vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
+    let text = |text: &str| vec![egui::Event::Text(text.into())];
+    let sent = |app: &mut App| match app.title.next_ask() {
+        Some(ChannelAsk::SetTitle { to, seen }) => Some((to, seen.unwrap_or_default())),
+        None => None,
+        other => panic!("{other:?}"),
+    };
+    for _ in 0..3 {
+        frame(&mut app, Vec::new());
+    }
+    let shown = frame(&mut app, Vec::new());
+    let (field, elsewhere) = (find(&shown, TITLE), find(&shown, "Destinos"));
+    // Un clic en el campo, y el cursor al final.
+    let into: Vec<_> = click(pos2(field.left() + 40.0, field.center().y)).into_iter().chain([key(egui::Key::End)]).collect();
+
+    into.iter().for_each(|events| drop(frame(&mut app, events.clone())));
+    for letter in [" ", "ñ", "🎮"] {
+        frame(&mut app, text(letter));
+        assert!(sent(&mut app).is_none(), "no con cada tecla");
+    }
+    let wanted = format!("{TITLE} ñ🎮");
+    find(&frame(&mut app, Vec::new()), &format!("Enter guarda · {}/140", wanted.chars().count()));
+    frame(&mut app, key(egui::Key::Enter));
+    assert_eq!(sent(&mut app), Some((wanted.clone(), TITLE.into())));
+    find(&frame(&mut app, Vec::new()), "Guardando…");
+    // Llega la respuesta.
+    let (worker, says) = crate::twitch::TwitchWorker::pretend();
+    app.twitch_channel = Some(worker);
+    says.send(crate::twitch::TwitchEvent::TitleSaved(wanted.clone())).unwrap();
+    app.poll_twitch();
+    assert!(app.twitch_channel.is_none());
+    find(&frame(&mut app, Vec::new()), "Guardado");
+    assert_eq!(app.twitch_state.title.as_deref(), Some(wanted.as_str()));
+    assert_eq!(app.twitch_state.category.as_ref().unwrap().name, "Veloren", "la categoría no cambia");
+
+    // Escape deja el que estaba.
+    into.iter().for_each(|events| drop(frame(&mut app, events.clone())));
+    frame(&mut app, text("no"));
+    frame(&mut app, key(egui::Key::Escape));
+    frame(&mut app, Vec::new());
+    assert!(sent(&mut app).is_none() && app.title.text == wanted);
+
+    // Tocar en otro lado también guarda; entrar y salir sin escribir, no.
+    into.iter().for_each(|events| drop(frame(&mut app, events.clone())));
+    frame(&mut app, text("!"));
+    for events in click(elsewhere.center()) {
+        frame(&mut app, events);
+    }
+    frame(&mut app, Vec::new());
+    assert_eq!(sent(&mut app).unwrap().0, format!("{wanted}!"));
+    app.title.saved(&format!("{wanted}!"));
+    app.twitch_state.title = Some(format!("{wanted}!"));
+    into.iter().for_each(|events| drop(frame(&mut app, events.clone())));
+    for events in click(elsewhere.center()) {
+        frame(&mut app, events);
+    }
+    assert!(sent(&mut app).is_none());
+
+    // Empezar con una tecla, con el título a medio guardar: se manda igual.
+    into.iter().for_each(|events| drop(frame(&mut app, events.clone())));
+    frame(&mut app, text("?"));
+    let ctx = app.ctx.clone();
+    app.leave_title(&ctx);
+    assert_eq!(sent(&mut app).unwrap().0, format!("{wanted}!?"));
 }
 
 #[test]

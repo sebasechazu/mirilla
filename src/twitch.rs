@@ -133,12 +133,18 @@ pub enum TwitchEvent {
     AuthCode { user_code: String, page: String },
     /// Signing in failed, with a text to show; the worker has ended.
     AuthError(String),
-    /// The category the channel has now; with no name when it has none. The worker has ended.
-    Category(Category),
+    /// The title and the category the channel has now. The worker has ended.
+    Channel(ChannelInfo),
     /// The categories a search found. The worker has ended.
     Found(Vec<Category>),
-    /// A category request failed, with a text to show; the worker has ended.
+    /// Reading the channel or a category request failed, with a text to show; the worker has ended.
     CategoryError(String),
+    /// The channel has this title now, put from here. The worker has ended.
+    TitleSaved(String),
+    /// The title was not saved: somebody else changed it meanwhile, to this one. The worker has ended.
+    TitleChanged(String),
+    /// The title was not saved, with a text to show; the worker has ended.
+    TitleError(String),
 }
 
 /// How far connecting the account has got.
@@ -162,9 +168,13 @@ pub struct TwitchState {
     pub sign_in: SignIn,
     /// The channel's category, once asked for.
     pub category: Option<Category>,
+    /// While the category is being read for the first time, or changed.
+    pub category_busy: bool,
     /// What the last search found.
     pub found: Vec<Category>,
     pub category_error: Option<String>,
+    /// The title Twitch said the channel has, once asked for.
+    pub title: Option<String>,
 }
 
 impl TwitchState {
@@ -333,11 +343,39 @@ fn read_categories(body: &str) -> Vec<Category> {
     val.get("data").and_then(|d| d.as_array()).map(|data| data.iter().filter_map(read_category).take(20).collect()).unwrap_or_default()
 }
 
-/// The category of a channel answer, if the channel has one.
-fn read_channel_category(body: &str) -> Option<Category> {
+/// The title and the category of a channel answer. `None` when it is not one.
+fn read_channel(body: &str) -> Option<ChannelInfo> {
     let val: serde_json::Value = serde_json::from_str(body).ok()?;
     let channel = val.get("data")?.as_array()?.first()?;
-    category_of(channel.get("game_id")?.as_str()?, channel.get("game_name")?.as_str()?)
+    let text = |name: &str| channel.get(name).and_then(|v| v.as_str()).unwrap_or("");
+    Some(ChannelInfo { title: text("title").to_owned(), category: category_of(text("game_id"), text("game_name")).unwrap_or_default() })
+}
+
+/// `typed` as it can be sent: in one line and with nothing around it.
+pub fn clean_title(typed: &str) -> String {
+    typed.split(|c: char| c.is_control()).map(str::trim).filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+/// Why Twitch did not do it, for the user. The message in `body` is in English.
+fn refusal(code: u16, body: &str) -> String {
+    let message = serde_json::from_str::<serde_json::Value>(body).ok();
+    let message = message.as_ref().and_then(|v| v.get("message")?.as_str()).unwrap_or("");
+    match code {
+        400 if message.contains("character limit") => too_long_text().to_owned(),
+        400 if !message.is_empty() => tr!("Twitch no lo aceptó. ({})", "Twitch did not accept it. ({})", message),
+        429 => tr!("Twitch pide esperar un poco. Probá en un minuto.", "Twitch asks to wait a little. Try again in a minute.").to_owned(),
+        500..=599 => tr!("Twitch tiene problemas ahora. Probá en un rato.", "Twitch is having trouble now. Try again in a while.").to_owned(),
+        _ => format!("HTTP {code}"),
+    }
+}
+
+pub fn too_long_text() -> &'static str {
+    tr!("El título es muy largo: Twitch acepta hasta 140 letras.", "The title is too long: Twitch takes up to 140 characters.")
+}
+
+/// Whether a 401 is for a permission the account never gave: renewing the session does not add it.
+fn lacks_permission(body: &str) -> bool {
+    body.to_ascii_lowercase().contains("scope")
 }
 
 fn percent_encode(s: &str) -> String {
@@ -359,15 +397,56 @@ pub struct Category {
     pub name: String,
 }
 
-/// What a category request asks of Twitch.
+/// The longest title Twitch takes.
+pub const MAX_TITLE: usize = 140;
+
+/// What Twitch says of the channel. The category has no name when there is none.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChannelInfo {
+    pub title: String,
+    pub category: Category,
+}
+
+/// What a request about the channel asks of Twitch.
 #[derive(Clone, Debug)]
-pub enum CategoryAsk {
-    /// Which category the channel has now.
+pub enum ChannelAsk {
+    /// Which title and category the channel has now.
     Current,
     /// The categories whose name has this text in it.
     Search(String),
     /// To put the channel in this category.
-    Set(Category),
+    SetCategory(Category),
+    /// To put this title, but only if the channel still has the one in `seen`: a title changed from
+    /// Twitch's own page is not lost without asking. With no `seen`, whatever it has.
+    SetTitle { to: String, seen: Option<String> },
+}
+
+impl ChannelAsk {
+    /// What a change sends. Only what changes: Twitch leaves the rest as it is.
+    fn change(&self) -> Option<serde_json::Value> {
+        match self {
+            Self::Current | Self::Search(_) => None,
+            Self::SetCategory(category) => Some(serde_json::json!({ "game_id": category.id })),
+            Self::SetTitle { to, .. } => Some(serde_json::json!({ "title": to })),
+        }
+    }
+}
+
+/// What to do about putting the title `to`, when `seen` was there and the channel has `now`.
+#[derive(Debug, PartialEq, Eq)]
+enum TitleCheck {
+    Send,
+    /// There already: a request whose answer was lost.
+    Done,
+    Changed,
+}
+
+fn check_title(to: &str, seen: &str, now: &str) -> TitleCheck {
+    match now {
+        now if now == to => TitleCheck::Done,
+        now if now == seen => TitleCheck::Send,
+        _ => TitleCheck::Changed,
+    }
 }
 
 /// Handle to a background thread that talks to Twitch. Dropping it asks the thread to end.
@@ -392,8 +471,8 @@ pub struct TwitchConfig {
     pub user_id: String,
     pub access_token: String,
     pub refresh_token: String,
-    /// Whether the token allows changing the channel's category. An account connected before
-    /// Mirilla asked for it has to connect again to choose one.
+    /// Whether the token allows changing the channel's title and category. An account connected
+    /// before Mirilla asked for it has to connect again to change them.
     pub can_set_category: bool,
 }
 
@@ -445,18 +524,20 @@ impl TwitchWorker {
         })
     }
 
-    /// One request about the channel's category, on a thread that ends with the answer. With a 401
-    /// and `may_renew` the token is renewed once and the request is made again; without it the chat
-    /// is the one that renews (the refresh token works once), and the answer says to try again.
-    pub fn start_category(cfg: TwitchConfig, may_renew: bool, ask: CategoryAsk, ctx: eframe::egui::Context) -> Self {
+    /// One request about the channel's title or category, on a thread that ends with the answer. With
+    /// a 401 and `may_renew` the token is renewed once and the request is made again; without it the
+    /// chat is the one that renews (the refresh token works once), and the answer says to try again.
+    pub fn start_channel(cfg: TwitchConfig, may_renew: bool, ask: ChannelAsk, ctx: eframe::egui::Context) -> Self {
         Self::start(ctx, move |link| {
             let mut reader = Reader { cfg, link, seen: VecDeque::new(), checked: None, renew_at: None, renew_failures: 0, failures: 0 };
-            let event = match reader.category(&ask, may_renew) {
-                Ok(event) => event,
-                // Only the category is not known: the session goes on.
-                Err(Trouble::SignedOut) => TwitchEvent::CategoryError(tr!("Conectá la cuenta de Twitch de nuevo.", "Connect your Twitch account again.").to_owned()),
-                Err(Trouble::Passing(why)) => TwitchEvent::CategoryError(why),
-            };
+            let event = reader.channel(&ask, may_renew).unwrap_or_else(|trouble| {
+                let why = match trouble {
+                    // Only this request failed: the session goes on.
+                    Trouble::SignedOut => reconnect_text().to_owned(),
+                    Trouble::Passing(why) => why,
+                };
+                if matches!(ask, ChannelAsk::SetTitle { .. }) { TwitchEvent::TitleError(why) } else { TwitchEvent::CategoryError(why) }
+            });
             reader.link.say(event);
         })
     }
@@ -557,8 +638,9 @@ fn renew_deadline(expires_in: Option<u64>) -> Instant {
     Instant::now() + Duration::from_secs(secs.saturating_sub(margin).max(60))
 }
 
-/// Whose `access` token it is: login and user id. `None` when Twitch no longer accepts it.
-fn whose(access: &str) -> Result<Option<(String, String)>, String> {
+/// Whose `access` token it is: login, user id and for how many seconds more. `None` when Twitch no
+/// longer accepts it.
+fn whose(access: &str) -> Result<Option<(String, String, Option<u64>)>, String> {
     let bearer = format!("OAuth {access}");
     let (code, body) = crate::platform::sys::http_request_json(VALIDATE_URL, "GET", &[("Authorization", &bearer)], None)?;
     match code {
@@ -566,11 +648,15 @@ fn whose(access: &str) -> Result<Option<(String, String)>, String> {
             let val: serde_json::Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
             let text = |name: &str| val.get(name).and_then(|v| v.as_str()).unwrap_or("").to_owned();
             let user_id = text("user_id");
-            if user_id.is_empty() { Err("no user_id".to_owned()) } else { Ok(Some((text("login"), user_id))) }
+            if user_id.is_empty() { Err("no user_id".to_owned()) } else { Ok(Some((text("login"), user_id, val.get("expires_in").and_then(|v| v.as_u64())))) }
         }
         401 => Ok(None),
         _ => Err(format!("HTTP {code}")),
     }
+}
+
+fn reconnect_text() -> &'static str {
+    tr!("Conectá la cuenta de Twitch de nuevo, en Ajustes › Transmisión.", "Connect your Twitch account again, in Settings › Stream.")
 }
 
 fn unreachable_text(error: &str) -> String {
@@ -631,7 +717,7 @@ fn sign_in(app_id: &str, own_app: bool, link: &Link) -> Result<(), String> {
             }
             who = whose(&access_token);
         }
-        let (login, user_id) = who
+        let (login, user_id, _) = who
             .map_err(|e| unreachable_text(&e))?
             .ok_or_else(|| tr!("Twitch no dejó entrar. Probá de nuevo.", "Twitch refused the sign-in. Try again.").to_owned())?;
         link.say(TwitchEvent::AuthReady { login, user_id, access_token, refresh_token });
@@ -809,8 +895,12 @@ impl Reader {
         if !proactive_due && !check_due {
             return Ok(());
         }
-        let need_renew = proactive_due || matches!(whose(&self.cfg.access_token), Ok(None));
-        if !need_renew {
+        let who = if proactive_due { Ok(None) } else { whose(&self.cfg.access_token) };
+        if !matches!(who, Ok(None)) {
+            // Renewed before it ends: the title and the category are changed with this same token.
+            if let Ok(Some((_, _, Some(left)))) = who {
+                self.renew_at = Some(renew_deadline(Some(left)));
+            }
             self.checked = Some(now + CHECK_EVERY);
             self.renew_failures = 0;
             return Ok(());
@@ -870,40 +960,54 @@ impl Reader {
         crate::platform::sys::http_request_json(url, method, &headers, json_body).map_err(Trouble::Passing)
     }
 
-    /// One category request, and what to tell the UI. After a `Set` it asks which category the
-    /// channel has now: Twitch answers 204 even for an id it does not know.
-    fn category(&mut self, ask: &CategoryAsk, may_renew: bool) -> Result<TwitchEvent, Trouble> {
-        let channels = format!("https://api.twitch.tv/helix/channels?broadcaster_id={}", percent_encode(self.cfg.user_id.trim()));
-        let (method, url, body) = match ask {
-            CategoryAsk::Current => ("GET", channels.clone(), None),
-            CategoryAsk::Search(text) => ("GET", format!("https://api.twitch.tv/helix/search/categories?query={}&first=20", percent_encode(text)), None),
-            CategoryAsk::Set(category) => ("PATCH", channels.clone(), Some(serde_json::json!({ "game_id": category.id }).to_string())),
+    /// `request`, renewing the token once if Twitch no longer takes it and `may_renew`, which is
+    /// spent. Any answer but `expected` is an error, with a text to show.
+    fn request_renewing(&mut self, method: &str, url: &str, body: Option<&str>, expected: u16, may_renew: &mut bool) -> Result<String, Trouble> {
+        let reach = |trouble| match trouble {
+            Trouble::Passing(why) => Trouble::Passing(unreachable_text(&why)),
+            signed_out => signed_out,
         };
-        let refused = || Trouble::Passing(tr!("Twitch no aceptó la sesión. Probá de nuevo.", "Twitch did not accept the session. Try again.").to_owned());
-        let (mut code, mut text) = self.request(method, &url, body.as_deref())?;
-        if code == 401 {
-            if !may_renew {
-                return Err(refused());
-            }
+        let (mut code, mut text) = self.request(method, url, body).map_err(reach)?;
+        if code == 401 && lacks_permission(&text) {
+            return Err(Trouble::SignedOut);
+        }
+        if code == 401 && std::mem::take(may_renew) {
             self.renew()?;
-            (code, text) = self.request(method, &url, body.as_deref())?;
-            if code == 401 {
-                return Err(refused());
+            (code, text) = self.request(method, url, body).map_err(reach)?;
+        }
+        match code {
+            401 => Err(Trouble::Passing(tr!("Twitch no aceptó la sesión. Probá de nuevo.", "Twitch did not accept the session. Try again.").to_owned())),
+            code if code == expected => Ok(text),
+            code => Err(Trouble::Passing(refusal(code, &text))),
+        }
+    }
+
+    /// One request about the channel, and what to tell the UI. After changing the category it asks
+    /// which one the channel has now: Twitch answers 204 even for an id it does not know.
+    fn channel(&mut self, ask: &ChannelAsk, mut may_renew: bool) -> Result<TwitchEvent, Trouble> {
+        let channel = format!("https://api.twitch.tv/helix/channels?broadcaster_id={}", percent_encode(self.cfg.user_id.trim()));
+        let renew = &mut may_renew;
+        let unread = || Trouble::Passing(tr!("No se entendió la respuesta de Twitch. Probá de nuevo.", "Could not make sense of Twitch's answer. Try again.").to_owned());
+        if let ChannelAsk::Search(text) = ask {
+            let url = format!("https://api.twitch.tv/helix/search/categories?query={}&first=20", percent_encode(text));
+            return self.request_renewing("GET", &url, None, 200, renew).map(|body| TwitchEvent::Found(read_categories(&body)));
+        }
+        if let ChannelAsk::SetTitle { to, seen: Some(seen) } = ask {
+            let now = read_channel(&self.request_renewing("GET", &channel, None, 200, renew)?).ok_or_else(unread)?.title;
+            match check_title(to, seen, &now) {
+                TitleCheck::Send => {}
+                TitleCheck::Done => return Ok(TwitchEvent::TitleSaved(now)),
+                TitleCheck::Changed => return Ok(TwitchEvent::TitleChanged(now)),
             }
         }
-        if code != if matches!(ask, CategoryAsk::Set(_)) { 204 } else { 200 } {
-            return Err(Trouble::Passing(format!("HTTP {code}")));
+        if let Some(change) = ask.change() {
+            self.request_renewing("PATCH", &channel, Some(&change.to_string()), 204, renew)?;
         }
-        if matches!(ask, CategoryAsk::Search(_)) {
-            return Ok(TwitchEvent::Found(read_categories(&text)));
+        if let ChannelAsk::SetTitle { to, .. } = ask {
+            return Ok(TwitchEvent::TitleSaved(to.clone()));
         }
-        if matches!(ask, CategoryAsk::Set(_)) {
-            (code, text) = self.request("GET", &channels, None)?;
-            if code != 200 {
-                return Err(Trouble::Passing(format!("HTTP {code}")));
-            }
-        }
-        Ok(TwitchEvent::Category(read_channel_category(&text).unwrap_or_default()))
+        let body = self.request_renewing("GET", &channel, None, 200, renew)?;
+        read_channel(&body).map(TwitchEvent::Channel).ok_or_else(unread)
     }
 
     /// Subscribes to everything. Without the chat there is nothing; an alert that Twitch refuses
@@ -1224,10 +1328,50 @@ mod tests {
         assert_eq!(many.len(), 20);
 
         let channel = r#"{"data":[{"broadcaster_id":"1","game_id":"51664","game_name":"VALORANT"}]}"#;
-        assert_eq!(read_channel_category(channel), Some(Category { id: "51664".into(), name: "VALORANT".into() }));
-        let none = r#"{"data":[{"broadcaster_id":"1","game_id":"","game_name":""}]}"#;
-        assert_eq!(read_channel_category(none), None);
-        assert_eq!(read_channel_category(r#"{"data":[]}"#), None);
-        assert_eq!(read_channel_category("nada"), None);
+        assert_eq!(read_channel(channel).unwrap().category, Category { id: "51664".into(), name: "VALORANT".into() });
+        let none = r#"{"data":[{"broadcaster_id":"1","game_id":"","game_name":"","title":"Ñandú 🎮 a las 9"}]}"#;
+        assert_eq!(read_channel(none), Some(ChannelInfo { title: "Ñandú 🎮 a las 9".into(), category: Category::default() }));
+        assert_eq!(read_channel(r#"{"data":[]}"#), None);
+        assert_eq!(read_channel("nada"), None);
+    }
+
+    #[test]
+    fn el_titulo_y_la_categoria_viajan_por_separado() {
+        let title = ChannelAsk::SetTitle { to: "¡Año nuevo! 🎉 «dale»".into(), seen: None }.change().unwrap();
+        assert_eq!(title, serde_json::json!({ "title": "¡Año nuevo! 🎉 «dale»" }));
+        let category = ChannelAsk::SetCategory(Category { id: "7".into(), name: "x".into() }).change().unwrap();
+        assert_eq!(category, serde_json::json!({ "game_id": "7" }));
+        assert_eq!(ChannelAsk::Current.change(), None);
+    }
+
+    #[test]
+    fn no_pisa_un_titulo_cambiado_en_otro_lado() {
+        assert_eq!(check_title("nuevo", "viejo", "viejo"), TitleCheck::Send);
+        assert_eq!(check_title("nuevo", "viejo", "de la web"), TitleCheck::Changed);
+        assert_eq!(check_title("nuevo", "viejo", "nuevo"), TitleCheck::Done, "la respuesta anterior se perdió");
+        // Un canal que nunca tuvo título.
+        assert_eq!(check_title("nuevo", "", ""), TitleCheck::Send);
+    }
+
+    #[test]
+    fn el_titulo_va_en_una_linea_y_sin_espacios_de_mas() {
+        assert_eq!(clean_title("  hola\r\n  mundo\t "), "hola mundo");
+        assert_eq!(clean_title("uno  dos"), "uno  dos", "lo de adentro queda como se escribió");
+        assert_eq!(clean_title(" \n "), "");
+        assert_eq!(clean_title("👨‍👩‍👧 café"), "👨‍👩‍👧 café");
+    }
+
+    #[test]
+    fn explica_por_que_twitch_dijo_que_no() {
+        let _language = crate::i18n::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        crate::i18n::set(crate::i18n::Language::Spanish);
+        let body = |message: &str| serde_json::json!({ "error": "x", "status": 400, "message": message }).to_string();
+        assert_eq!(refusal(400, &body("Title exceeds the 140 character limit.")), too_long_text());
+        assert_eq!(refusal(400, &body("nope")), "Twitch no lo aceptó. (nope)");
+        assert!(refusal(429, "").contains("esperar"));
+        assert!(refusal(503, "<html>").contains("problemas"));
+        assert_eq!(refusal(418, "<html>"), "HTTP 418");
+        assert!(lacks_permission(&body("Missing scope: channel:manage:broadcast")));
+        assert!(!lacks_permission(&body("Invalid OAuth token")));
     }
 }

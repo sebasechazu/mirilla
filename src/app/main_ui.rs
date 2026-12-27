@@ -6,10 +6,11 @@
 
 use super::icons::{Icon, paint_logo};
 use super::output_ui::encoder_catalog;
+use super::title_ui::heading;
 use super::widgets::{check, icon_button, select, text_field, tool_window};
 use super::*;
 use crate::config::Destination;
-use crate::twitch::CategoryAsk;
+use crate::twitch::ChannelAsk;
 
 /// El tamaño de ventana en el que todo mide lo mismo que en la maqueta.
 const DESIGN: Vec2 = vec2(1201.0, 753.0);
@@ -61,7 +62,7 @@ pub(super) fn column<R>(ui: &mut egui::Ui, id: &str, rect: Rect, add: impl FnOnc
     add(&mut child)
 }
 
-/// Un renglón con su nombre a la izquierda, como los de Transición, Audio y Categoría. `add` recibe
+/// Un renglón con su nombre a la izquierda, como los de Transición y Audio. `add` recibe
 /// el ancho que queda.
 pub(super) fn labelled<R>(ui: &mut egui::Ui, name: &str, add: impl FnOnce(&mut egui::Ui, f32) -> R) -> R {
     let k = scale(ui);
@@ -339,9 +340,9 @@ impl App {
             // Al solo grabar no hay a dónde transmitir ni calidad de transmisión.
             if !moment.on || moment.streaming {
                 self.output_grid(ui, moment);
-                if self.config.stream.streams_to(Destination::Twitch) && self.config.twitch.has_credentials() {
-                    ui.add_space(4.0 * k);
-                    self.category_row(ui);
+                if self.config.stream.streams_to(Destination::Twitch) {
+                    ui.add_space(8.0 * k);
+                    self.stream_info_row(ui);
                 }
                 ui.add_space(8.0 * k);
                 let y = ui.cursor().min.y.round() + 0.5;
@@ -528,36 +529,53 @@ impl App {
         out
     }
 
-    /// La categoría del canal de Twitch, y la ventana para elegir otra.
-    fn category_row(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        // La primera vez, y no en cada cuadro: un error ya la pidió. Las pruebas no llaman a Twitch.
-        if !cfg!(test) && self.twitch_state.category.is_none() && self.twitch_state.category_error.is_none() && self.twitch_category.is_none() {
-            self.ask_category(&ctx, CategoryAsk::Current);
+    /// El título del stream y la categoría del canal de Twitch, uno al lado del otro. Sin la cuenta
+    /// conectada, o conectada sin el permiso, un botón que lleva a conectarla.
+    fn stream_info_row(&mut self, ui: &mut egui::Ui) {
+        let k = scale(ui);
+        let (total, gap, height) = (ui.available_width(), 12.0 * k, 36.0 * k);
+        let twitch = &self.config.twitch;
+        if !twitch.has_credentials() || !twitch.can_set_category {
+            let text = if twitch.has_credentials() { tr!("Conectá Twitch de nuevo para cambiarlos", "Connect Twitch again to change them") } else { tr!("Conectá tu cuenta de Twitch para ponerlos", "Connect your Twitch account to set them") };
+            ui.spacing_mut().item_spacing.y = 4.0 * k;
+            heading(ui, total, tr!("Título y categoría", "Title and category"), "", TEXT_SECONDARY);
+            if ui.add_sized(vec2(total, height), Button::new(RichText::new(text).size(14.5 * k)).truncate()).clicked() {
+                self.open_settings_page(settings_ui::SettingsPage::Stream);
+            }
+            ui.spacing_mut().item_spacing.y = 0.0;
+            return;
         }
-        let can = self.config.twitch.can_set_category;
-        let name = if self.twitch_category.is_some() {
-            tr!("Buscando…", "Searching…")
-        } else {
-            match &self.twitch_state.category {
-                Some(category) if !category.name.is_empty() => category.name.as_str(),
-                _ => tr!("Sin categoría", "No category"),
-            }
-        };
-        let (mut window, mut settings) = (false, false);
-        labelled(ui, tr!("Categoría", "Category"), |ui, width| {
-            let k = scale(ui);
-            let text = if can { name } else { tr!("Conectá Twitch de nuevo para elegirla", "Connect Twitch again to choose it") };
-            if ui.add_sized(vec2(width, 44.0 * k), Button::new(shortened(ui, text, width - 30.0 * k))).clicked() {
-                (window, settings) = (can, !can);
-            }
+        self.read_channel(ui.ctx());
+        let right = ((total - gap) * 0.36).clamp(120.0 * k, 260.0 * k);
+        let left = total - gap - right;
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let part = |ui: &mut egui::Ui, width: f32, add: &mut dyn FnMut(&mut egui::Ui, Vec2)| {
+                ui.allocate_ui_with_layout(vec2(width, 20.0 * k + height), Layout::top_down(Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0 * k;
+                    add(ui, vec2(width, height));
+                });
+            };
+            part(ui, left, &mut |ui, size| self.title_part(ui, size));
+            ui.add_space(gap);
+            part(ui, right, &mut |ui, size| self.category_part(ui, size));
         });
-        if window {
+        self.title_trouble(ui);
+    }
+
+    /// La categoría que tiene el canal, en un botón que abre la ventana para elegir otra.
+    fn category_part(&mut self, ui: &mut egui::Ui, size: Vec2) {
+        let k = scale(ui);
+        let name = match &self.twitch_state.category {
+            _ if self.twitch_state.category_busy => tr!("Buscando…", "Searching…"),
+            Some(category) if !category.name.is_empty() => category.name.as_str(),
+            _ => tr!("Sin categoría", "No category"),
+        };
+        heading(ui, size.x, tr!("Categoría", "Category"), "", TEXT_SECONDARY);
+        if ui.add_sized(size, Button::new(RichText::new(name).size(14.5 * k)).truncate()).clicked() {
             self.twitch_state.found.clear();
             self.twitch_state.category_error = None;
-            ctx.data_mut(|d| d.insert_temp(category_draft_id(), CategoryDraft { open: true, ..CategoryDraft::default() }));
-        } else if settings {
-            self.open_settings_page(settings_ui::SettingsPage::Stream);
+            ui.data_mut(|d| d.insert_temp(category_draft_id(), CategoryDraft { open: true, ..CategoryDraft::default() }));
         }
     }
 
@@ -589,7 +607,7 @@ impl App {
         });
         let text = draft.text.trim().to_owned();
         if let Some(category) = pick {
-            if self.ask_category(ctx, CategoryAsk::Set(category)) {
+            if self.ask_channel(ctx, ChannelAsk::SetCategory(category)) {
                 draft.open = false;
                 self.twitch_state.found.clear();
                 self.twitch_state.category_error = None;
@@ -599,7 +617,7 @@ impl App {
             let typing = text.chars().count() >= 2 && text != draft.searched;
             if typing {
                 ctx.request_repaint_after(Duration::from_millis(400));
-                if ctx.input(|i| i.time) - draft.typed_at >= 0.4 && self.ask_category(ctx, CategoryAsk::Search(text.clone())) {
+                if ctx.input(|i| i.time) - draft.typed_at >= 0.4 && self.ask_channel(ctx, ChannelAsk::Search(text.clone())) {
                     draft.searched = text;
                     self.twitch_state.found.clear();
                     self.twitch_state.category_error = None;
@@ -927,16 +945,6 @@ pub(super) struct CategoryDraft {
 /// Dónde se guarda `CategoryDraft` mientras Mirilla corre.
 pub(super) fn category_draft_id() -> egui::Id {
     egui::Id::unique("mirilla twitch category draft")
-}
-
-/// `text` en una línea, cortado con «…» si no entra en `width`.
-fn shortened(ui: &egui::Ui, text: &str, width: f32) -> String {
-    let font = egui::TextStyle::Button.resolve(ui.style());
-    let mut shown = text.to_owned();
-    while !shown.is_empty() && text_width(ui, &format!("{shown}…"), font.clone()) > width {
-        shown.pop();
-    }
-    if shown.len() < text.len() { format!("{shown}…") } else { shown }
 }
 
 /// «121 GB»: sin decimales cuando sobra, para que entre en un renglón.
