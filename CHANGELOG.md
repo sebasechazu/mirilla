@@ -5,11 +5,11 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 [cambios.md](cambios.md), y las versiones de RustKam, el proyecto del que parte el código, en
 [su historial](docs/historial-rustkam.md).
 
-## [0.1.4] - 2026-12-26
+## [0.1.4] - 2026-12-27
 
 ### Cambios
 
-- **El título del stream se pone desde Mirilla**, al lado de la categoría en la pantalla grande, antes de empezar o en vivo. Se guarda con Enter o al salir del campo, y dice si quedó guardado o por qué no. Si el título cambió desde la página de Twitch, pregunta antes de pisarlo. No hace falta volver a conectar la cuenta si ya podías elegir la categoría.
+- **El título del stream se pone desde Mirilla**, al lado de la categoría en la pantalla grande, antes de empezar o en vivo. Se guarda con Enter o al salir del campo, y dice si quedó guardado o por qué no. Si el título cambió desde la página de Twitch, pregunta antes de pisarlo. No hace falta volver a conectar la cuenta si ya podías elegir la categoría. Probado con un canal real.
 - **Sin la cuenta de Twitch conectada**, la pantalla grande ofrece conectarla para poner el título y la categoría.
 - **Plugin de Stream Deck con íconos propios**: cada botón tiene su dibujo y se distingue de un vistazo si está grabando, en pausa, en vivo, mudo o en la escena activa.
 - **Cuatro botones más**: pausar, captura, ventanita y chat.

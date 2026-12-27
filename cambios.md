@@ -10,8 +10,8 @@ Estados: **decidido** y **por definir**.
 | --- | --- | --- |
 | 25/12/2026 | Probar las cuatro alertas de Twitch con una cuenta real. Queda para más adelante | Decidido |
 | 26/12/2026 | Mandar la transmisión a Twitch cifrada (RTMPS). Hoy la clave viaja sin cifrar. Hay que probarlo con una cuenta antes de cambiarlo | Por definir |
-| 26/12/2026 | Probar en Windows lo que trajo la 0.1.3: las correcciones de la revisión, la pantalla grande nueva y el control local. Transmitir y grabar a la vez ya se probó y anda bien. Por ahora se prueba todo en Twitch: el chat de YouTube espera a que la transmisión a YouTube esté configurada | Decidido |
-| 26/12/2026 | Probar el título del stream con el canal: ponerlo antes de empezar, cambiarlo en vivo y ver que quede en el video guardado | Decidido |
+| 26/12/2026 | Probar en Windows lo que trajo la 0.1.3: las correcciones de la revisión, la pantalla grande nueva y el control local. Las grabaciones, la transmisión a Twitch y las dos a la vez ya se probaron y andan bien. Por ahora se prueba todo en Twitch: el chat de YouTube espera a que la transmisión a YouTube esté configurada | Decidido |
+| 27/12/2026 | Ver que el título quede también en el video guardado de Twitch. Ponerlo desde Mirilla ya se probó y anda bien | Decidido |
 | 26/12/2026 | Cambiar el título también en YouTube, cuando la transmisión a YouTube esté configurada | Por definir |
 
 ## Mejoras

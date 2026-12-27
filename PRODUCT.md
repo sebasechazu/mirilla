@@ -72,7 +72,7 @@ Lo que sigue se leyó en la documentación oficial el 24/12/2026. No se probó n
 #### El título y la categoría de Twitch
 
 En la pantalla grande, uno al lado del otro, antes de empezar y también en vivo. Usan el mismo permiso: quien ya elegía la
-categoría no tiene que volver a conectar la cuenta. En YouTube, más adelante.
+categoría no tiene que volver a conectar la cuenta. En YouTube, más adelante. Sebas lo probó en su canal el 27/12/2026 y anduvo bien.
 
 - El título se guarda con Enter o al salir del campo, nunca con cada letra, y Escape deja el que estaba. Al lado dice si se
   guardó; si no, queda lo escrito, el motivo y **Reintentar**. Empezar a transmitir con un título a medio guardar lo guarda.
@@ -407,7 +407,7 @@ Leído en el código heredado el 24/12/2026. Cuánto se gana no está medido: ha
 - **Destinos:** se codifica una sola vez, pero cada destino tiene su conexión (`src/app/stream_ui.rs`). Con Twitch y
   YouTube a la vez, el video se sube dos veces.
 - **Placa:** hoy el programa cuenta los cuadros que el codificador no llegó a hacer, pero no mira cuánto se usa la placa.
-- **Lo que ya está bien:** transmitir y grabar a la vez usan un solo codificador (`src/app.rs`). Sebas lo probó en su PC el 26/12/2026 y anduvo bien.
+- **Lo que ya está bien:** transmitir y grabar a la vez usan un solo codificador (`src/app.rs`). Sebas lo probó en su PC el 26 y el 27/12/2026 y anduvo bien.
 
 ### Para hacer la calidad que se adapta
 
