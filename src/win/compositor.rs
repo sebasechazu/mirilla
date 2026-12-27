@@ -928,13 +928,19 @@ mod tests {
     use crate::camera::Place;
     use crate::overlay::Bitmap;
     use crate::scene::{CaptureItem, ChromaKey, ColorCorrection, Fit, Frame, IdSource, ImageItem, LayerKind, Scene, Transform, WebcamItem, WebcamStyle};
-    use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
+    use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP};
+    use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_FORMAT_R10G10B10A2_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT};
     use windows::Win32::Graphics::Direct3D11::{D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice};
 
     fn gpu() -> Option<ID3D11Device> {
         let mut device = None;
-        let made = unsafe { D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, Default::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut device), None, None) };
-        made.ok().and(device)
+        // Without a graphics card (a CI runner), Windows' own software one.
+        for driver in [D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP] {
+            if unsafe { D3D11CreateDevice(None, driver, Default::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut device), None, None) }.is_ok() {
+                break;
+            }
+        }
+        device
     }
 
     /// A `size` BGRA texture on `device`, one colour all over (given as RGBA).
@@ -1194,4 +1200,129 @@ mod tests {
         assert!(near(pixel(&rgba, w, 8, 8), [250, 0, 0, 255], 1));
     }
 
+    /// The ways a capture picture reaches the canvas.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Way {
+        /// Captured on the canvas' own device.
+        SameDevice,
+        /// From another device of the same graphics card, through a shared texture.
+        Shared,
+        /// From another graphics card, through memory.
+        Memory,
+    }
+
+    const WAYS: [Way; 3] = [Way::SameDevice, Way::Shared, Way::Memory];
+
+    /// A canvas fed one way, and the device its pictures are captured on.
+    fn fed(way: Way, canvas: Size) -> (Stage, ID3D11Device, ID3D11DeviceContext) {
+        let device = gpu().expect("Windows always has a software device");
+        let capture = if way == Way::SameDevice { device.clone() } else { gpu().expect("a second one") };
+        let stage = Stage::new(&device, canvas).unwrap();
+        stage.set_composition(Composition::capture_only(canvas, None, false, None));
+        if way == Way::Memory {
+            let mut bridge = Bridge::new(&capture);
+            bridge.across_cards = true;
+            *stage.bridge.lock().unwrap() = Some(bridge);
+        }
+        let context = unsafe { capture.GetImmediateContext() }.unwrap();
+        (stage, capture, context)
+    }
+
+    fn linear(v: u8) -> f32 {
+        let v = v as f32 / 255.0;
+        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    }
+
+    /// One colour in `format`, as Windows would hand it over.
+    fn solid_in(device: &ID3D11Device, size: Size, [r, g, b]: [u8; 3], format: DXGI_FORMAT) -> ID3D11Texture2D {
+        let half = |v: f32| -> [u8; 2] {
+            // Enough of a half float for 0 to 1: rounded, no infinities.
+            if v < 6.2e-5 {
+                return ((v * 16_777_216.0).round() as u16).to_le_bytes();
+            }
+            let exponent = v.log2().floor();
+            let bits = ((exponent as i32 + 15) << 10) + ((v / exponent.exp2() - 1.0) * 1024.0).round() as i32;
+            (bits as u16).to_le_bytes()
+        };
+        let texel: Vec<u8> = match format {
+            DXGI_FORMAT_B8G8R8A8_UNORM | DXGI_FORMAT_B8G8R8A8_UNORM_SRGB => vec![b, g, r, 255],
+            DXGI_FORMAT_R8G8B8A8_UNORM | DXGI_FORMAT_R8G8B8A8_UNORM_SRGB => vec![r, g, b, 255],
+            DXGI_FORMAT_R10G10B10A2_UNORM => {
+                let ten = |v: u8| (v as f32 / 255.0 * 1023.0).round() as u32;
+                (ten(r) | ten(g) << 10 | ten(b) << 20 | 3 << 30).to_le_bytes().to_vec()
+            }
+            DXGI_FORMAT_R16G16B16A16_FLOAT => [linear(r), linear(g), linear(b), 1.0].into_iter().flat_map(half).collect(),
+            other => panic!("{other:?}"),
+        };
+        let pixels = texel.repeat((size.0 * size.1) as usize);
+        layer(device, size, format, Some((&pixels, size.0 * texel.len() as u32))).unwrap().texture
+    }
+
+    #[test]
+    fn a_picture_keeps_its_colours_whatever_its_format_and_way() {
+        let formats = [DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_FORMAT_R10G10B10A2_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT];
+        let mut wrong = Vec::new();
+        for way in WAYS {
+            for format in formats {
+                let canvas = (16, 16);
+                let (stage, device, context) = fed(way, canvas);
+                stage.push_capture(&device, &context, &solid_in(&device, canvas, [56, 120, 200], format)).unwrap();
+                let got = pixel(&stage.snapshot().unwrap().2, canvas.0, 8, 8);
+                if !near(got, [56, 120, 200, 255], 1) {
+                    wrong.push(format!("{way:?}, {format:?}: {got:?}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// A made-up game screen: every shade from left to right, tinted by row; `shift` moves it.
+    fn screen(size: Size, shift: u32) -> Vec<u8> {
+        (0..size.0 * size.1)
+            .flat_map(|i| {
+                let (x, y) = ((i % size.0 + shift) % size.0, i / size.0);
+                let shade = (x * 255 / size.0) as u8;
+                [shade, if y % 32 < 16 { shade } else { 255 - shade }, shade / 2 + 60, 255]
+            })
+            .collect()
+    }
+
+    /// The picture Windows sends now and then while a game shows its pointer: the same screen,
+    /// its colours made linear once too often.
+    fn too_dark(bgra: &[u8]) -> Vec<u8> {
+        bgra.chunks(4).flat_map(|p| [0, 1, 2].map(|i| (linear(p[i]) * 255.0).round() as u8).into_iter().chain([p[3]])).collect()
+    }
+
+    fn bgra(device: &ID3D11Device, size: Size, pixels: &[u8]) -> ID3D11Texture2D {
+        layer(device, size, DXGI_FORMAT_B8G8R8A8_UNORM, Some((pixels, size.0 * 4))).unwrap().texture
+    }
+
+    /// The largest mean difference of a channel between the canvas (RGBA) and a screen (BGRA).
+    fn difference(stage: &Stage, bgra: &[u8]) -> f32 {
+        let rgba = stage.snapshot().unwrap().2;
+        let sum: u64 = rgba.chunks(4).zip(bgra.chunks(4)).map(|(a, b)| u64::from(a[0].abs_diff(b[2])) + u64::from(a[1].abs_diff(b[1])) + u64::from(a[2].abs_diff(b[0]))).sum();
+        sum as f32 / (rgba.len() / 4 * 3) as f32
+    }
+
+    #[test]
+    fn a_picture_that_comes_too_dark_never_reaches_the_canvas() {
+        let size = (256, 128);
+        for way in WAYS {
+            let (stage, device, context) = fed(way, size);
+            let push = |pixels: &[u8]| stage.push_capture(&device, &context, &bgra(&device, size, pixels)).unwrap();
+            // As in the recording of the 26th: one dark picture every dozen, the game moving on.
+            let mut last = Vec::new();
+            for i in 0..60 {
+                let now = screen(size, i / 4);
+                if i % 12 == 10 {
+                    push(&too_dark(&now));
+                    assert!(difference(&stage, &last) < 1.0, "{way:?}, picture {i}: the last good one stays ({})", difference(&stage, &last));
+                } else {
+                    push(&now);
+                    assert!(difference(&stage, &now) < 1.0, "{way:?}, picture {i} is shown ({})", difference(&stage, &now));
+                    last = now;
+                }
+            }
+        }
+    }
 }
