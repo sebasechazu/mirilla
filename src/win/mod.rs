@@ -8,4 +8,5 @@ mod duplication;
 pub mod encoder;
 pub mod hotkeys;
 pub mod mf;
+mod picture;
 pub mod sys;

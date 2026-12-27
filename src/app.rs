@@ -2429,6 +2429,10 @@ impl App {
             }
             None => (0, 0, 0, None),
         };
+        let (notes, capture) = self.active_session().map(|s| s.shared.capture_notes()).unwrap_or_default();
+        for note in notes {
+            self.diag.log(note);
+        }
         let cpu = self.cpu.percent;
         let mem = self.telemetry.memory;
         let fps = self.telemetry.fps;
@@ -2438,6 +2442,7 @@ impl App {
             s.encoded_frames = encoded;
             s.lagged_frames = lagged;
             s.dropped_frames = dropped;
+            s.capture = capture;
             s.last_output_fps = fps.map(|f| f as f32);
             if let Some(name) = enc_name {
                 s.is_software_encoder = crate::perf::is_software_encoder(&name);
@@ -2468,6 +2473,7 @@ impl App {
             capture_hidden_ok: self.overlay.capture_hidden_ok,
             fullscreen_warning: self.overlay.fullscreen_warning,
             hotkey_warning: self.hotkey_warning.clone(),
+            screens: self.diag.screens.clone(),
         };
         let c = &self.config;
         let targets = 1 + c.stream.extra_targets.iter().filter(|t| t.enabled).count();
@@ -3045,6 +3051,7 @@ impl App {
                 };
                 let adaptive_target = (self.config.adaptive_bitrate && self.is_streaming()).then_some(self.config.stream.video_bitrate_kbps);
                 self.diag.start_session(kind, adaptive_target);
+                self.diag.screens = crate::platform::capture::screens();
                 if self.config.high_priority_recording {
                     crate::platform::sys::set_recording_priority(true);
                 }

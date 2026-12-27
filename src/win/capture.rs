@@ -34,11 +34,12 @@ use windows::core::{BOOL, Interface};
 use windows_capture::window::Window;
 
 use super::compositor::{PreviewRead, Stage};
-use super::duplication::{Duplication, OnFrame, Screen, device_for};
+use super::duplication::{Arrival, Duplication, OnFrame, Screen, device_for};
 use super::encoder::{Encoder, EncoderSettings, Outputs};
 use crate::camera::CameraFrame;
 use crate::media::Clock;
 use crate::capture::{AudioApp, CanvasSetup, PREVIEW_DEFAULT_WIDTH, PreviewFrame, RecordConfig, SessionOptions, Source, SourceId};
+use crate::diag::CaptureLog;
 use crate::i18n::tr;
 use crate::scene::Composition;
 
@@ -83,6 +84,9 @@ pub fn default_canvas() -> (u32, u32) {
         .filter(|&size| crate::scene::encodable(size))
         .unwrap_or((1920, 1080))
 }
+
+/// How each connected screen shows colour, for the diagnostics.
+pub use super::duplication::screens;
 
 /// Whether the window is still open.
 pub fn window_open(hwnd: isize) -> bool {
@@ -165,6 +169,8 @@ pub struct Shared {
     composition: Mutex<Composition>,
     /// The newest webcam picture while there is no stage yet.
     camera: Mutex<Option<CameraFrame>>,
+    /// How the pictures come, for the diagnostics.
+    capture_log: Mutex<CaptureLog>,
     setup: Setup,
     repaint: Option<eframe::egui::Context>,
 }
@@ -185,6 +191,7 @@ impl Shared {
             stage: Mutex::new(None),
             composition: Mutex::new(composition),
             camera: Mutex::new(None),
+            capture_log: Mutex::default(),
             setup,
             repaint,
         }
@@ -263,6 +270,16 @@ impl Shared {
         Ok(())
     }
 
+    /// What is new about how the pictures come, and how they came so far, for the diagnostics.
+    pub fn capture_notes(&self) -> (Vec<String>, Option<String>) {
+        let held = self.stage.lock().unwrap().clone().map(|stage| stage.held_captures());
+        let mut log = self.capture_log.lock().unwrap();
+        if let Some(held) = held {
+            log.held(held);
+        }
+        (log.take_notes(), log.summary())
+    }
+
     /// A webcam picture, for the canvas.
     pub fn push_camera(&self, frame: &CameraFrame) {
         match self.stage.lock().unwrap().clone() {
@@ -292,22 +309,29 @@ struct Sink {
 }
 
 /// Windows Graphics Capture's side of a capture.
-struct Handler(Sink);
+struct Handler {
+    sink: Sink,
+    /// How it captures, for the diagnostics.
+    way: &'static str,
+}
 
 impl GraphicsCaptureApiHandler for Handler {
     type Flags = Flags;
     type Error = BoxError;
 
     fn new(ctx: Context<Self::Flags>) -> Result<Self, Self::Error> {
-        Ok(Self(Sink::new(ctx.flags)))
+        Ok(Self { sink: Sink::new(ctx.flags), way: "pantalla (WGC)" })
     }
 
     fn on_frame_arrived(&mut self, frame: &mut Frame, _control: InternalCaptureControl) -> Result<(), Self::Error> {
-        self.0.frame(frame.device(), frame.device_context(), frame.as_raw_texture())
+        let texture = frame.as_raw_texture();
+        let mut desc = D3D11_TEXTURE2D_DESC::default();
+        unsafe { texture.GetDesc(&mut desc) };
+        self.sink.frame(self.way, Arrival { format: desc.Format, pointer_only: false }, frame.device(), frame.device_context(), texture)
     }
 
     fn on_closed(&mut self) -> Result<(), Self::Error> {
-        self.0.ended();
+        self.sink.ended();
         Ok(())
     }
 }
@@ -407,13 +431,13 @@ fn capture_window(window: HWND, options: &WindowOptions, sink: Sink, stop: &Atom
     // The encoder, the screenshot and the window use the device from other threads.
     let _ = unsafe { context.cast::<ID3D11Multithread>().map_err(|e| e.to_string())?.SetMultithreadProtected(true) };
     let thread_id = unsafe { GetCurrentThreadId() };
-    let handler = Arc::new(parking_lot::Mutex::new(Handler(sink)));
+    let handler = Arc::new(parking_lot::Mutex::new(Handler { sink, way: "ventana (WGC)" }));
     // A picture that could not be recorded ends the capture; a duplication that fails does not.
     let unusable = Arc::new(Mutex::new(None));
     let mut on_frame: OnFrame = Box::new({
         let (handler, unusable) = (handler.clone(), unusable.clone());
-        move |device: &_, context: &_, texture: &_| {
-            let used = handler.lock().0.frame(device, context, texture);
+        move |device: &_, context: &_, texture: &_, arrived| {
+            let used = handler.lock().sink.frame("ventana a pantalla completa (duplicación)", arrived, device, context, texture);
             if let Err(e) = &used {
                 *unusable.lock().unwrap() = Some(e.to_string());
             }
@@ -458,7 +482,7 @@ fn capture_window(window: HWND, options: &WindowOptions, sink: Sink, stop: &Atom
             }
         }
         if !window_open(window.0 as isize) {
-            handler.lock().0.ended();
+            handler.lock().sink.ended();
             break Ok(());
         }
         let failed = Arc::new(parking_lot::Mutex::new(None));
@@ -466,7 +490,7 @@ fn capture_window(window: HWND, options: &WindowOptions, sink: Sink, stop: &Atom
             Ok(c) => c,
             // Closing: it ends as when it closes during the capture.
             Err(_) if !window_open(window.0 as isize) || unsafe { !IsWindowVisible(window).as_bool() } => {
-                handler.lock().0.ended();
+                handler.lock().sink.ended();
                 break Ok(());
             }
             Err(e) => break Err(e),
@@ -642,8 +666,8 @@ impl Sink {
         Self { flags, push_failures: 0 }
     }
 
-    /// Hands a captured picture to the stage, making the stage and the encoder with the first one.
-    fn frame(&mut self, device: &ID3D11Device, context: &ID3D11DeviceContext, texture: &ID3D11Texture2D) -> Result<(), BoxError> {
+    /// Hands a picture captured in this `way`, which `arrived` so, to the stage, making the stage and the encoder with the first one.
+    fn frame(&mut self, way: &'static str, arrived: Arrival, device: &ID3D11Device, context: &ID3D11DeviceContext, texture: &ID3D11Texture2D) -> Result<(), BoxError> {
         if !self.flags.active.load(Ordering::Acquire) {
             return Ok(());
         }
@@ -653,6 +677,7 @@ impl Sink {
         unsafe { texture.GetDesc(&mut desc) };
         let size = (desc.Width, desc.Height);
         *shared.capture_size.lock().unwrap() = Some(size);
+        shared.capture_log.lock().unwrap().picture(way, arrived.format.0, size, arrived.pointer_only);
         let stage = shared.stage_for(device, Some(size))?;
         match stage.push_capture(device, context, texture) {
             Ok(()) => self.push_failures = 0,
@@ -1032,7 +1057,7 @@ fn start_capture(source: SourceId, fps: u32, cursor: bool, shared: &Arc<Shared>,
     let active = Arc::new(AtomicBool::new(initially_active));
     if let SourceId::Monitor(monitor) = source {
         let mut sink = Sink::new(Flags { shared: shared.clone(), active: active.clone() });
-        let on_frame = Box::new(move |device: &_, context: &_, texture: &_| sink.frame(device, context, texture));
+        let on_frame = Box::new(move |device: &_, context: &_, texture: &_, arrived| sink.frame("pantalla (duplicación)", arrived, device, context, texture));
         let repaint = shared.repaint.clone();
         let on_end = Box::new(move || {
             if let Some(ctx) = repaint {
@@ -1134,6 +1159,10 @@ mod tests {
 
     use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 
+    use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+
+    const ARRIVED: Arrival = Arrival { format: DXGI_FORMAT_B8G8R8A8_UNORM, pointer_only: false };
+
     use super::*;
 
     #[test]
@@ -1193,11 +1222,11 @@ mod tests {
             }
             color()
         };
-        sink.frame(&device, &context, &solid(&device, (64, 36), [255, 0, 0, 255])).unwrap();
+        sink.frame("test", ARRIVED, &device, &context, &solid(&device, (64, 36), [255, 0, 0, 255])).unwrap();
         assert_eq!(wait_for([255, 0, 0, 255]).as_deref(), Some(&[255, 0, 0, 255][..]));
         // Hidden: nothing is made; shown again, the still canvas is shown as it is now.
         shared.preview_hidden.store(true, Ordering::Release);
-        sink.frame(&device, &context, &solid(&device, (64, 36), [0, 255, 0, 255])).unwrap();
+        sink.frame("test", ARRIVED, &device, &context, &solid(&device, (64, 36), [0, 255, 0, 255])).unwrap();
         thread::sleep(Duration::from_millis(80));
         assert_eq!(color().as_deref(), Some(&[255, 0, 0, 255][..]));
         shared.preview_hidden.store(false, Ordering::Release);
@@ -1215,14 +1244,14 @@ mod tests {
         };
         let shared = Arc::new(Shared::new(None, setup(true, CanvasSetup::Fixed { size: (320, 568), scale: false }), Composition::capture_only((1, 1), None, false, None)));
         let mut sink = Sink::new(Flags { shared: shared.clone(), active: Arc::new(AtomicBool::new(true)) });
-        if let Err(e) = sink.frame(&device, &context, &solid(&device, (640, 360), [0, 0, 255, 255])) {
+        if let Err(e) = sink.frame("test", ARRIVED, &device, &context, &solid(&device, (640, 360), [0, 0, 255, 255])) {
             return eprintln!("skipped, no encoder here: {e}");
         }
         assert_eq!(*shared.sizes.lock().unwrap(), Some(((320, 568), (320, 568))), "a vertical canvas is its own resolution");
         let encoder = shared.encoder.lock().unwrap().as_ref().map(|e| e as *const Encoder);
         // Another screen of another size, from another device: the same encoder and canvas.
         let (other, other_context) = create_d3d_device().unwrap();
-        sink.frame(&other, &other_context, &solid(&other, (1280, 720), [0, 255, 0, 255])).unwrap();
+        sink.frame("test", ARRIVED, &other, &other_context, &solid(&other, (1280, 720), [0, 255, 0, 255])).unwrap();
         assert_eq!(shared.encoder.lock().unwrap().as_ref().map(|e| e as *const Encoder), encoder);
         let stage = shared.stage.lock().unwrap().clone().unwrap();
         let (w, h, rgba) = stage.snapshot().unwrap();

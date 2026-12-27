@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Direct3D::Fxc::{D3DCOMPILE_OPTIMIZATION_LEVEL3, D3DCompile};
@@ -32,11 +32,12 @@ use windows::Win32::Graphics::Direct3D11::D3D11_MAP_FLAG_DO_NOT_WAIT;
 use windows::Win32::Graphics::Dxgi::{DXGI_ERROR_WAS_STILL_DRAWING, IDXGIKeyedMutex, IDXGIResource};
 use windows::core::{Interface, PCSTR, s};
 
+use super::picture::{Intake, plain};
 use crate::camera::CameraFrame;
 use crate::scene::{Composition, Content, Crop, DrawLayer, RectF};
 
 type Result<T> = windows::core::Result<T>;
-type Size = (u32, u32);
+pub(super) type Size = (u32, u32);
 
 const SHADER: &str = r#"
 cbuffer Params : register(b0) {
@@ -138,7 +139,7 @@ pub fn compile(entry: PCSTR, target: PCSTR) -> std::result::Result<Vec<u8>, Stri
 }
 
 /// Compiles one entry point of `source`.
-fn compile_source(source: &str, name: PCSTR, entry: PCSTR, target: PCSTR) -> std::result::Result<Vec<u8>, String> {
+pub(super) fn compile_source(source: &str, name: PCSTR, entry: PCSTR, target: PCSTR) -> std::result::Result<Vec<u8>, String> {
     let mut code: Option<ID3DBlob> = None;
     let mut errors: Option<ID3DBlob> = None;
     let compiled = unsafe {
@@ -163,21 +164,21 @@ fn main_bytecode() -> &'static MainBytecode {
 }
 
 /// A picture on the GPU, ready to be drawn.
-struct Layer {
-    texture: ID3D11Texture2D,
-    view: ID3D11ShaderResourceView,
-    size: Size,
+pub(super) struct Layer {
+    pub(super) texture: ID3D11Texture2D,
+    pub(super) view: ID3D11ShaderResourceView,
+    pub(super) size: Size,
 }
 
 /// A texture that can be drawn into and drawn from.
-struct Target {
-    texture: ID3D11Texture2D,
-    rtv: ID3D11RenderTargetView,
-    view: ID3D11ShaderResourceView,
-    size: Size,
+pub(super) struct Target {
+    pub(super) texture: ID3D11Texture2D,
+    pub(super) rtv: ID3D11RenderTargetView,
+    pub(super) view: ID3D11ShaderResourceView,
+    pub(super) size: Size,
 }
 
-fn texture_desc((w, h): Size, format: DXGI_FORMAT, bind: u32) -> D3D11_TEXTURE2D_DESC {
+pub(super) fn texture_desc((w, h): Size, format: DXGI_FORMAT, bind: u32) -> D3D11_TEXTURE2D_DESC {
     D3D11_TEXTURE2D_DESC {
         Width: w,
         Height: h,
@@ -192,7 +193,7 @@ fn texture_desc((w, h): Size, format: DXGI_FORMAT, bind: u32) -> D3D11_TEXTURE2D
     }
 }
 
-fn layer(device: &ID3D11Device, size: Size, format: DXGI_FORMAT, data: Option<(&[u8], u32)>) -> Result<Layer> {
+pub(super) fn layer(device: &ID3D11Device, size: Size, format: DXGI_FORMAT, data: Option<(&[u8], u32)>) -> Result<Layer> {
     let desc = texture_desc(size, format, D3D11_BIND_SHADER_RESOURCE.0 as u32);
     let init = data.map(|(bytes, pitch)| D3D11_SUBRESOURCE_DATA { pSysMem: bytes.as_ptr().cast(), SysMemPitch: pitch, SysMemSlicePitch: 0 });
     let mut texture = None;
@@ -209,7 +210,7 @@ fn target(device: &ID3D11Device, size: Size) -> Result<Target> {
     target_of(device, size, DXGI_FORMAT_B8G8R8A8_UNORM)
 }
 
-fn target_of(device: &ID3D11Device, size: Size, format: DXGI_FORMAT) -> Result<Target> {
+pub(super) fn target_of(device: &ID3D11Device, size: Size, format: DXGI_FORMAT) -> Result<Target> {
     let desc = texture_desc(size, format, (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32);
     let (mut texture, mut rtv, mut view) = (None, None, None);
     unsafe {
@@ -260,7 +261,8 @@ pub struct Compositor {
     sampler: ID3D11SamplerState,
     raster: ID3D11RasterizerState,
     canvas: Target,
-    capture: Option<Layer>,
+    /// Takes the capture's pictures in, and holds the one to draw.
+    capture: Intake,
     camera: Option<Layer>,
     bitmaps: HashMap<u64, Layer>,
     /// The canvas as it was when a fade started.
@@ -276,7 +278,8 @@ pub struct Compositor {
 impl Compositor {
     pub fn new(device: &ID3D11Device, canvas: Size) -> std::result::Result<Self, String> {
         let (vs_code, ps_code) = main_bytecode().as_ref().map_err(Clone::clone)?;
-        let make = || -> Result<Self> {
+        let mut intake = Some(Intake::new(device)?);
+        let mut make = || -> Result<Self> {
             let (mut vs, mut ps, mut constants, mut blend, mut sampler, mut raster) = (None, None, None, None, None, None);
             unsafe {
                 device.CreateVertexShader(vs_code, None, Some(&mut vs))?;
@@ -321,7 +324,7 @@ impl Compositor {
                 sampler: sampler.expect("sampler"),
                 raster: raster.expect("rasterizer"),
                 canvas: target(device, canvas)?,
-                capture: None,
+                capture: intake.take().expect("made above"),
                 camera: None,
                 bitmaps: HashMap::new(),
                 previous: None,
@@ -341,44 +344,23 @@ impl Compositor {
 
     #[cfg(test)]
     pub fn capture_size(&self) -> Option<Size> {
-        self.capture.as_ref().map(|c| c.size)
-    }
-
-    /// The texture a `size` capture picture of `format` is copied into, made again when either
-    /// changes.
-    fn capture_texture(&mut self, size: Size, format: DXGI_FORMAT) -> Result<&ID3D11Texture2D> {
-        let same = self.capture.as_ref().is_some_and(|c| {
-            let mut desc = D3D11_TEXTURE2D_DESC::default();
-            unsafe { c.texture.GetDesc(&mut desc) };
-            c.size == size && desc.Format == format
-        });
-        if !same {
-            self.capture = Some(layer(&self.device, size, format, None)?);
-        }
-        self.dirty = true;
-        Ok(&self.capture.as_ref().expect("set above").texture)
+        self.capture.shown().map(|(_, size)| size)
     }
 
     /// A capture picture on this compositor's device.
     pub fn set_capture(&mut self, source: &ID3D11Texture2D) -> Result<()> {
-        let mut desc = D3D11_TEXTURE2D_DESC::default();
-        unsafe { source.GetDesc(&mut desc) };
-        let texture = self.capture_texture((desc.Width, desc.Height), desc.Format)?.clone();
-        unsafe { self.context.CopyResource(&texture, source) };
         self.dirty = true;
-        Ok(())
+        self.capture.take(source)
     }
 
     /// A capture picture read back from another graphics card: rows `pitch` bytes apart, in `format`.
     pub fn upload_capture(&mut self, size: Size, format: DXGI_FORMAT, data: &[u8], pitch: u32) -> Result<()> {
-        let texture = self.capture_texture(size, format)?.clone();
-        unsafe { self.context.UpdateSubresource(&texture, 0, None, data.as_ptr().cast(), pitch, 0) };
         self.dirty = true;
-        Ok(())
+        self.capture.take_rows(size, format, data, pitch)
     }
 
     pub fn clear_capture(&mut self) {
-        self.capture = None;
+        self.capture.clear();
         self.dirty = true;
     }
 
@@ -520,7 +502,7 @@ impl Compositor {
 
     fn view_of(&self, content: &Content) -> Option<(ID3D11ShaderResourceView, Size)> {
         let l = match content {
-            Content::Capture => self.capture.as_ref()?,
+            Content::Capture => return self.capture.shown().map(|(view, size)| (view.clone(), size)),
             Content::Camera => self.camera.as_ref()?,
             Content::Bitmap(b) => self.bitmaps.get(&b.id)?,
         };
@@ -739,22 +721,19 @@ impl Bridge {
     fn send(&mut self, device: &ID3D11Device, context: &ID3D11DeviceContext, texture: &ID3D11Texture2D, comp: &Mutex<Compositor>) -> Result<()> {
         let mut desc = D3D11_TEXTURE2D_DESC::default();
         unsafe { texture.GetDesc(&mut desc) };
-        let size = (desc.Width, desc.Height);
+        let (size, format) = ((desc.Width, desc.Height), plain(desc.Format));
         if !self.across_cards {
             let to = comp.lock().unwrap().device.clone();
-            match self.shared_texture(device, &to, size, desc.Format) {
+            match self.shared_texture(device, &to, size, format) {
                 Ok(shared) => unsafe {
                     shared.near_lock.AcquireSync(0, SYNC_WAIT_MS)?;
                     context.CopyResource(&shared.near, texture);
                     shared.near_lock.ReleaseSync(0)?;
                     let mut comp = comp.lock().unwrap();
                     shared.far_lock.AcquireSync(0, SYNC_WAIT_MS)?;
-                    let copied = comp.capture_texture(size, desc.Format).cloned().map(|t| comp.context.CopyResource(&t, &shared.far));
+                    let taken = comp.set_capture(&shared.far);
                     shared.far_lock.ReleaseSync(0)?;
-                    if copied.is_ok() {
-                        comp.dirty = true;
-                    }
-                    return copied;
+                    return taken;
                 },
                 Err(_) => self.across_cards = true,
             }
@@ -763,10 +742,10 @@ impl Bridge {
         let same = self.staging.as_ref().is_some_and(|s| {
             let mut have = D3D11_TEXTURE2D_DESC::default();
             unsafe { s.GetDesc(&mut have) };
-            (have.Width, have.Height) == size && have.Format == desc.Format
+            (have.Width, have.Height) == size && have.Format == format
         });
         if !same {
-            let mut sd = texture_desc(size, desc.Format, 0);
+            let mut sd = texture_desc(size, format, 0);
             sd.Usage = D3D11_USAGE_STAGING;
             sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
             let mut made = None;
@@ -779,7 +758,7 @@ impl Bridge {
             let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
             context.Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
             let bytes = std::slice::from_raw_parts(mapped.pData as *const u8, mapped.RowPitch as usize * size.1 as usize);
-            let uploaded = comp.lock().unwrap().upload_capture(size, desc.Format, bytes, mapped.RowPitch);
+            let uploaded = comp.lock().unwrap().upload_capture(size, format, bytes, mapped.RowPitch);
             context.Unmap(staging, 0);
             uploaded
         }
@@ -796,6 +775,8 @@ pub struct Stage {
     bridge: Mutex<Option<Bridge>>,
     /// Counts the canvases drawn.
     drawn: AtomicU64,
+    /// Capture pictures left out (`Intake::held`).
+    held: Arc<AtomicU64>,
     /// Counts the changes to what is drawn (a capture or camera picture, the layers, a fade):
     /// the preview waits on `changed` for the next one instead of polling.
     version: Mutex<u64>,
@@ -809,10 +790,12 @@ unsafe impl Sync for Stage {}
 
 impl Stage {
     pub fn new(device: &ID3D11Device, size: Size) -> std::result::Result<Self, String> {
+        let comp = Compositor::new(device, size)?;
         Ok(Self {
             device: device.clone(),
             size,
-            comp: Mutex::new(Compositor::new(device, size)?),
+            held: comp.capture.held(),
+            comp: Mutex::new(comp),
             bridge: Mutex::new(None),
             drawn: AtomicU64::new(0),
             version: Mutex::new(0),
@@ -846,6 +829,11 @@ impl Stage {
     /// The compositor, locked: GPU work on the canvas happens with it held.
     pub fn lock(&self) -> MutexGuard<'_, Compositor> {
         self.comp.lock().unwrap()
+    }
+
+    /// How many capture pictures that came too dark were left out so far (`picture::Intake`).
+    pub fn held_captures(&self) -> u64 {
+        self.held.load(Ordering::Relaxed)
     }
 
     /// A capture picture, from whichever device the capture runs on.
@@ -922,8 +910,6 @@ impl Stage {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use super::*;
     use crate::camera::Place;
     use crate::overlay::Bitmap;
@@ -1324,5 +1310,42 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_screen_that_really_changes_is_shown_at_once() {
+        let size = (256, 128);
+        let (stage, device, context) = fed(Way::SameDevice, size);
+        let push = |pixels: &[u8]| stage.push_capture(&device, &context, &bgra(&device, size, pixels)).unwrap();
+        let dimmed = |by: f32| -> Vec<u8> { screen(size, 0).chunks(4).flat_map(|p| [(p[0] as f32 * by) as u8, (p[1] as f32 * by) as u8, (p[2] as f32 * by) as u8, 255]).collect() };
+        // A menu that dims the game, a fade to black and back, another scene.
+        let scenes = [screen(size, 0), dimmed(0.7), dimmed(0.5), dimmed(0.3), dimmed(0.0), screen(size, 0), screen(size, 90), [240u8, 240, 240, 255].repeat(256 * 128), screen(size, 0)];
+        for (i, scene) in scenes.iter().enumerate() {
+            push(scene);
+            assert!(difference(&stage, scene) < 1.0, "scene {i}: {}", difference(&stage, scene));
+        }
+        assert_eq!(stage.lock().capture.held_now(), 0);
+    }
+
+    #[test]
+    fn a_screen_that_stays_that_dark_is_shown_after_a_few_pictures() {
+        let size = (256, 128);
+        let (stage, device, context) = fed(Way::SameDevice, size);
+        let push = |pixels: &[u8]| stage.push_capture(&device, &context, &bgra(&device, size, pixels)).unwrap();
+        let (light, dark) = (screen(size, 0), too_dark(&screen(size, 0)));
+        push(&light);
+        let held = (0..40).take_while(|_| {
+            push(&dark);
+            difference(&stage, &light) < 1.0
+        });
+        assert_eq!(held.count() as u32, super::super::picture::MOST_HELD);
+        assert!(difference(&stage, &dark) < 1.0);
+        assert_eq!(stage.lock().capture.held_now(), u64::from(super::super::picture::MOST_HELD));
+        // The count reaches the diagnostics by itself, without anyone waiting for the GPU.
+        for _ in 0..200 {
+            push(&dark);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(stage.held_captures(), u64::from(super::super::picture::MOST_HELD));
     }
 }

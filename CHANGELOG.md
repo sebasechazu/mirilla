@@ -13,9 +13,13 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 - **Cuatro botones más**: pausar, captura, ventanita y chat.
 - **Cada botón Escena elige la suya** en su pantalla de ajustes, de la lista que manda Mirilla. Si la escena se renombra o cambia de lugar, el botón la sigue; si se borra, avisa en vez de cambiar a otra.
 - **El plugin dice por qué no anda**: sin conexión, el botón muestra «Abrí Mirilla», «Permití control» o «Sin conexión», y su pantalla de ajustes explica qué activar.
+- **El informe de Diagnóstico cuenta cómo llega la imagen del juego**: por qué camino, en qué formato y cuántos cuadros oscuros se descartaron. También dice si cada pantalla está en SDR o en HDR. No anota nada por cada cuadro ni datos personales.
 
 ### Arreglos
 
+- **Cuadros oscuros al abrir bolsos y menús del juego**: con el puntero a la vista, Windows a veces entrega una imagen suelta con los colores mal convertidos y sin el puntero. Mirilla ahora la reconoce en la placa de video y deja la anterior, en todas las formas de capturar. El arreglo de la 0.1.2 cubría solo un caso.
+- **Mover el mouse con una ventana del juego abierta ya no vuelve a copiar la pantalla**: cuando Windows avisa que solo se movió el puntero, Mirilla lo dibuja sobre la última imagen buena.
+- Una imagen que llega en sRGB, en 10 bits o en luz lineal (pantallas con HDR o con gestión de color) se pasa siempre a los colores normales, y el puntero se dibuja igual.
 - El plugin de Stream Deck de la 0.1.3 daba error al instalarse («category icon not defined»): a su `manifest.json` le faltaban todas las imágenes y el identificador (`UUID`). Ahora la CI y la publicación lo validan con la herramienta de Elgato, y con un error no sale. Probado en un Stream Deck real.
 - El plugin lleva el mismo número de versión que Mirilla, para que Stream Deck reconozca cada actualización.
 - Un botón ya no cambia de dibujo por su cuenta al tocarlo, que dejaba los colores al revés: muestra solo lo que confirma Mirilla.
