@@ -21,11 +21,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/mirilla-pantalla-grande.png" width="860" alt="La pantalla grande de Mirilla: vista previa del juego con la cámara, una alerta y el chat; escenas, fuentes, audio y el botón para empezar a transmitir">
+  <img src="docs/images/mirilla-pantalla-grande.png" width="860" alt="La pantalla grande de Mirilla: vista previa del juego con la cámara; escenas, fuentes y audio; el título del stream, la categoría y el botón para empezar a transmitir">
 </p>
 
 <p align="center">
-  <sub>La <a href="https://sebasechazu.github.io/mirilla/maqueta.html">maqueta</a> de Mirilla, con datos de ejemplo. La imagen del juego es de <a href="docs/CREDITOS.md">Veloren</a>.</sub>
+  <sub>Mirilla con datos de ejemplo. También podés <a href="https://sebasechazu.github.io/mirilla/maqueta.html">probarla en el navegador</a>. La imagen del juego es de <a href="docs/CREDITOS.md">Veloren</a>.</sub>
 </p>
 
 Mirilla es un programa libre y gratuito para Windows que graba la pantalla y transmite a Twitch y YouTube. Está pensado
@@ -55,8 +55,9 @@ después **Ejecutar de todas formas**.
 - **Escenas y fuentes:** pantalla, ventana o juego, cámara (con fondo verde), imágenes, texto, alertas de Twitch y **chat en pantalla** nativo (sin navegador).
 - **Audio:** la PC, el micrófono y hasta 8 programas por separado, con reducción de ruido,
   ecualizador, compresor y varias pistas.
-- **Chat de Twitch y YouTube** en la ventanita, sin abrir un navegador: con el chat cerrado, los mensajes nuevos asoman en un aviso compacto de 1 línea y (si lo activás) un sonido suave que no sale en el video. En Twitch también trae alertas y selector de categoría.
-- **Stream Deck:** canal local opcional (`\\.\pipe\mirilla-control`, sin puertos de red) y plugin oficial en TypeScript para grabar, transmitir, silenciar el micrófono, cambiar de escena y guardar repeticiones.
+- **Chat de Twitch y YouTube** en la ventanita, sin abrir un navegador: con el chat cerrado, los mensajes nuevos asoman en un aviso compacto de 1 línea y (si lo activás) un sonido suave que no sale en el video. En Twitch también trae alertas.
+- **Título y categoría de Twitch:** los ponés antes de empezar o los cambiás en vivo, sin entrar a la página. Si el título cambió desde otro lado, pregunta antes de pisarlo.
+- **Stream Deck:** canal local opcional (`\\.\pipe\mirilla-control`, sin puertos de red) y plugin oficial en TypeScript para grabar, pausar, transmitir, silenciar el micrófono, cambiar de escena, guardar repeticiones, sacar capturas, agrandar la ventanita y abrir el chat.
 - **Probar mi PC:** mira tu placa y la subida que le digas, y te recomienda una calidad.
 
 Está en español e inglés.
@@ -78,8 +79,8 @@ Al terminar, vuelve la pantalla grande.
 **Por qué tu público no la ve:** Mirilla le pide a Windows que deje esa ventana afuera de cualquier captura. Si Windows
 no puede, te avisa antes de empezar.
 
-**Poné el juego en «ventana sin bordes».** En pantalla completa exclusiva, el juego tapa todo lo demás y la ventanita no
-se ve.
+**Poné el juego en «ventana sin bordes».** En pantalla completa puede que la ventanita se vea igual: con
+Call of Duty, en una PC, se vio. Pero si el juego usa la pantalla completa exclusiva, tapa todo lo demás.
 
 <br clear="right">
 
@@ -115,12 +116,17 @@ El chat es solo para leer y unifica los mensajes de ambas plataformas en la vent
 
 1. En **Ajustes › General**, activá **Permitir control local (Stream Deck)**.
 2. Instalá el archivo `.streamDeckPlugin` de la [última versión](https://github.com/sebasechazu/mirilla/releases/latest) con doble clic (o compilalo desde [streamdeck-plugin/](streamdeck-plugin/README.md)).
+3. Arrastrá los botones que quieras. En cada botón **Escena**, elegí cuál en sus ajustes, abajo en la ventana de Stream Deck.
+
+Si un botón muestra un signo de admiración, no hay conexión: **Abrí Mirilla** quiere decir que está cerrada, y **Permití
+control**, que falta el paso 1. Necesita Stream Deck 6.6 o más nuevo.
 
 ## Qué falta probar
 
-- **Más juegos con anti-trampas.** Con Valorant (Vanguard) anduvo sin problemas en una partida transmitida. De los demás no sabemos
-  cómo reaccionan a una ventana que se oculta de la captura.
+- **Otros juegos con anti-trampas.** Con Valorant y con Call of Duty, que usan sistemas distintos, anduvo sin problemas en una PC.
+  De los demás no sabemos cómo reaccionan a una ventana que se oculta de la captura.
 - **Las alertas de Twitch** con una cuenta real. El chat ya se probó y anda.
+- **YouTube:** la transmisión y el chat.
 - **El rendimiento** en PCs modestas y con placas de las tres marcas.
 
 Si la usás en alguno de esos casos, [contanos cómo te fue](https://github.com/sebasechazu/mirilla/issues). El informe de

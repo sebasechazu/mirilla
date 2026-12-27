@@ -310,4 +310,31 @@ mod tests {
         assert_eq!(val["active_scene"], 1);
         assert_eq!(val["scenes"][1], "Charla");
     }
+
+    /// Corre con `--ignored`: necesita Node y el plugin compilado (`npm run build` en `streamdeck-plugin/`).
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "necesita Node y el plugin de Stream Deck compilado"]
+    fn the_plugin_talks_to_the_real_channel() {
+        let mut state = ControlState { scenes: vec!["Jugando".into(), "Cámara".into()], ..Default::default() };
+        let server = ControlServer::start(state.clone(), None);
+        let script = concat!(env!("CARGO_MANIFEST_DIR"), "/streamdeck-plugin/test/canal.mjs");
+        let mut client = std::process::Command::new("node").arg(script).spawn().expect("node");
+        let mut received = Vec::new();
+        let status = loop {
+            while let Ok(cmd) = server.rx.try_recv() {
+                if let ControlCommand::SceneIndex(n) = cmd {
+                    state.active_scene = n;
+                    server.update_state(state.clone());
+                }
+                received.push(cmd);
+            }
+            if let Some(status) = client.try_wait().unwrap() {
+                break status;
+            }
+            thread::sleep(Duration::from_millis(10));
+        };
+        assert!(status.success(), "el cliente del plugin terminó con {status}");
+        assert_eq!(received, [ControlCommand::SceneIndex(1)]);
+    }
 }

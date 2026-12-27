@@ -52,7 +52,7 @@ Lo que sigue se leyó en la documentación oficial el 24/12/2026. No se probó n
 
 | | Twitch | YouTube |
 | --- | --- | --- |
-| Quién inicia sesión | El usuario, con el permiso `user:read:chat`. Para elegir la categoría, también `channel:manage:broadcast` | Un chat público se lee [con una clave o con la cuenta](https://developers.google.com/youtube/v3/live/docs/liveChatMessages/streamList); uno privado o para miembros, solo con la cuenta |
+| Quién inicia sesión | El usuario, con el permiso `user:read:chat`. Para cambiar el título y la categoría, también `channel:manage:broadcast` | Un chat público se lee [con una clave o con la cuenta](https://developers.google.com/youtube/v3/live/docs/liveChatMessages/streamList); uno privado o para miembros, solo con la cuenta |
 | Cómo llegan los mensajes | Por una [conexión que queda abierta](https://dev.twitch.tv/docs/eventsub/handling-websocket-events/) | Por una conexión que YouTube cierra a los 10 segundos, más o menos, y hay que reabrir |
 | Límite | [Por usuario](https://dev.twitch.tv/docs/eventsub/manage-subscriptions/): que la use más gente no lo gasta | [10.000 unidades por día](https://developers.google.com/youtube/v3/determine_quota_cost) para todo el programa, a 5 por pedido |
 | Clave secreta | [No hace falta](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/) en un programa registrado como público | Google avisa que un programa de escritorio [no puede guardar secretos](https://developers.google.com/youtube/data/live/guides/auth/installed-apps) |
@@ -68,6 +68,20 @@ Lo que sigue se leyó en la documentación oficial el 24/12/2026. No se probó n
 - Si la conexión se corta, vuelve a intentar cada vez más espaciado, hasta una vez por minuto.
 - Se puede conectar también en vivo. La página de Twitch sí la ve el público si se transmite la pantalla entera, y
   Mirilla lo avisa.
+
+#### El título y la categoría de Twitch
+
+En la pantalla grande, uno al lado del otro, antes de empezar y también en vivo. Usan el mismo permiso: quien ya elegía la
+categoría no tiene que volver a conectar la cuenta. En YouTube, más adelante. Sebas lo probó en su canal el 27/12/2026 y anduvo bien.
+
+- El título se guarda con Enter o al salir del campo, nunca con cada letra, y Escape deja el que estaba. Al lado dice si se
+  guardó; si no, queda lo escrito, el motivo y **Reintentar**. Empezar a transmitir con un título a medio guardar lo guarda.
+- Muestra el que tiene el canal, y lo vuelve a leer al volver a la ventana.
+- Antes de mandarlo se fija que en Twitch siga el que se veía. Si cambió en otro lado, no lo pisa: ofrece **Poner el mío** o
+  **Dejar el de Twitch**. No se fija durante el minuto siguiente a guardar uno, porque Twitch puede contestar atrasado.
+- Se manda solo lo que cambia: el título no toca la categoría, ni al revés.
+- Twitch [no acepta un título vacío ni de más de 140 letras](https://dev.twitch.tv/docs/api/reference/#modify-channel-information).
+  Mirilla no los manda.
 
 #### Para cuánta gente alcanza YouTube
 
@@ -253,7 +267,8 @@ Lo que tapa en la maqueta, sobre una pantalla de 1920×1080:
 - Tocarla no saca al juego de foco, y todos sus controles tienen un atajo de teclado.
 - Antes de publicarla se prueba con juegos que tengan anti-trampas.
 
-Leído el 24/12/2026. No se probó con ningún juego.
+Leído el 24/12/2026. **Probado en la PC de Sebas** (25 y 26/12/2026): la forma, arrastrarla y que el público no la vea,
+con Valorant y con Call of Duty. Con Call of Duty también en pantalla completa; no se sabe si era la exclusiva.
 
 ### Si se ve
 
@@ -345,6 +360,7 @@ guardarla y las escenas 4 a 6.
 - **El riesgo propio de Mirilla:** algunas trampas también se esconden de la grabación. Un
   [análisis independiente](https://ssno.cc/posts/reversing-tac-1-4-2025/) cuenta que el anti-trampas de Call of Duty
   registra las ventanas encima del juego y si están ocultas para la captura. No dice que eso alcance para un bloqueo.
+- **Probado:** con Valorant y con Call of Duty, que usan anti-trampas distintos, anduvo sin problemas en la PC de Sebas.
 - Nadie puede asegurar que no pase nada. Ayuda no tocar el juego ni leer su memoria, firmar el programa, probar primero
   con los juegos más usados y avisarle al usuario.
 
@@ -391,7 +407,7 @@ Leído en el código heredado el 24/12/2026. Cuánto se gana no está medido: ha
 - **Destinos:** se codifica una sola vez, pero cada destino tiene su conexión (`src/app/stream_ui.rs`). Con Twitch y
   YouTube a la vez, el video se sube dos veces.
 - **Placa:** hoy el programa cuenta los cuadros que el codificador no llegó a hacer, pero no mira cuánto se usa la placa.
-- **Lo que ya está bien:** transmitir y grabar a la vez usan un solo codificador (`src/app.rs`).
+- **Lo que ya está bien:** transmitir y grabar a la vez usan un solo codificador (`src/app.rs`). Sebas lo probó en su PC el 26 y el 27/12/2026 y anduvo bien.
 
 ### Para hacer la calidad que se adapta
 

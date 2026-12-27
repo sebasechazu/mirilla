@@ -23,6 +23,8 @@ pub struct EnvSnapshot {
     pub capture_hidden_ok: bool,
     pub fullscreen_warning: bool,
     pub hotkey_warning: Option<String>,
+    /// Each screen's size, bits and colour space.
+    pub screens: Vec<String>,
 }
 
 /// Sanitized configuration snapshot (zero secrets, zero personal file paths).
@@ -67,6 +69,8 @@ pub struct SessionSummary {
     pub adaptive_target_kbps: Option<u32>,
     pub adaptive_min_kbps: Option<u32>,
     pub adaptive_changes: u32,
+    /// How the capture's pictures came, from [`CaptureLog::summary`].
+    pub capture: Option<String>,
 }
 
 impl SessionSummary {
@@ -102,6 +106,95 @@ impl SessionSummary {
     }
 }
 
+/// How the capture's pictures come: which way and in which format, and how many came too dark and
+/// were left out. Notes only what changes, never each picture.
+#[derive(Default)]
+pub struct CaptureLog {
+    last: Option<(&'static str, i32, (u32, u32))>,
+    /// Pictures per way and format, those where only the pointer moved apart, in order of
+    /// appearance.
+    seen: Vec<(&'static str, i32, bool, u64)>,
+    changes: u32,
+    held: u64,
+    /// The stage's count last seen: it starts again with a new stage.
+    held_seen: u64,
+    notes: Vec<String>,
+}
+
+/// Changes noted in a session; past them they are only counted, or a capture that keeps going
+/// back and forth would push everything else out of the log.
+const MAX_CAPTURE_CHANGES: u32 = 20;
+
+impl CaptureLog {
+    /// A picture came this `way`, in this DXGI format; `pointer_only` if nothing but the pointer
+    /// changed (the format is then that of a picture that was not used).
+    pub fn picture(&mut self, way: &'static str, format: i32, size: (u32, u32), pointer_only: bool) {
+        match self.seen.iter_mut().find(|(w, f, p, _)| (*w, *f, *p) == (way, format, pointer_only)) {
+            Some((.., count)) => *count += 1,
+            None => {
+                self.seen.push((way, format, pointer_only, 1));
+                if pointer_only {
+                    self.notes.push(format!("Captura: {way}, avisos de puntero solo, {}", format_name(format)));
+                }
+            }
+        }
+        if pointer_only {
+            return;
+        }
+        if self.last == Some((way, format, size)) {
+            return;
+        }
+        self.last = Some((way, format, size));
+        self.changes += 1;
+        if self.changes <= MAX_CAPTURE_CHANGES {
+            self.notes.push(format!("Captura: {way}, {}, {}×{}", format_name(format), size.0, size.1));
+        } else if self.changes == MAX_CAPTURE_CHANGES + 1 {
+            self.notes.push("Captura: sigue cambiando; los próximos cambios solo se cuentan".to_owned());
+        }
+    }
+
+    /// The stage has left out `total` pictures so far.
+    pub fn held(&mut self, total: u64) {
+        if total < self.held_seen {
+            self.held_seen = 0;
+        }
+        let new = total - self.held_seen;
+        self.held_seen = total;
+        if new == 0 {
+            return;
+        }
+        self.held += new;
+        let by = self.last.map_or_else(String::new, |(way, format, _)| format!(", {way}, {}", format_name(format)));
+        self.notes.push(format!("Captura: {new} imágenes demasiado oscuras descartadas (van {}){by}", self.held));
+    }
+
+    pub fn take_notes(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.notes)
+    }
+
+    /// Everything so far in one line, once a picture has come.
+    pub fn summary(&self) -> Option<String> {
+        if self.seen.is_empty() {
+            return None;
+        }
+        let ways: Vec<String> = self.seen.iter().map(|(way, format, pointer_only, count)| format!("{way}, {}{}: {count}", format_name(*format), if *pointer_only { ", solo puntero" } else { "" })).collect();
+        Some(format!("{} · cambios={} · oscuras descartadas={}", ways.join(" | "), self.changes, self.held))
+    }
+}
+
+/// A DXGI format's name, for those a screen comes in.
+fn format_name(format: i32) -> String {
+    match format {
+        10 => "RGBA16F".into(),
+        24 => "RGB10A2".into(),
+        28 => "RGBA8".into(),
+        29 => "RGBA8 sRGB".into(),
+        87 => "BGRA8".into(),
+        91 => "BGRA8 sRGB".into(),
+        other => format!("formato {other}"),
+    }
+}
+
 /// A single timestamped event in the in-memory ring buffer.
 #[derive(Clone, Debug)]
 pub struct DiagEvent {
@@ -114,6 +207,8 @@ pub struct DiagLog {
     started_at: Instant,
     pub events: VecDeque<DiagEvent>,
     pub session: Option<SessionSummary>,
+    /// Each screen's size, bits and colour space when the last session started.
+    pub screens: Vec<String>,
     pub last_sample_at: Instant,
 }
 
@@ -130,6 +225,7 @@ impl DiagLog {
             started_at: now,
             events: VecDeque::with_capacity(MAX_EVENTS),
             session: None,
+            screens: Vec::new(),
             last_sample_at: now - Duration::from_secs(2),
         }
     }
@@ -191,6 +287,9 @@ impl DiagLog {
         } else {
             out.push_str("- **Codificadores H.264 por hardware:** ninguno detectado todavía\n");
         }
+        if !env.screens.is_empty() {
+            out.push_str(&format!("- **Pantallas:** {}\n", env.screens.join(" | ")));
+        }
         out.push_str(&format!(
             "- **Ocultar de captura (WDA_EXCLUDEFROMCAPTURE):** {}\n",
             if env.capture_hidden_ok { "OK" } else { "FALLÓ" }
@@ -245,6 +344,9 @@ impl DiagLog {
                 "- **Cuadros:** capturados={} · codificados={} · perdidos rendimiento (lagged)={} · perdidos red (dropped)={}\n",
                 s.captured_frames, s.encoded_frames, s.lagged_frames, s.dropped_frames
             ));
+            if let Some(capture) = &s.capture {
+                out.push_str(&format!("- **Captura:** {capture}\n"));
+            }
             if let Some(fps) = s.last_output_fps {
                 out.push_str(&format!("- **FPS de salida (última muestra):** {fps:.1}\n"));
             }
@@ -357,6 +459,36 @@ mod tests {
         s.record_adaptive_change(3300);
         assert_eq!(s.adaptive_changes, 3);
         assert_eq!(s.adaptive_min_kbps, Some(2880));
+    }
+
+    #[test]
+    fn the_capture_log_notes_changes_and_never_each_picture() {
+        let mut log = CaptureLog::default();
+        assert_eq!(log.summary(), None);
+        for _ in 0..500 {
+            log.picture("ventana (WGC)", 87, (1920, 1080), false);
+        }
+        assert_eq!(log.take_notes(), ["Captura: ventana (WGC), BGRA8, 1920×1080"]);
+        log.picture("pantalla (duplicación)", 10, (1920, 1080), false);
+        assert_eq!(log.take_notes(), ["Captura: pantalla (duplicación), RGBA16F, 1920×1080"]);
+        log.held(2);
+        log.held(2);
+        assert_eq!(log.take_notes(), ["Captura: 2 imágenes demasiado oscuras descartadas (van 2), pantalla (duplicación), RGBA16F"]);
+        // The pointer moving is counted apart, noted once, and changes nothing of how pictures come.
+        for _ in 0..30 {
+            log.picture("pantalla (duplicación)", 24, (1920, 1080), true);
+        }
+        assert_eq!(log.take_notes(), ["Captura: pantalla (duplicación), avisos de puntero solo, RGB10A2"]);
+        // A new stage counts from the start.
+        log.held(1);
+        assert_eq!(log.summary().unwrap(), "ventana (WGC), BGRA8: 500 | pantalla (duplicación), RGBA16F: 1 | pantalla (duplicación), RGB10A2, solo puntero: 30 · cambios=2 · oscuras descartadas=3");
+        log.take_notes();
+        // Back and forth on every picture: noted up to a point, then only counted.
+        for i in 0..1000 {
+            log.picture("ventana (WGC)", if i % 2 == 0 { 87 } else { 91 }, (1920, 1080), false);
+        }
+        assert!(log.take_notes().len() <= MAX_CAPTURE_CHANGES as usize + 1);
+        assert!(log.summary().unwrap().contains("cambios=1002"));
     }
 
     #[test]

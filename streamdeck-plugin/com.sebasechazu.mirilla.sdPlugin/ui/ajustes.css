@@ -1,0 +1,73 @@
+/* Los colores y las medidas de los ajustes de Stream Deck, con el amarillo de Mirilla. */
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 8px 12px 12px;
+  background: #2d2d2d;
+  color: #d8d8d8;
+  font: 12px/1.45 "Segoe UI", Arial, sans-serif;
+}
+p {
+  margin: 0 0 10px;
+}
+#conexion {
+  position: relative;
+  padding: 8px 10px 8px 28px;
+  border-radius: 6px;
+  background: #3d3d3d;
+}
+#conexion::before {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 13px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #969696;
+}
+#conexion.bien::before {
+  background: #5fcf9b;
+}
+#conexion.mal {
+  box-shadow: inset 0 0 0 1px #ffd35c;
+  color: #f4f8f5;
+}
+#conexion.mal::before {
+  background: #ffd35c;
+}
+.fila {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.fila[hidden] {
+  display: none;
+}
+label {
+  flex: 0 0 80px;
+  text-align: right;
+}
+select {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: #3d3d3d;
+  color: #f4f8f5;
+  font: inherit;
+}
+select:focus-visible {
+  outline: 2px solid #ffd35c;
+}
+select:disabled {
+  opacity: 0.6;
+}
+.nota {
+  color: #b0b0b0;
+}

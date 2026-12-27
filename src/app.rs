@@ -16,6 +16,7 @@ mod scene_ui;
 mod settings_ui;
 mod stream_ui;
 mod theme;
+mod title_ui;
 mod widgets;
 
 use std::collections::{HashSet, VecDeque};
@@ -405,8 +406,9 @@ pub struct App {
     twitch_worker: Option<crate::twitch::TwitchWorker>,
     /// While the account is being connected, besides the one that reads the chat.
     twitch_sign_in: Option<crate::twitch::TwitchWorker>,
-    /// The category request in flight, one at a time.
-    twitch_category: Option<crate::twitch::TwitchWorker>,
+    /// The request about the channel (title or category) in flight, one at a time.
+    twitch_channel: Option<crate::twitch::TwitchWorker>,
+    title: title_ui::TitleField,
     /// YouTube Live Chat read-only connection.
     youtube_state: crate::youtube::YouTubeState,
     youtube_worker: Option<crate::youtube::YouTubeWorker>,
@@ -532,7 +534,8 @@ impl App {
             twitch_state: Default::default(),
             twitch_worker: None,
             twitch_sign_in: None,
-            twitch_category: None,
+            twitch_channel: None,
+            title: Default::default(),
             youtube_state: crate::youtube::YouTubeState::default(),
             youtube_worker: None,
             youtube_sign_in: None,
@@ -2429,6 +2432,10 @@ impl App {
             }
             None => (0, 0, 0, None),
         };
+        let (notes, capture) = self.active_session().map(|s| s.shared.capture_notes()).unwrap_or_default();
+        for note in notes {
+            self.diag.log(note);
+        }
         let cpu = self.cpu.percent;
         let mem = self.telemetry.memory;
         let fps = self.telemetry.fps;
@@ -2438,6 +2445,7 @@ impl App {
             s.encoded_frames = encoded;
             s.lagged_frames = lagged;
             s.dropped_frames = dropped;
+            s.capture = capture;
             s.last_output_fps = fps.map(|f| f as f32);
             if let Some(name) = enc_name {
                 s.is_software_encoder = crate::perf::is_software_encoder(&name);
@@ -2468,6 +2476,7 @@ impl App {
             capture_hidden_ok: self.overlay.capture_hidden_ok,
             fullscreen_warning: self.overlay.fullscreen_warning,
             hotkey_warning: self.hotkey_warning.clone(),
+            screens: self.diag.screens.clone(),
         };
         let c = &self.config;
         let targets = 1 + c.stream.extra_targets.iter().filter(|t| t.enabled).count();
@@ -2564,7 +2573,7 @@ impl App {
 
     fn poll_twitch(&mut self) {
         use crate::twitch::{SignIn, TwitchEvent};
-        let events: Vec<TwitchEvent> = [&self.twitch_worker, &self.twitch_sign_in, &self.twitch_category]
+        let events: Vec<TwitchEvent> = [&self.twitch_worker, &self.twitch_sign_in, &self.twitch_channel]
             .into_iter()
             .flatten()
             .flat_map(|w| w.rx.try_iter())
@@ -2610,8 +2619,8 @@ impl App {
                         t.can_set_category = true;
                     });
                     self.twitch_state.sign_in = SignIn::Idle;
-                    // Another account: its category is not known yet.
-                    (self.twitch_state.category, self.twitch_state.category_error) = (None, None);
+                    // Another account: its channel is not known yet.
+                    self.forget_channel();
                     // In a stream already, the chat starts again with this account.
                     (self.twitch_sign_in, self.twitch_worker) = (None, None);
                 }
@@ -2619,8 +2628,12 @@ impl App {
                     self.twitch_state.sign_in = SignIn::Failed(text);
                     self.twitch_sign_in = None;
                 }
-                TwitchEvent::Category(category) => {
-                    self.twitch_state.category = Some(category);
+                TwitchEvent::Channel(channel) => {
+                    self.twitch_state.category = Some(channel.category);
+                    self.twitch_state.category_error = None;
+                    if !self.title.just_saved() {
+                        self.twitch_state.title = Some(channel.title);
+                    }
                     answered = true;
                 }
                 TwitchEvent::Found(found) => {
@@ -2631,11 +2644,26 @@ impl App {
                     self.twitch_state.category_error = Some(text);
                     answered = true;
                 }
+                TwitchEvent::TitleSaved(title) => {
+                    self.title.saved(&title);
+                    self.twitch_state.title = Some(title);
+                    answered = true;
+                }
+                TwitchEvent::TitleChanged(now) => {
+                    self.title_failed(title_ui::TitleTrouble::Changed(now.clone()));
+                    self.twitch_state.title = Some(now);
+                    answered = true;
+                }
+                TwitchEvent::TitleError(text) => {
+                    self.title_failed(title_ui::TitleTrouble::NotSent(text));
+                    answered = true;
+                }
             }
         }
         // One request at a time: the next one can be sent when this one answered.
         if answered {
-            self.twitch_category = None;
+            self.twitch_state.category_busy = false;
+            self.twitch_channel = None;
         }
     }
 
@@ -2662,11 +2690,19 @@ impl App {
     fn disconnect_twitch(&mut self) {
         self.cancel_twitch();
         self.twitch_worker = None;
-        self.twitch_category = None;
         self.twitch_state.connected = false;
-        (self.twitch_state.category, self.twitch_state.category_error) = (None, None);
-        self.twitch_state.found.clear();
+        self.forget_channel();
         self.change_twitch(crate::twitch::TwitchConfig::sign_out);
+    }
+
+    /// Lo que se sabía del canal, y lo que se estaba escribiendo para él.
+    fn forget_channel(&mut self) {
+        let state = &mut self.twitch_state;
+        (state.category, state.category_error, state.category_busy, state.title) = (None, None, false, None);
+        state.found.clear();
+        self.title = Default::default();
+        // Lo que conteste sobre la otra cuenta ya no importa.
+        self.twitch_channel = None;
     }
 
     fn poll_youtube(&mut self) {
@@ -2803,15 +2839,20 @@ impl App {
         }
     }
 
-    /// Pide algo de la categoría a Twitch, un pedido por vez, y dice si lo pidió. Uno en curso no
-    /// se corta: puede estar renovando la sesión, y se perdería.
-    fn ask_category(&mut self, ctx: &egui::Context, ask: crate::twitch::CategoryAsk) -> bool {
-        if self.twitch_category.is_some() {
+    /// Pide algo del canal a Twitch, un pedido por vez, y dice si lo pidió. Uno en curso no se corta:
+    /// puede estar renovando la sesión, y se perdería.
+    fn ask_channel(&mut self, ctx: &egui::Context, ask: crate::twitch::ChannelAsk) -> bool {
+        use crate::twitch::{ChannelAsk, TwitchWorker};
+        if self.twitch_channel.is_some() {
             return false;
         }
+        self.twitch_state.category_busy = match &ask {
+            ChannelAsk::Current => self.twitch_state.category.is_none(),
+            ask => matches!(ask, ChannelAsk::SetCategory(_)),
+        };
         // With the chat running it is the chat that renews: the refresh token works only once.
         let may_renew = self.twitch_worker.is_none();
-        self.twitch_category = Some(crate::twitch::TwitchWorker::start_category(self.config.twitch.clone(), may_renew, ask, ctx.clone()));
+        self.twitch_channel = Some(TwitchWorker::start_channel(self.config.twitch.clone(), may_renew, ask, ctx.clone()));
         true
     }
 
@@ -3045,6 +3086,7 @@ impl App {
                 };
                 let adaptive_target = (self.config.adaptive_bitrate && self.is_streaming()).then_some(self.config.stream.video_bitrate_kbps);
                 self.diag.start_session(kind, adaptive_target);
+                self.diag.screens = crate::platform::capture::screens();
                 if self.config.high_priority_recording {
                     crate::platform::sys::set_recording_priority(true);
                 }
@@ -3392,6 +3434,7 @@ impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll(ctx);
         self.poll_twitch();
+        self.send_title(ctx);
         self.poll_youtube();
         self.poll_control(ctx);
         self.audio_upkeep();
@@ -3436,8 +3479,8 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         self.apply_overlay_mode(&ctx);
         if self.streaming_to_twitch() {
-            // Not while a category request runs: both would spend the same refresh token.
-            if self.twitch_worker.is_none() && self.twitch_category.is_none() && self.config.twitch.has_credentials() {
+            // Not while a request about the channel runs: both would spend the same refresh token.
+            if self.twitch_worker.is_none() && self.twitch_channel.is_none() && self.config.twitch.has_credentials() {
                 self.twitch_worker = Some(crate::twitch::TwitchWorker::start_eventsub(self.config.twitch.clone(), ctx.clone()));
             }
         } else if self.twitch_worker.is_some() {
@@ -3455,6 +3498,7 @@ impl eframe::App for App {
         self.tick_adaptive_bitrate();
         self.tick_diag();
         if self.overlay.mode(self.is_session_active()) == OverlayMode::Bar {
+            self.leave_title(&ctx);
             self.floating_bar(ui);
             return;
         }
@@ -3910,7 +3954,8 @@ mod tests {
             twitch_state: Default::default(),
             twitch_worker: None,
             twitch_sign_in: None,
-            twitch_category: None,
+            twitch_channel: None,
+            title: Default::default(),
             youtube_state: crate::youtube::YouTubeState::default(),
             youtube_worker: None,
             youtube_sign_in: None,

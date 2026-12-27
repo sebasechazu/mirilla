@@ -8,11 +8,11 @@ Estados: **decidido** y **por definir**.
 
 | Fecha | Qué | Estado |
 | --- | --- | --- |
-| 24/12/2026 | Antes de publicar, probar la ventanita con juegos que tengan anti-trampas (Vanguard ya se probó con Valorant; faltan otras familias) | Decidido |
-| 25/12/2026 | Probar en Windows lo que no se ve en las imágenes: la forma de la ventanita, arrastrarla y que el público no la vea | Por definir |
-| 25/12/2026 | Probar las cuatro alertas de Twitch con una cuenta real | Por definir |
+| 25/12/2026 | Probar las cuatro alertas de Twitch con una cuenta real. Queda para más adelante | Decidido |
 | 26/12/2026 | Mandar la transmisión a Twitch cifrada (RTMPS). Hoy la clave viaja sin cifrar. Hay que probarlo con una cuenta antes de cambiarlo | Por definir |
-| 26/12/2026 | Probar en Windows lo que trajo la 0.1.3: las correcciones de la revisión, la pantalla grande nueva, el chat de YouTube y el control local | Decidido |
+| 26/12/2026 | Probar en Windows lo que trajo la 0.1.3: las correcciones de la revisión, la pantalla grande nueva y el control local. Las grabaciones, la transmisión a Twitch y las dos a la vez ya se probaron y andan bien. Por ahora se prueba todo en Twitch: el chat de YouTube espera a que la transmisión a YouTube esté configurada | Decidido |
+| 27/12/2026 | Ver que el título quede también en el video guardado de Twitch. Ponerlo desde Mirilla ya se probó y anda bien | Decidido |
+| 26/12/2026 | Cambiar el título también en YouTube, cuando la transmisión a YouTube esté configurada | Por definir |
 
 ## Mejoras
 
@@ -26,4 +26,4 @@ Estados: **decidido** y **por definir**.
 
 | Fecha | Qué | Estado |
 | --- | --- | --- |
-| 26/12/2026 | Probar el plugin de Stream Deck (`streamdeck-plugin/`) con un Stream Deck real antes de publicarlo en la tienda | Decidido |
+| 26/12/2026 | Publicar el plugin de Stream Deck (`streamdeck-plugin/`) en la tienda de Elgato. Ya se probó con un Stream Deck real | Por definir |

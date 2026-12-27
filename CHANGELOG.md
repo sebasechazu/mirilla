@@ -5,6 +5,30 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 [cambios.md](cambios.md), y las versiones de RustKam, el proyecto del que parte el código, en
 [su historial](docs/historial-rustkam.md).
 
+## [0.1.4] - 2026-12-27
+
+### Cambios
+
+- **El título del stream se pone desde Mirilla**, al lado de la categoría en la pantalla grande, antes de empezar o en vivo. Se guarda con Enter o al salir del campo, y dice si quedó guardado o por qué no. Si el título cambió desde la página de Twitch, pregunta antes de pisarlo. No hace falta volver a conectar la cuenta si ya podías elegir la categoría. Probado con un canal real.
+- **Sin la cuenta de Twitch conectada**, la pantalla grande ofrece conectarla para poner el título y la categoría.
+- **Plugin de Stream Deck con íconos propios**: cada botón tiene su dibujo y se distingue de un vistazo si está grabando, en pausa, en vivo, mudo o en la escena activa.
+- **Cuatro botones más**: pausar, captura, ventanita y chat.
+- **Cada botón Escena elige la suya** en su pantalla de ajustes, de la lista que manda Mirilla. Si la escena se renombra o cambia de lugar, el botón la sigue; si se borra, avisa en vez de cambiar a otra.
+- **El plugin dice por qué no anda**: sin conexión, el botón muestra «Abrí Mirilla», «Permití control» o «Sin conexión», y su pantalla de ajustes explica qué activar.
+- **El informe de Diagnóstico cuenta cómo llega la imagen del juego**: por qué camino, en qué formato y cuántos cuadros oscuros se descartaron. También dice si cada pantalla está en SDR o en HDR. No anota nada por cada cuadro ni datos personales.
+
+### Arreglos
+
+- **Cuadros oscuros al abrir bolsos y menús del juego**: con el puntero a la vista, Windows a veces entrega una imagen suelta con los colores mal convertidos y sin el puntero. Mirilla ahora la reconoce en la placa de video y deja la anterior, en todas las formas de capturar. El arreglo de la 0.1.2 cubría solo un caso. Probado jugando, con «Capturar el cursor» prendido.
+- **Mover el mouse con una ventana del juego abierta ya no vuelve a copiar la pantalla**: cuando Windows avisa que solo se movió el puntero, Mirilla lo dibuja sobre la última imagen buena.
+- Una imagen que llega en sRGB, en 10 bits o en luz lineal (pantallas con HDR o con gestión de color) se pasa siempre a los colores normales, y el puntero se dibuja igual.
+- Los emojis del título y del chat que se veían como un cuadrito ahora se ven, en un solo color.
+- El permiso de Twitch se renueva antes de vencer. Antes, en una transmisión larga, cambiar la categoría podía fallar un rato.
+- El plugin de Stream Deck de la 0.1.3 daba error al instalarse («category icon not defined»): a su `manifest.json` le faltaban todas las imágenes y el identificador (`UUID`). Ahora la CI y la publicación lo validan con la herramienta de Elgato, y con un error no sale. Probado en un Stream Deck real.
+- El plugin lleva el mismo número de versión que Mirilla, para que Stream Deck reconozca cada actualización.
+- Un botón ya no cambia de dibujo por su cuenta al tocarlo, que dejaba los colores al revés: muestra solo lo que confirma Mirilla.
+- El plugin publicado ya no pide el modo de depuración de Node.
+
 ## [0.1.3] - 2026-12-26
 
 ### Cambios
@@ -100,6 +124,8 @@ Primera versión pública de Mirilla. Es para Windows de 64 bits: Windows 10 ver
 - **El chat y las alertas de Twitch no se probaron con una cuenta real.**
 - La ventanita se ve sobre juegos en «ventana sin bordes», no en pantalla completa exclusiva.
 
+[0.1.4]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.4
+[0.1.3]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.3
 [0.1.2]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.2
 [0.1.1]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.1
 [0.1.0]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.0

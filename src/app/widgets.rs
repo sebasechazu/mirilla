@@ -215,16 +215,22 @@ pub(super) fn decimals<N: egui::emath::Numeric>(ui: &mut egui::Ui, value: &mut N
 
 /// Un texto en su campo, de `width` de ancho.
 pub(super) fn text_field(ui: &mut egui::Ui, text: &mut String, width: f32, hint: &str, with: impl FnOnce(egui::TextEdit<'_>) -> egui::TextEdit<'_>) -> egui::Response {
+    text_field_sized(ui, text, vec2(width, 44.0 * scale(ui)), hint, with)
+}
+
+/// `text_field`, también con su alto.
+pub(super) fn text_field_sized(ui: &mut egui::Ui, text: &mut String, size: egui::Vec2, hint: &str, with: impl FnOnce(egui::TextEdit<'_>) -> egui::TextEdit<'_>) -> egui::Response {
     let k = scale(ui);
+    let width = size.x;
     field_look(ui, |ui| {
         let edit = egui::TextEdit::singleline(text)
             .hint_text(hint)
             .margin(egui::Margin::symmetric(whole(12.0 * k) as i8, 0))
-            .min_size(vec2(width - 2.0, 44.0 * k))
+            .min_size(vec2(width - 2.0, size.y))
             .desired_width(width - 2.0)
             .align(Align2::LEFT_CENTER);
         // egui dibuja el borde por afuera del ancho que se le pide.
-        ui.add_sized(vec2(width - 2.0, 44.0 * k), with(edit))
+        ui.add_sized(vec2(width - 2.0, size.y), with(edit))
     })
 }
 
