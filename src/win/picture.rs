@@ -66,19 +66,40 @@ float4 ps_convert(float4 at : SV_Position) : SV_Target {
     return as_plain(incoming.Load(int3(at.xy, 0)));
 }
 
+// The point `i` of 16 by 16 spread over the picture.
+float2 point_at(uint i) {
+    return (float2(i % 16, i / 16) + 0.5) / 16;
+}
+
 float4 ps_verdict(float4 at : SV_Position) : SV_Target {
     float2 before = verdict.Load(int3(0, 0, 0)).xy;
-    float same = 0;
-    float dark = 0;
+    float new_light = 0;
+    float last_light = 0;
     [loop] for (uint i = 0; i < 256; i++) {
-        float2 uv = (float2(i % 16, i / 16) + 0.5) / 16;
-        float3 new_colour = as_plain(incoming.SampleLevel(linear_sampler, uv, 0)).rgb;
-        float3 last_colour = shown.SampleLevel(linear_sampler, uv, 0).rgb;
-        same += dot(abs(new_colour - last_colour), 1.0 / 768);
-        dark += dot(abs(new_colour - to_linear(last_colour)), 1.0 / 768);
+        new_light += dot(as_plain(incoming.SampleLevel(linear_sampler, point_at(i), 0)).rgb, 1.0 / 768);
+        last_light += dot(shown.SampleLevel(linear_sampler, point_at(i), 0).rgb, 1.0 / 768);
     }
-    // Far from the last picture, and much closer to it with its colours made linear.
-    bool leave_out = has_shown > 0 && same > 0.02 && dark < same * 0.5 && before.x < most_held;
+    // How far the new picture is, on average, from the last one as it is, dimmed to the same
+    // light, and with its colours made linear; and how light this last is.
+    float dim = new_light / max(last_light, 0.0001);
+    float same = 0;
+    float dimmed = 0;
+    float linearized = 0;
+    float light = 0;
+    [loop] for (uint j = 0; j < 256; j++) {
+        float3 new_colour = as_plain(incoming.SampleLevel(linear_sampler, point_at(j), 0)).rgb;
+        float3 last_colour = shown.SampleLevel(linear_sampler, point_at(j), 0).rgb;
+        float3 too_dark = to_linear(last_colour);
+        same += dot(abs(new_colour - last_colour), 1.0 / 768);
+        dimmed += dot(abs(new_colour - last_colour * dim), 1.0 / 768);
+        linearized += dot(abs(new_colour - too_dark), 1.0 / 768);
+        light += dot(too_dark, 1.0 / 768);
+    }
+    // In the recording this was found in, the bad pictures give 0.2 of `same`, 0.25 of `dimmed`
+    // and 0.09 of `light`; every other picture is above 1.1 of `same`. A game that dims its screen
+    // behind a menu, or cuts to black, is told apart by the last two.
+    bool leave_out = has_shown > 0 && same > 0.02 && linearized < same * 0.4 && linearized < dimmed * 0.5 && linearized < light * 0.25
+        && before.x < most_held;
     return leave_out ? float4(before + 1, 0, 1) : float4(0, before.y, 0, 1);
 }
 

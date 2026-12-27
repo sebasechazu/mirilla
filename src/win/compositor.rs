@@ -1319,7 +1319,12 @@ mod tests {
         let push = |pixels: &[u8]| stage.push_capture(&device, &context, &bgra(&device, size, pixels)).unwrap();
         let dimmed = |by: f32| -> Vec<u8> { screen(size, 0).chunks(4).flat_map(|p| [(p[0] as f32 * by) as u8, (p[1] as f32 * by) as u8, (p[2] as f32 * by) as u8, 255]).collect() };
         // A menu that dims the game, a fade to black and back, another scene.
-        let scenes = [screen(size, 0), dimmed(0.7), dimmed(0.5), dimmed(0.3), dimmed(0.0), screen(size, 0), screen(size, 90), [240u8, 240, 240, 255].repeat(256 * 128), screen(size, 0)];
+        let mut scenes = vec![screen(size, 0), dimmed(0.0), screen(size, 0), screen(size, 90), [240u8, 240, 240, 255].repeat(256 * 128)];
+        for from in 1..=10 {
+            for to in 0..10 {
+                scenes.extend([dimmed(from as f32 / 10.0), dimmed(to as f32 / 10.0)]);
+            }
+        }
         for (i, scene) in scenes.iter().enumerate() {
             push(scene);
             assert!(difference(&stage, scene) < 1.0, "scene {i}: {}", difference(&stage, scene));
