@@ -913,7 +913,9 @@ impl Reader {
             }
             Err(Trouble::Passing(e)) => {
                 self.renew_failures = self.renew_failures.saturating_add(1);
-                self.checked = Some(Instant::now() + pause_after(self.renew_failures));
+                let again = Instant::now() + pause_after(self.renew_failures);
+                // Both, or a token about to end would be renewed on every message.
+                (self.checked, self.renew_at) = (Some(again), self.renew_at.map(|at| at.max(again)));
                 Err(Trouble::Passing(e))
             }
             Err(e) => Err(e),

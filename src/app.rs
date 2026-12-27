@@ -2690,7 +2690,6 @@ impl App {
     fn disconnect_twitch(&mut self) {
         self.cancel_twitch();
         self.twitch_worker = None;
-        self.twitch_channel = None;
         self.twitch_state.connected = false;
         self.forget_channel();
         self.change_twitch(crate::twitch::TwitchConfig::sign_out);
@@ -2702,6 +2701,8 @@ impl App {
         (state.category, state.category_error, state.category_busy, state.title) = (None, None, false, None);
         state.found.clear();
         self.title = Default::default();
+        // Lo que conteste sobre la otra cuenta ya no importa.
+        self.twitch_channel = None;
     }
 
     fn poll_youtube(&mut self) {
