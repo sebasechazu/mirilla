@@ -7,6 +7,7 @@
 
 use std::sync::{Arc, OnceLock};
 
+use eframe::egui::epaint::text::{FallbackRequest, FontInsert, FontProvider};
 use eframe::egui::{self, Button, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Rect, RichText, Stroke, Vec2, vec2};
 
 // ------------------------------------------------------------------ superficies
@@ -82,12 +83,31 @@ pub(super) fn bold_family() -> FontFamily {
     FontFamily::Name("negrita".into())
 }
 
+/// Un archivo de la carpeta de letras de Windows.
+fn windows_font(name: &str) -> Option<Vec<u8>> {
+    let windows = std::env::var_os("SystemRoot").map_or_else(|| r"C:\Windows".into(), std::path::PathBuf::from);
+    std::fs::read(windows.join("Fonts").join(name)).ok()
+}
+
+/// Los emojis y signos que no tiene ninguna letra de las otras, como los de un título o los del chat:
+/// de las dos de Windows que los traen, en un solo color. Cada una se lee recién cuando hace falta.
+fn emoji_fonts() -> Vec<Arc<dyn FontProvider>> {
+    static SYMBOL: OnceLock<Option<&'static [u8]>> = OnceLock::new();
+    static EMOJI: OnceLock<Option<&'static [u8]>> = OnceLock::new();
+    let provider = |name: &'static str, file: &'static str, bytes: &'static OnceLock<Option<&'static [u8]>>| -> Arc<dyn FontProvider> {
+        Arc::new(move |_: &FallbackRequest<'_>| {
+            let bytes = (*bytes.get_or_init(|| windows_font(file).map(|bytes| &*bytes.leak())))?;
+            Some(FontInsert::new(name, FontData::from_static(bytes), Vec::new()))
+        })
+    };
+    vec![provider("Segoe UI Symbol", "seguisym.ttf", &SYMBOL), provider("Segoe UI Emoji", "seguiemj.ttf", &EMOJI)]
+}
+
 /// Segoe UI, la letra de Windows que usa la maqueta: la común y la negrita, leídas una sola vez.
 fn segoe() -> &'static Option<[Arc<FontData>; 2]> {
     static FONTS: OnceLock<Option<[Arc<FontData>; 2]>> = OnceLock::new();
     FONTS.get_or_init(|| {
-        let dir = std::env::var_os("SystemRoot").map_or_else(|| r"C:\Windows".into(), std::path::PathBuf::from).join("Fonts");
-        let read = |name: &str| std::fs::read(dir.join(name)).ok().map(|bytes| Arc::new(FontData::from_owned(bytes)));
+        let read = |name: &str| windows_font(name).map(|bytes| Arc::new(FontData::from_owned(bytes)));
         Some([read("segoeui.ttf")?, read("segoeuib.ttf")?])
     })
 }
@@ -166,6 +186,7 @@ const WINDOW_SHADOW: egui::Shadow = egui::Shadow { offset: [0, 8], blur: 24, spr
 
 pub(super) fn apply_theme(ctx: &egui::Context) {
     ctx.set_fonts(fonts());
+    ctx.set_font_providers(emoji_fonts());
     let mut v = egui::Visuals::dark();
     v.panel_fill = CARD;
     v.window_fill = MENU;

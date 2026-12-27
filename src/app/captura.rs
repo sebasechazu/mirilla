@@ -340,6 +340,10 @@ fn captura_del_titulo_y_la_categoria() {
     find(&big(&mut stage, &mut app, PAGE, "titulo-guardado"), "Guardado");
     app.overlay.pretend = Some(moment(true));
     find(&big(&mut stage, &mut app, PAGE, "titulo-en-vivo"), TITLE);
+    // Los emojis salen de las letras de Windows, que se leen recién acá.
+    app.twitch_state.title = Some("¡Ñandúes! 🎮🔥 ¿Llegamos? 🏆 😀".into());
+    big(&mut stage, &mut app, PAGE, "titulo-emojis");
+    app.twitch_state.title = Some(TITLE.into());
     app.overlay.pretend = Some(moment(false));
     // La ventana de búsqueda, con tres resultados puestos a mano: no se busca nada.
     stage.ctx.data_mut(|d| d.insert_temp(category_draft_id(), CategoryDraft { open: true, text: "val".into(), typed_at: 0.0, searched: "val".into() }));
