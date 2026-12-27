@@ -253,7 +253,8 @@ Lo que tapa en la maqueta, sobre una pantalla de 1920×1080:
 - Tocarla no saca al juego de foco, y todos sus controles tienen un atajo de teclado.
 - Antes de publicarla se prueba con juegos que tengan anti-trampas.
 
-Leído el 24/12/2026. No se probó con ningún juego.
+Leído el 24/12/2026. **Probado en la PC de Sebas** (25 y 26/12/2026): la forma, arrastrarla y que el público no la vea,
+con Valorant y con Call of Duty. Con Call of Duty también en pantalla completa; no se sabe si era la exclusiva.
 
 ### Si se ve
 
@@ -345,6 +346,7 @@ guardarla y las escenas 4 a 6.
 - **El riesgo propio de Mirilla:** algunas trampas también se esconden de la grabación. Un
   [análisis independiente](https://ssno.cc/posts/reversing-tac-1-4-2025/) cuenta que el anti-trampas de Call of Duty
   registra las ventanas encima del juego y si están ocultas para la captura. No dice que eso alcance para un bloqueo.
+- **Probado:** con Valorant y con Call of Duty, que usan anti-trampas distintos, anduvo sin problemas en la PC de Sebas.
 - Nadie puede asegurar que no pase nada. Ayuda no tocar el juego ni leer su memoria, firmar el programa, probar primero
   con los juegos más usados y avisarle al usuario.
 

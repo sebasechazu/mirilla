@@ -78,8 +78,8 @@ Al terminar, vuelve la pantalla grande.
 **Por qué tu público no la ve:** Mirilla le pide a Windows que deje esa ventana afuera de cualquier captura. Si Windows
 no puede, te avisa antes de empezar.
 
-**Poné el juego en «ventana sin bordes».** En pantalla completa exclusiva, el juego tapa todo lo demás y la ventanita no
-se ve.
+**Poné el juego en «ventana sin bordes».** En pantalla completa puede que la ventanita se vea igual: con
+Call of Duty, en una PC, se vio. Pero si el juego usa la pantalla completa exclusiva, tapa todo lo demás.
 
 <br clear="right">
 
@@ -122,9 +122,10 @@ control**, que falta el paso 1. Necesita Stream Deck 6.6 o más nuevo.
 
 ## Qué falta probar
 
-- **Más juegos con anti-trampas.** Con Valorant (Vanguard) anduvo sin problemas en una partida transmitida. De los demás no sabemos
-  cómo reaccionan a una ventana que se oculta de la captura.
+- **Otros juegos con anti-trampas.** Con Valorant y con Call of Duty, que usan sistemas distintos, anduvo sin problemas en una PC.
+  De los demás no sabemos cómo reaccionan a una ventana que se oculta de la captura.
 - **Las alertas de Twitch** con una cuenta real. El chat ya se probó y anda.
+- **YouTube:** la transmisión y el chat.
 - **El rendimiento** en PCs modestas y con placas de las tres marcas.
 
 Si la usás en alguno de esos casos, [contanos cómo te fue](https://github.com/sebasechazu/mirilla/issues). El informe de

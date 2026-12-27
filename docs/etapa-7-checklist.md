@@ -11,16 +11,18 @@ La 0.1.0 sale sin firmar. Esta lista reúne lo que todavía **hay que verificar 
 
 ## 2. La ventanita sobre juegos reales
 
-- [ ] Con un juego en **ventana sin bordes**: la tirita se ve encima y no sale en la grabación ni en la transmisión.
+- [x] Con un juego en **ventana sin bordes**: la tirita se ve encima y no sale en la grabación ni en la transmisión (26/12/2026).
 - [ ] Tocar la tirita, abrir Controles o Chat **no saca al juego de foco** (`WS_EX_NOACTIVATE`).
-- [ ] La ventanita se ve como en la maqueta: esquinas redondeadas, sin barra de título y sin un recuadro alrededor.
+- [x] La ventanita se ve como en la maqueta: esquinas redondeadas, sin barra de título y sin un recuadro alrededor (26/12/2026).
 - [ ] Al empezar, la pantalla grande se convierte en la tirita; al agrandar o terminar, vuelve al tamaño y lugar que tenía.
-- [ ] Arrastrar la tirita la mueve y **no** abre ni cierra Controles/Chat.
+- [x] Arrastrar la tirita la mueve (26/12/2026).
+- [ ] Arrastrar la tirita **no** abre ni cierra Controles/Chat.
 - [ ] Al bajar la tirita a la mitad inferior de la pantalla, los paneles se abren hacia arriba.
 - [ ] Con un juego en **pantalla completa exclusiva**: Mirilla muestra el aviso en la pantalla de Preparar.
 - [ ] Atajos globales con el juego en foco: `Ctrl+Alt+R/P/T/V/C/M/F` y `Ctrl+Shift+1/2/3` (también probar con teclado de España y latinoamericano por AltGr).
 - [ ] Juegos con **anti-trampas** (probar al menos uno por familia usada por la audiencia).
   - [x] Vanguard: Valorant, 15 minutos transmitiendo a Twitch en 1080p60 con una AMD integrada, sin trabas en el juego (25/12/2026).
+  - [x] Call of Duty, que usa otro anti-trampas, en ventana y en pantalla completa (26/12/2026).
 - [ ] La **cámara** sigue en movimiento toda la sesión con un juego adelante. En la prueba de Valorant quedó congelada, sin aviso.
 
 ## 3. Chat y alertas de Twitch
