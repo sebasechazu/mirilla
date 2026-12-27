@@ -100,7 +100,7 @@ test("sin conexión, cada botón dice qué falta y al tocarlo avisa", async () =
   mandar("willAppear", "record", "grabar");
   mandar("willAppear", "scene", "escena");
   await hasta("el aviso", () => ultimo("grabar", "setTitle")?.title === "Sin\nconexión");
-  assert.equal(ultimo("grabar", "setImage").image, "imgs/botones/grabar-sin.png");
+  assert.equal(ultimo("grabar", "setImage").image, "imgs/record-off.png");
 
   deck.send(JSON.stringify({ event: "applicationDidTerminate", payload: { application: "mirilla.exe" } }));
   await hasta("que está cerrada", () => ultimo("grabar", "setTitle")?.title === "Abrí\nMirilla");
@@ -156,7 +156,7 @@ test("el botón Escena usa la elegida, la sigue si se renombra y avisa si se bor
   await hasta("el título nuevo", () => ultimo("escena", "setTitle").title === "Entrevista");
 
   publicar({ scenes: ["Jugando"], active_scene: 0 });
-  await hasta("el aviso", () => ultimo("escena", "setImage").image === "imgs/botones/escena-elegir.png");
+  await hasta("el aviso", () => ultimo("escena", "setImage").image === "imgs/scene-pick.png");
   ordenes = [];
   const alertas = () => recibido.filter((m) => m.event === "showAlert" && m.context === "escena").length;
   const antes = alertas();
@@ -165,9 +165,25 @@ test("el botón Escena usa la elegida, la sigue si se renombra y avisa si se bor
   assert.deepEqual(ordenes, []);
 });
 
+test("pausa, captura, ventanita y chat mandan su orden solo cuando se puede", async () => {
+  const alerta = (context) => recibido.some((m) => m.event === "showAlert" && m.context === context);
+  for (const accion of ["pause", "screenshot", "overlay", "chat"]) mandar("willAppear", accion, accion);
+  ordenes = [];
+  mandar("keyDown", "chat", "chat");
+  await hasta("la alerta sin transmitir", () => alerta("chat"));
+  for (const accion of ["pause", "screenshot", "overlay"]) mandar("keyDown", accion, accion);
+  await hasta("las tres órdenes", () => ordenes.length === 3);
+  assert.deepEqual(ordenes.map((o) => o.cmd), ["pause", "screenshot", "overlay"]);
+
+  publicar({ paused: true, streaming: true });
+  await hasta("en pausa", () => ultimo("pause", "setState").state === 1);
+  mandar("keyDown", "chat", "chat");
+  await hasta("el chat", () => ordenes.at(-1).cmd === "chat");
+});
+
 test("si Mirilla se cierra, avisa, y al volver se conecta de nuevo", async () => {
   await cerrarMirilla();
-  await hasta("el aviso", () => ultimo("grabar", "setImage").image === "imgs/botones/grabar-sin.png");
+  await hasta("el aviso", () => ultimo("grabar", "setImage").image === "imgs/record-off.png");
   await abrirMirilla();
   await hasta("grabando otra vez", () => ultimo("grabar", "setImage").image === undefined && ultimo("grabar", "setState").state === 1);
 });

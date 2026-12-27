@@ -9,15 +9,17 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 
 ### Cambios
 
-- **Plugin de Stream Deck con íconos propios**: cada botón tiene su dibujo y se distingue de un vistazo si está grabando, en vivo, mudo o en la escena activa.
+- **Plugin de Stream Deck con íconos propios**: cada botón tiene su dibujo y se distingue de un vistazo si está grabando, en pausa, en vivo, mudo o en la escena activa.
+- **Cuatro botones más**: pausar, captura, ventanita y chat.
 - **Cada botón Escena elige la suya** en su pantalla de ajustes, de la lista que manda Mirilla. Si la escena se renombra o cambia de lugar, el botón la sigue; si se borra, avisa en vez de cambiar a otra.
 - **El plugin dice por qué no anda**: sin conexión, el botón muestra «Abrí Mirilla», «Permití control» o «Sin conexión», y su pantalla de ajustes explica qué activar.
 
 ### Arreglos
 
-- El plugin de Stream Deck de la 0.1.3 daba error al instalarse: a su `manifest.json` le faltaban el identificador (`UUID`) y todas las imágenes. Ahora la CI y la publicación lo validan con la herramienta de Elgato, y con un error no sale.
+- El plugin de Stream Deck de la 0.1.3 daba error al instalarse («category icon not defined»): a su `manifest.json` le faltaban todas las imágenes y el identificador (`UUID`). Ahora la CI y la publicación lo validan con la herramienta de Elgato, y con un error no sale.
 - El plugin lleva el mismo número de versión que Mirilla, para que Stream Deck reconozca cada actualización.
-- Un botón ya no cambia de dibujo por su cuenta al tocarlo: muestra solo lo que confirma Mirilla.
+- Un botón ya no cambia de dibujo por su cuenta al tocarlo, que dejaba los colores al revés: muestra solo lo que confirma Mirilla.
+- El plugin publicado ya no pide el modo de depuración de Node.
 
 ## [0.1.3] - 2026-12-26
 

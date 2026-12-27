@@ -4,10 +4,10 @@
   "Name": "Mirilla",
   "Version": "0.1.0.0",
   "Author": "sebasechazu",
-  "Description": "Controlá Mirilla desde tu Stream Deck (grabar, transmitir, micrófono, escenas y repetición).",
+  "Description": "Controlá Mirilla desde tu Stream Deck: grabar, pausar, transmitir, micrófono, escenas, repetición, capturas, ventanita y chat.",
   "Icon": "imgs/plugin",
   "Category": "Mirilla",
-  "CategoryIcon": "imgs/categoria",
+  "CategoryIcon": "imgs/category",
   "CodePath": "bin/plugin.js",
   "PropertyInspectorPath": "ui/ajustes.html",
   "SDKVersion": 2,
@@ -21,8 +21,7 @@
     }
   ],
   "Nodejs": {
-    "Version": "20",
-    "Debug": "enabled"
+    "Version": "20"
   },
   "ApplicationsToMonitor": {
     "windows": [
@@ -34,18 +33,39 @@
       "UUID": "com.sebasechazu.mirilla.record",
       "Name": "Grabar",
       "Tooltip": "Empezar o terminar de grabar en Mirilla",
-      "Icon": "imgs/acciones/grabar",
+      "Icon": "imgs/record",
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "imgs/botones/grabar",
+          "Image": "imgs/record-0",
           "Title": "Grabar",
           "TitleAlignment": "bottom",
           "FontSize": 11
         },
         {
-          "Image": "imgs/botones/grabar-si",
+          "Image": "imgs/record-1",
           "Title": "REC",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ]
+    },
+    {
+      "UUID": "com.sebasechazu.mirilla.pause",
+      "Name": "Pausar",
+      "Tooltip": "Pausar o seguir la grabación en Mirilla",
+      "Icon": "imgs/pause",
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/pause-0",
+          "Title": "Pausar",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        },
+        {
+          "Image": "imgs/pause-1",
+          "Title": "En pausa",
           "TitleAlignment": "bottom",
           "FontSize": 11
         }
@@ -55,17 +75,17 @@
       "UUID": "com.sebasechazu.mirilla.stream",
       "Name": "Transmitir",
       "Tooltip": "Empezar o terminar la transmisión en Mirilla",
-      "Icon": "imgs/acciones/transmitir",
+      "Icon": "imgs/stream",
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "imgs/botones/transmitir",
+          "Image": "imgs/stream-0",
           "Title": "Vivo",
           "TitleAlignment": "bottom",
           "FontSize": 11
         },
         {
-          "Image": "imgs/botones/transmitir-si",
+          "Image": "imgs/stream-1",
           "Title": "EN VIVO",
           "TitleAlignment": "bottom",
           "FontSize": 11
@@ -76,17 +96,17 @@
       "UUID": "com.sebasechazu.mirilla.mic",
       "Name": "Micrófono",
       "Tooltip": "Silenciar o activar el micrófono en Mirilla",
-      "Icon": "imgs/acciones/microfono",
+      "Icon": "imgs/mic",
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "imgs/botones/microfono",
+          "Image": "imgs/mic-0",
           "Title": "Mic",
           "TitleAlignment": "bottom",
           "FontSize": 11
         },
         {
-          "Image": "imgs/botones/microfono-mudo",
+          "Image": "imgs/mic-1",
           "Title": "Mudo",
           "TitleAlignment": "bottom",
           "FontSize": 11
@@ -97,17 +117,17 @@
       "UUID": "com.sebasechazu.mirilla.scene",
       "Name": "Escena",
       "Tooltip": "Cambiar a una escena de Mirilla",
-      "Icon": "imgs/acciones/escena",
+      "Icon": "imgs/scene",
       "DisableAutomaticStates": true,
       "States": [
         {
-          "Image": "imgs/botones/escena",
+          "Image": "imgs/scene-0",
           "Title": "Escena",
           "TitleAlignment": "bottom",
           "FontSize": 11
         },
         {
-          "Image": "imgs/botones/escena-si",
+          "Image": "imgs/scene-1",
           "Title": "Activa",
           "TitleAlignment": "bottom",
           "FontSize": 11
@@ -118,11 +138,53 @@
       "UUID": "com.sebasechazu.mirilla.savereplay",
       "Name": "Guardar repetición",
       "Tooltip": "Guardar la repetición instantánea en Mirilla",
-      "Icon": "imgs/acciones/repeticion",
+      "Icon": "imgs/savereplay",
       "States": [
         {
-          "Image": "imgs/botones/repeticion",
+          "Image": "imgs/savereplay-0",
           "Title": "Replay",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ]
+    },
+    {
+      "UUID": "com.sebasechazu.mirilla.screenshot",
+      "Name": "Captura",
+      "Tooltip": "Guardar una captura de lo que muestra Mirilla",
+      "Icon": "imgs/screenshot",
+      "States": [
+        {
+          "Image": "imgs/screenshot-0",
+          "Title": "Captura",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ]
+    },
+    {
+      "UUID": "com.sebasechazu.mirilla.overlay",
+      "Name": "Ventanita",
+      "Tooltip": "Agrandar Mirilla o volver a la ventanita",
+      "Icon": "imgs/overlay",
+      "States": [
+        {
+          "Image": "imgs/overlay-0",
+          "Title": "Ventanita",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ]
+    },
+    {
+      "UUID": "com.sebasechazu.mirilla.chat",
+      "Name": "Chat",
+      "Tooltip": "Abrir o cerrar el chat en la ventanita",
+      "Icon": "imgs/chat",
+      "States": [
+        {
+          "Image": "imgs/chat-0",
+          "Title": "Chat",
           "TitleAlignment": "bottom",
           "FontSize": 11
         }

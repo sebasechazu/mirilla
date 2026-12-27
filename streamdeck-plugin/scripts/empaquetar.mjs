@@ -42,7 +42,8 @@ try {
   const dentro = join(abierto, plugin);
   const manifest = JSON.parse(readFileSync(join(dentro, "manifest.json"), "utf8"));
   const imagenes = [manifest.Icon, manifest.CategoryIcon, ...manifest.Actions.flatMap((a) => [a.Icon, ...a.States.map((s) => s.Image)])];
-  const sueltas = ["grabar", "transmitir", "microfono", "escena", "repeticion"].map((n) => `imgs/botones/${n}-sin.png`);
+  // Las que nombra el código y no el manifest.
+  const sueltas = manifest.Actions.map((a) => `${a.Icon}-off.png`);
   const esperados = [
     manifest.CodePath,
     manifest.PropertyInspectorPath,
@@ -51,7 +52,7 @@ try {
     "en.json",
     "package.json",
     "node_modules/@elgato/streamdeck/package.json",
-    "imgs/botones/escena-elegir.png",
+    "imgs/scene-pick.png",
     ...sueltas,
     ...imagenes.flatMap((i) => [`${i}.png`, `${i}@2x.png`]),
   ];

@@ -40,6 +40,17 @@ const dibujos = {
     `<path d="M4.2 8.2A9 9 0 1 1 3 13" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/>` +
     `<path d="M3.4 3.4v5.4h5.4" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>` +
     `<path d="M10 8.6l5.8 3.7L10 16z" fill="${c}" stroke="${c}" stroke-width="1" stroke-linejoin="round"/>`,
+  pausa: (c, lleno) =>
+    ["4.6", "13.6"].map((x) => `<rect x="${x}" y="3.4" width="5.8" height="17.2" rx="1.8" fill="${lleno ? c : "none"}" stroke="${c}" stroke-width="2"/>`).join(""),
+  camara: (c) =>
+    `<path d="M2 8.4a2 2 0 0 1 2-2h3l1.9-2.9h6.2L17 6.4h3a2 2 0 0 1 2 2v9.8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z" fill="none" stroke="${c}" stroke-width="2.2" stroke-linejoin="round"/>` +
+    `<circle cx="12" cy="12.9" r="3.5" fill="${c}"/>`,
+  ventanita: (c) =>
+    `<path d="M10 19.6H4.4A2.4 2.4 0 0 1 2 17.2V6.4A2.4 2.4 0 0 1 4.4 4h15.2A2.4 2.4 0 0 1 22 6.4v4" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/>` +
+    `<rect x="12.6" y="13.4" width="10.4" height="7.4" rx="1.8" fill="${c}"/>`,
+  chat: (c) =>
+    `<path d="M4.4 3.6h15.2A2.4 2.4 0 0 1 22 6v8.6a2.4 2.4 0 0 1-2.4 2.4H11l-5 4v-4H4.4A2.4 2.4 0 0 1 2 14.6V6a2.4 2.4 0 0 1 2.4-2.4z" fill="none" stroke="${c}" stroke-width="2.2" stroke-linejoin="round"/>` +
+    `<path d="M7 8.4h10M7 12.2h6" stroke="${c}" stroke-width="2" stroke-linecap="round"/>`,
 };
 // La raya que tacha el micrófono, con un borde del color de atrás para que se separe del dibujo.
 const raya = (c, atras) =>
@@ -82,25 +93,28 @@ dosTamanos(
 );
 
 // En la lista de acciones van en blanco y sin fondo.
-dosTamanos("categoria", svg(24, dibujos.ojo("#ffffff", true)), 28);
-const deLista = { grabar: "ojo", transmitir: "antena", microfono: "mic", escena: "escenas", repeticion: "repeticion" };
-for (const [accion, dibujo] of Object.entries(deLista)) dosTamanos(`acciones/${accion}`, svg(24, dibujos[dibujo]("#ffffff", true)), 20);
+dosTamanos("category", svg(24, dibujos.ojo("#ffffff", true)), 28);
 
-// Los dos estados de cada botón. Cambian la forma y el fondo, no solo el color.
-dosTamanos("botones/grabar", boton(dibujos.ojo(accent, false)), 72);
-dosTamanos("botones/grabar-si", boton(dibujos.ojo(text, true), live), 72);
-dosTamanos("botones/transmitir", boton(dibujos.antena(accent, false)), 72);
-dosTamanos("botones/transmitir-si", boton(dibujos.antena(text, true), live), 72);
-dosTamanos("botones/microfono", boton(dibujos.mic(accent)), 72);
-dosTamanos("botones/microfono-mudo", boton(dibujos.mic(ink) + raya(ink, accent), accent), 72);
-dosTamanos("botones/escena", boton(dibujos.escenas(accent, false)), 72);
-dosTamanos("botones/escena-si", boton(dibujos.escenas(ink, true), accent), 72);
-dosTamanos("botones/repeticion", boton(dibujos.repeticion(accent)), 72);
-
-// Los que pone el plugin mientras anda (`setImage`): van en un solo tamaño, el grande.
-guardar("botones/grabar-sin", conMarca(dibujos.ojo(faint, false), admiracion), 144);
-guardar("botones/transmitir-sin", conMarca(dibujos.antena(faint, false), admiracion), 144);
-guardar("botones/microfono-sin", conMarca(dibujos.mic(faint), admiracion), 144);
-guardar("botones/escena-sin", conMarca(dibujos.escenas(faint, false), admiracion), 144);
-guardar("botones/escena-elegir", conMarca(dibujos.escenas(faint, false), pregunta), 144);
-guardar("botones/repeticion-sin", conMarca(dibujos.repeticion(faint), admiracion), 144);
+// Cada acción lleva el nombre con el que termina su UUID:
+//   record.png      el de la lista
+//   record-0, -1    los dos estados: cambian la forma y el fondo, no solo el color
+//   record-off      sin conexión; lo pone el plugin (`setImage`), en un solo tamaño, el grande
+const acciones = {
+  record: ["ojo", live, text],
+  pause: ["pausa", accent, ink],
+  stream: ["antena", live, text],
+  mic: ["mic", accent, ink],
+  scene: ["escenas", accent, ink],
+  savereplay: ["repeticion"],
+  screenshot: ["camara"],
+  overlay: ["ventanita"],
+  chat: ["chat"],
+};
+for (const [accion, [nombre, fondo, color]] of Object.entries(acciones)) {
+  const dibujo = dibujos[nombre];
+  dosTamanos(accion, svg(24, dibujo("#ffffff", true)), 20);
+  dosTamanos(`${accion}-0`, boton(dibujo(accent, false)), 72);
+  if (fondo) dosTamanos(`${accion}-1`, boton(dibujo(color, true) + (accion === "mic" ? raya(color, fondo) : ""), fondo), 72);
+  guardar(`${accion}-off`, conMarca(dibujo(faint, false), admiracion), 144);
+}
+guardar("scene-pick", conMarca(dibujos.escenas(faint, false), pregunta), 144);

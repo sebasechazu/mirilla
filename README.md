@@ -56,7 +56,7 @@ después **Ejecutar de todas formas**.
 - **Audio:** la PC, el micrófono y hasta 8 programas por separado, con reducción de ruido,
   ecualizador, compresor y varias pistas.
 - **Chat de Twitch y YouTube** en la ventanita, sin abrir un navegador: con el chat cerrado, los mensajes nuevos asoman en un aviso compacto de 1 línea y (si lo activás) un sonido suave que no sale en el video. En Twitch también trae alertas y selector de categoría.
-- **Stream Deck:** canal local opcional (`\\.\pipe\mirilla-control`, sin puertos de red) y plugin oficial en TypeScript para grabar, transmitir, silenciar el micrófono, cambiar de escena y guardar repeticiones.
+- **Stream Deck:** canal local opcional (`\\.\pipe\mirilla-control`, sin puertos de red) y plugin oficial en TypeScript para grabar, pausar, transmitir, silenciar el micrófono, cambiar de escena, guardar repeticiones, sacar capturas, agrandar la ventanita y abrir el chat.
 - **Probar mi PC:** mira tu placa y la subida que le digas, y te recomienda una calidad.
 
 Está en español e inglés.

@@ -17,6 +17,9 @@ const TEXTOS = {
     notaFalta: (n) => `La escena «${n}» ya no está en Mirilla. Elegí otra para que el botón vuelva a andar.`,
     notaSin: "Cuando Mirilla esté conectada vas a poder elegir la escena.",
     repeticion: "La repetición está apagada en Mirilla. Prendela para poder guardarla con este botón.",
+    pause: "Anda mientras grabás.",
+    overlay: "Anda mientras grabás o transmitís.",
+    chat: "Anda mientras transmitís.",
   },
   en: {
     escena: "Scene",
@@ -32,6 +35,9 @@ const TEXTOS = {
     notaFalta: (n) => `The scene “${n}” is no longer in Mirilla. Pick another one so the button works again.`,
     notaSin: "You can pick the scene once Mirilla is connected.",
     repeticion: "Replay is off in Mirilla. Turn it on to save it with this button.",
+    pause: "Works while you record.",
+    overlay: "Works while you record or stream.",
+    chat: "Works while you stream.",
   },
 };
 
@@ -88,6 +94,8 @@ function dibujar() {
     else if (elegida === -1 && settings.name) nota = t.notaFalta(settings.name);
   } else if (action === REPETICION && replaying === false) {
     nota = t.repeticion;
+  } else {
+    nota = t[action.split(".").at(-1)] ?? "";
   }
   $("nota").textContent = nota;
   $("nota").hidden = nota === "";

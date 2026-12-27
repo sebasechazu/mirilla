@@ -8,10 +8,16 @@ abrir puertos de red). Necesita Windows 10 y Stream Deck 6.6, o más nuevos.
 | Botón | Qué hace | Cómo se ve |
 | --- | --- | --- |
 | **Grabar** | Empieza o termina la grabación | Rojo y «REC» mientras graba |
+| **Pausar** | Pausa la grabación o la sigue | Amarillo y «En pausa» |
 | **Transmitir** | Empieza o termina la transmisión | Rojo y «EN VIVO» al aire |
 | **Micrófono** | Lo silencia o lo activa | Amarillo, tachado y «Mudo» |
 | **Escena** | Cambia a la escena que elegís en sus ajustes | Amarillo cuando es la activa |
 | **Guardar repetición** | Guarda la repetición instantánea, si está prendida en Mirilla | Siempre igual |
+| **Captura** | Guarda una captura | Siempre igual |
+| **Ventanita** | Agranda Mirilla o vuelve a la ventanita, mientras grabás o transmitís | Siempre igual |
+| **Chat** | Abre o cierra el chat en la ventanita, mientras transmitís | Siempre igual |
+
+Si en ese momento no se puede (pausar sin grabar, por ejemplo), al tocarlo aparece el aviso de Stream Deck.
 
 ## Cómo se usa
 

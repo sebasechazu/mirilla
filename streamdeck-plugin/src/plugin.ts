@@ -17,17 +17,23 @@ const language = streamDeck.info.application.language;
 /** Cómo se ve un botón. Sin `image` o sin `title`, van los del manifest. */
 type Look = { state: 0 | 1; image?: string; title?: string };
 
-const image = (name: string) => `imgs/botones/${name}.png`;
-
 /** Un botón de Mirilla: se dibuja según el estado, y al tocarlo manda una orden o avisa que no puede. */
 abstract class MirillaAction extends SingletonAction<SceneSettings> {
+  override readonly manifestId: string;
+
+  /** `name` es el final de su UUID en el manifest y el nombre de sus imágenes. */
+  constructor(private readonly name: string) {
+    super();
+    this.manifestId = `com.sebasechazu.mirilla.${name}`;
+  }
+
   /** Lo último que se dibujó en cada botón, para no repetirlo. */
   private readonly drawn = new Map<string, string>();
   protected readonly settings = new Map<string, SceneSettings>();
 
-  /** El nombre de sus imágenes en `imgs/botones`. */
-  protected abstract readonly icon: string;
-  protected abstract look(state: MirillaState, settings: SceneSettings): Look;
+  protected look(_state: MirillaState, _settings: SceneSettings): Look {
+    return { state: 0 };
+  }
   /** La orden para Mirilla, o `null` si ahora no se puede. */
   protected abstract command(state: MirillaState, settings: SceneSettings): MirillaCommand | null;
 
@@ -65,7 +71,7 @@ abstract class MirillaAction extends SingletonAction<SceneSettings> {
     const { link, state } = client;
     let look: Look = { state: 0 };
     if (state) look = this.look(state, this.settings.get(key.id) ?? {});
-    else if (link !== "connecting") look = { state: 0, image: image(`${this.icon}-sin`), title: linkTitle(link, language) };
+    else if (link !== "connecting") look = { state: 0, image: `imgs/${this.name}-off.png`, title: linkTitle(link, language) };
 
     const next = JSON.stringify(look);
     if (this.drawn.get(key.id) === next) return;
@@ -74,35 +80,34 @@ abstract class MirillaAction extends SingletonAction<SceneSettings> {
   }
 }
 
-class RecordAction extends MirillaAction {
-  override readonly manifestId = "com.sebasechazu.mirilla.record";
-  protected readonly icon = "grabar";
-  protected look = (s: MirillaState): Look => ({ state: s.recording ? 1 : 0 });
-  protected command = (): MirillaCommand => ({ cmd: "record" });
-}
+/** Un botón con una orden fija. `isOn` dice cuándo va el segundo estado, y `canPress`, cuándo se puede tocar. */
+class ToggleAction extends MirillaAction {
+  constructor(
+    name: string,
+    private readonly cmd: Exclude<MirillaCommand["cmd"], "scene">,
+    private readonly on: { isOn?: (s: MirillaState) => boolean; canPress?: (s: MirillaState) => boolean } = {},
+  ) {
+    super(name);
+  }
 
-class StreamAction extends MirillaAction {
-  override readonly manifestId = "com.sebasechazu.mirilla.stream";
-  protected readonly icon = "transmitir";
-  protected look = (s: MirillaState): Look => ({ state: s.streaming ? 1 : 0 });
-  protected command = (): MirillaCommand => ({ cmd: "stream" });
-}
+  protected override look(s: MirillaState): Look {
+    return { state: this.on.isOn?.(s) ? 1 : 0 };
+  }
 
-class MicAction extends MirillaAction {
-  override readonly manifestId = "com.sebasechazu.mirilla.mic";
-  protected readonly icon = "microfono";
-  protected look = (s: MirillaState): Look => ({ state: s.mic_muted ? 1 : 0 });
-  protected command = (): MirillaCommand => ({ cmd: "mic" });
+  protected command(s: MirillaState): MirillaCommand | null {
+    return this.on.canPress?.(s) === false ? null : { cmd: this.cmd };
+  }
 }
 
 class SceneAction extends MirillaAction {
-  override readonly manifestId = "com.sebasechazu.mirilla.scene";
-  protected readonly icon = "escena";
+  constructor() {
+    super("scene");
+  }
 
-  protected look(s: MirillaState, settings: SceneSettings): Look {
+  protected override look(s: MirillaState, settings: SceneSettings): Look {
     const at = findScene(settings, s.scenes);
     if (at === null) {
-      return { state: 0, image: image("escena-elegir"), title: settings.name ? wrapTitle(settings.name) : pickSceneTitle(language) };
+      return { state: 0, image: "imgs/scene-pick.png", title: settings.name ? wrapTitle(settings.name) : pickSceneTitle(language) };
     }
     return { state: s.active_scene === at ? 1 : 0, title: wrapTitle(s.scenes[at]) };
   }
@@ -123,16 +128,19 @@ class SceneAction extends MirillaAction {
   }
 }
 
-class SaveReplayAction extends MirillaAction {
-  override readonly manifestId = "com.sebasechazu.mirilla.savereplay";
-  protected readonly icon = "repeticion";
-  protected look = (): Look => ({ state: 0 });
-  // Con la repetición apagada no hay nada que guardar.
-  protected command = (s: MirillaState): MirillaCommand | null => (s.replaying ? { cmd: "save_replay" } : null);
-}
-
 const scene = new SceneAction();
-const actions: MirillaAction[] = [new RecordAction(), new StreamAction(), new MicAction(), scene, new SaveReplayAction()];
+// Lo que Mirilla pasaría por alto (pausar sin grabar, abrir el chat sin transmitir) avisa en el botón.
+const actions: MirillaAction[] = [
+  new ToggleAction("record", "record", { isOn: (s) => s.recording }),
+  new ToggleAction("pause", "pause", { isOn: (s) => s.paused, canPress: (s) => s.recording }),
+  new ToggleAction("stream", "stream", { isOn: (s) => s.streaming }),
+  new ToggleAction("mic", "mic", { isOn: (s) => s.mic_muted }),
+  scene,
+  new ToggleAction("savereplay", "save_replay", { canPress: (s) => s.replaying }),
+  new ToggleAction("screenshot", "screenshot"),
+  new ToggleAction("overlay", "overlay", { canPress: (s) => s.recording || s.streaming || s.replaying }),
+  new ToggleAction("chat", "chat", { canPress: (s) => s.streaming }),
+];
 
 async function tellInspector(): Promise<void> {
   await streamDeck.ui.sendToPropertyInspector({

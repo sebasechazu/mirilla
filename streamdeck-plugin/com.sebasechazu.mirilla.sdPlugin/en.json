@@ -1,9 +1,13 @@
 {
   "Name": "Mirilla",
-  "Description": "Control Mirilla from your Stream Deck (record, go live, microphone, scenes and replay).",
+  "Description": "Control Mirilla from your Stream Deck: record, pause, go live, microphone, scenes, replay, screenshots, mini window and chat.",
   "com.sebasechazu.mirilla.record": {
     "Name": "Record",
     "Tooltip": "Start or stop recording in Mirilla"
+  },
+  "com.sebasechazu.mirilla.pause": {
+    "Name": "Pause",
+    "Tooltip": "Pause or resume the recording in Mirilla"
   },
   "com.sebasechazu.mirilla.stream": {
     "Name": "Go live",
@@ -20,5 +24,17 @@
   "com.sebasechazu.mirilla.savereplay": {
     "Name": "Save replay",
     "Tooltip": "Save the instant replay in Mirilla"
+  },
+  "com.sebasechazu.mirilla.screenshot": {
+    "Name": "Screenshot",
+    "Tooltip": "Save a screenshot of what Mirilla shows"
+  },
+  "com.sebasechazu.mirilla.overlay": {
+    "Name": "Mini window",
+    "Tooltip": "Expand Mirilla or go back to the mini window"
+  },
+  "com.sebasechazu.mirilla.chat": {
+    "Name": "Chat",
+    "Tooltip": "Open or close the chat in the mini window"
   }
 }
