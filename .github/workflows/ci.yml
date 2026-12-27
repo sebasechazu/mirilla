@@ -1,8 +1,7 @@
 name: CI
 
+# En main no corre: lo que se une ya pasó por acá en su pull request, y release.yml repite las pruebas.
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
