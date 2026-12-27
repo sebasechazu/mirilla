@@ -13,7 +13,6 @@ Estados: **decidido** y **por definir**.
 | 25/12/2026 | Probar las cuatro alertas de Twitch con una cuenta real | Por definir |
 | 26/12/2026 | Mandar la transmisión a Twitch cifrada (RTMPS). Hoy la clave viaja sin cifrar. Hay que probarlo con una cuenta antes de cambiarlo | Por definir |
 | 26/12/2026 | Probar en Windows lo que trajo la 0.1.3: las correcciones de la revisión, la pantalla grande nueva, el chat de YouTube y el control local | Decidido |
-| 26/12/2026 | Probar en un Stream Deck real el plugin arreglado: que se instale sin tocar nada, los íconos, que el micrófono coincida desde Mirilla y desde la tecla, elegir la escena de cada botón y el aviso cuando falta permitir el control | Decidido |
 
 ## Mejoras
 
@@ -27,4 +26,4 @@ Estados: **decidido** y **por definir**.
 
 | Fecha | Qué | Estado |
 | --- | --- | --- |
-| 26/12/2026 | Probar el plugin de Stream Deck (`streamdeck-plugin/`) con un Stream Deck real antes de publicarlo en la tienda | Decidido |
+| 26/12/2026 | Publicar el plugin de Stream Deck (`streamdeck-plugin/`) en la tienda de Elgato. Ya se probó con un Stream Deck real | Por definir |

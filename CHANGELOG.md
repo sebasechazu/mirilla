@@ -16,7 +16,7 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 
 ### Arreglos
 
-- El plugin de Stream Deck de la 0.1.3 daba error al instalarse («category icon not defined»): a su `manifest.json` le faltaban todas las imágenes y el identificador (`UUID`). Ahora la CI y la publicación lo validan con la herramienta de Elgato, y con un error no sale.
+- El plugin de Stream Deck de la 0.1.3 daba error al instalarse («category icon not defined»): a su `manifest.json` le faltaban todas las imágenes y el identificador (`UUID`). Ahora la CI y la publicación lo validan con la herramienta de Elgato, y con un error no sale. Probado en un Stream Deck real.
 - El plugin lleva el mismo número de versión que Mirilla, para que Stream Deck reconozca cada actualización.
 - Un botón ya no cambia de dibujo por su cuenta al tocarlo, que dejaba los colores al revés: muestra solo lo que confirma Mirilla.
 - El plugin publicado ya no pide el modo de depuración de Node.
