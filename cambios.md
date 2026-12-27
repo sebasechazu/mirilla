@@ -12,7 +12,7 @@ Estados: **decidido** y **por definir**.
 | 25/12/2026 | Probar en Windows lo que no se ve en las imágenes: la forma de la ventanita, arrastrarla y que el público no la vea | Por definir |
 | 25/12/2026 | Probar las cuatro alertas de Twitch con una cuenta real | Por definir |
 | 26/12/2026 | Mandar la transmisión a Twitch cifrada (RTMPS). Hoy la clave viaja sin cifrar. Hay que probarlo con una cuenta antes de cambiarlo | Por definir |
-| 26/12/2026 | Probar en Windows lo que trajo la 0.1.3: las correcciones de la revisión, la pantalla grande nueva, el chat de YouTube y el control local | Decidido |
+| 26/12/2026 | Probar en Windows lo que trajo la 0.1.3: las correcciones de la revisión, la pantalla grande nueva, el chat de YouTube y el control local. Transmitir y grabar a la vez ya se probó y anda bien | Decidido |
 | 26/12/2026 | Confirmar con el juego que la imagen ya no parpadea al abrir y cerrar el bolso muchas veces. Está probado con imágenes armadas y sobre la grabación del 26, pero no con el juego. Si vuelve a pasar, el informe de **⋯ › Diagnóstico** dice por dónde entró la imagen | Decidido |
 
 ## Mejoras
