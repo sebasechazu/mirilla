@@ -12,6 +12,7 @@ Estados: **decidido** y **por definir**.
 | 26/12/2026 | Mandar la transmisión a Twitch cifrada (RTMPS). Hoy la clave viaja sin cifrar. Hay que probarlo con una cuenta antes de cambiarlo | Por definir |
 | 26/12/2026 | Probar en Windows lo que trajo la 0.1.3: las correcciones de la revisión, la pantalla grande nueva y el control local. Las grabaciones, la transmisión a Twitch y las dos a la vez ya se probaron y andan bien. Por ahora se prueba todo en Twitch: el chat de YouTube espera a que la transmisión a YouTube esté configurada | Decidido |
 | 27/12/2026 | Ver que el título quede también en el video guardado de Twitch. Ponerlo desde Mirilla ya se probó y anda bien | Decidido |
+| 29/12/2026 | Comprobar con una transmisión real que la música marcada «Sin VOD» se escucha en vivo y no queda en el video guardado de Twitch | Decidido |
 | 26/12/2026 | Cambiar el título también en YouTube, cuando la transmisión a YouTube esté configurada | Por definir |
 
 ## Mejoras

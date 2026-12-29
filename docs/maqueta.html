@@ -95,7 +95,7 @@ dialog{color:var(--tinta);background:#0b2226;border:2px solid var(--sol);border-
 #categorias-lista{display:grid;gap:8px;margin-top:10px;min-height:44px}#categorias-lista button{border-radius:10px}
 #subida{font-size:15px;line-height:1.3;margin:8px 0 0;color:var(--suave)}#subida.falta{color:var(--sol)}
 .ajuste[hidden],.nota[hidden]{display:none}.nota{color:var(--suave);font-size:15px;line-height:1.3;margin:0 0 8px}.codigo{font-size:24px;letter-spacing:.04em;color:var(--sol);margin-right:4px}.conectada{color:#5fcf9b;overflow-wrap:anywhere}.aviso{color:var(--sol);font-size:15px;line-height:1.3;margin:0 0 8px}.filtro{border-top:1px solid #1d454b}.pistas{gap:4px 16px!important}
-#atajos .ajuste{grid-template-columns:minmax(0,1fr) auto;line-height:1.3;min-height:56px}#atajos .ajuste>div{flex-wrap:nowrap;justify-content:flex-end}.marca{min-height:48px}.marca input{flex:none}.hojas :disabled,.apagada{opacity:.55}.hojas fieldset:disabled :disabled{opacity:1}
+#atajos .ajuste{grid-template-columns:minmax(0,1fr) auto;line-height:1.3;min-height:56px}#atajos .ajuste>div{flex-wrap:nowrap;justify-content:flex-end}.marca{min-height:48px}.marca[hidden]{display:none}.marca input{flex:none}.hojas :disabled,.apagada{opacity:.55}.hojas fieldset:disabled :disabled{opacity:1}
 .hojas h3{font-size:17px;margin:14px 0 2px}.hojas details{border-top:1px solid #2f5a60;margin-top:14px}.hojas summary{padding:12px 0;font-weight:600;cursor:pointer}summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #pregunta{padding:20px;width:min(360px,calc(100vw - 32px))}#pregunta p{margin:0 0 16px;font-size:19px;font-weight:600}#pregunta .accion{margin:0;justify-content:flex-end}#pregunta .accion button{flex:1 1 0;font-size:16px;min-height:44px;border-radius:12px}
 @media(min-width:700px){#ajustes[open]{grid-template-columns:180px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}#ajustes .titulo{grid-column:1/-1}.paginas{display:flex;flex-direction:column;border:0;border-right:1px solid #2f5a60;padding:12px}.paginas button{text-align:left;padding:8px 14px}.hojas{padding:14px 24px 24px}.ajuste{grid-template-columns:minmax(0,13rem) minmax(0,1fr)}}
@@ -205,6 +205,10 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   .tarjeta-audio{flex:0 0 auto;max-height:34%;min-height:0}
   .audio-lista{overflow-y:auto;overflow-x:hidden;min-height:0;padding-right:2px;scrollbar-width:thin;scrollbar-color:#2d5d64 transparent}
   .audio-lista #mic{min-height:30px;padding:2px 12px;font-size:13px;border-radius:999px;border-color:#2e6068}
+  .audio-lista .vod{min-height:30px;min-width:82px;padding:2px 10px;font-size:13px;border-radius:999px;border-color:#2e6068}
+  .audio-lista .vod[aria-pressed=true]{border-color:var(--sol)}
+  .audio-lista #s-agregar{min-height:30px;padding:2px 0;border:0;background:none;color:var(--sol);font-size:14px;text-align:left}
+  .audio-lista #s-agregar:hover{text-decoration:underline}
   .audio-lista .fila+.fila{margin-top:2px}
   .tarjeta .menu{top:38px;z-index:10}
   .tarjeta-audio .menu{top:auto;bottom:38px;left:auto;right:0}
@@ -329,6 +333,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
                 <div class="fila"><span><label for="v-juego">Juego</label></span><input type="range" id="v-juego" value="65"></div>
                 <div class="fila"><span><label for="v-mic">Micrófono</label></span><input type="range" id="v-mic" value="80"><button type="button" id="mic" aria-pressed="false">Silenciar</button></div>
                 <div id="programas"></div>
+                <button type="button" id="s-agregar">+ Agregar un programa, como Spotify</button>
               </div>
             </section>
           </div>
@@ -1195,8 +1200,9 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   ];
   const canales = new Map();
   const panelDeCanal = (canal, nombre) => {
-    const k = "f-" + canal + "-", p = nuevo("div", { hidden: true });
-    p.append(marca(k + "mono", "Mezclar a mono"));
+    const k = "f-" + canal + "-", p = nuevo("div", { hidden: true }), vod = marca(k + "vod", "No dejarlo en el VOD de Twitch");
+    vod.addEventListener("change", dibujarVod);
+    p.append(vod, marca(k + "mono", "Mezclar a mono"));
     for (const [id, titulo, numeros] of FILTROS) {
       if (id === "bajar" && canal === "mic") continue;
       const m = marca(k + id, titulo), b = nuevo("div", { hidden: true, className: "filtro" });
@@ -1210,6 +1216,19 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     p.append(numero2(k + "desfase", "Desfase", "ms", 0, -500, 2000), elegir(k + "escuchar", "Escucharlo", ["No", "Solo yo", "Yo y el público"]), pistas);
     canales.set(canal, { nombre, panel: p });
     return p;
+  };
+  // El botón de cada programa y la casilla de sus filtros son lo mismo. Sin Twitch no hay VOD.
+  const dibujarVod = () => {
+    for (const id of canales.keys()) {
+      const b = $("vod-" + id), casilla = $("f-" + id + "-vod");
+      casilla.closest("label").hidden = !$("d-Twitch").checked;
+      if (!b) continue;
+      b.hidden = !$("d-Twitch").checked;
+      b.textContent = casilla.checked ? "Sin VOD" : "Con VOD";
+      b.setAttribute("aria-pressed", String(casilla.checked));
+      b.title = casilla.checked ? "Se escucha en vivo, pero no queda en el video que guarda Twitch" : "Se escucha en vivo y queda en el video que guarda Twitch";
+    }
+    $("s-agregar").hidden = $("programas").childElementCount > 0;
   };
   const verCanal = () => {
     const l = $("a-canal"), antes = l.value;
@@ -1402,12 +1421,17 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     const id = canalDe(nombre), r = nuevo("div", { className: "fila" }), e = nuevo("span"), q = nuevo("button", { type: "button", className: "icono", textContent: "✕" });
     e.append(nuevo("label", { textContent: nombre, htmlFor: "v-" + id }));
     q.setAttribute("aria-label", "Quitar " + nombre); q.title = "Quitar";
-    q.addEventListener("click", () => { r.remove(); canales.get(id).panel.remove(); canales.delete(id); verCanal(); permitir("s-mas", true); $("s-mas").focus(); });
-    r.append(e, nuevo("input", { type: "range", id: "v-" + id, value: 70 }), q);
-    $("programas").append(r); $("filtros").append(panelDeCanal(id, nombre)); verCanal();
+    q.addEventListener("click", () => { r.remove(); canales.get(id).panel.remove(); canales.delete(id); verCanal(); dibujarVod(); permitir("s-mas", true); $("s-mas").focus(); });
+    const vod = nuevo("button", { type: "button", className: "vod", id: "vod-" + id });
+    vod.setAttribute("aria-label", "Sacar del VOD de Twitch: " + nombre);
+    vod.addEventListener("click", () => { const c = $("f-" + id + "-vod"); c.checked = !c.checked; dibujarVod(); });
+    r.append(e, nuevo("input", { type: "range", id: "v-" + id, value: 70 }), vod, q);
+    $("programas").append(r); $("filtros").append(panelDeCanal(id, nombre)); verCanal(); dibujarVod();
     permitir("s-mas", PROGRAMAS.some(p => !canales.has(canalDe(p))));
   };
-  menuDe("s-mas", "menu-audio", () => PROGRAMAS.filter(p => !canales.has(canalDe(p))).map(p => [p, p]), agregarPrograma);
+  const abrirProgramas = menuDe("s-mas", "menu-audio", () => PROGRAMAS.filter(p => !canales.has(canalDe(p))).map(p => [p, p]), agregarPrograma);
+  $("s-agregar").addEventListener("click", abrirProgramas);
+  $("d-Twitch").addEventListener("change", dibujarVod);
 
   let alAceptar = null;
   const preguntar = (texto, si, hacer) => {

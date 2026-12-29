@@ -55,6 +55,7 @@ después **Ejecutar de todas formas**.
 - **Escenas y fuentes:** pantalla, ventana o juego, cámara (con fondo verde), imágenes, texto, alertas de Twitch y **chat en pantalla** nativo (sin navegador).
 - **Audio:** la PC, el micrófono y hasta 8 programas por separado, con reducción de ruido,
   ecualizador, compresor y varias pistas.
+- **Música sin VOD:** elegís qué se escucha en el vivo y no queda en el video que guarda Twitch, por ejemplo Spotify.
 - **Chat de Twitch y YouTube** en la ventanita, sin abrir un navegador: con el chat cerrado, los mensajes nuevos asoman en un aviso compacto de 1 línea y (si lo activás) un sonido suave que no sale en el video. En Twitch también trae alertas.
 - **Título y categoría de Twitch:** los ponés antes de empezar o los cambiás en vivo, sin entrar a la página. Si el título cambió desde otro lado, pregunta antes de pisarlo.
 - **Stream Deck:** canal local opcional (`\\.\pipe\mirilla-control`, sin puertos de red) y plugin oficial en TypeScript para grabar, pausar, transmitir, silenciar el micrófono, cambiar de escena, guardar repeticiones, sacar capturas, agrandar la ventanita y abrir el chat.
