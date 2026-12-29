@@ -190,7 +190,7 @@ impl App {
             // Columna derecha en tres tarjetas separadas: Escena fija arriba, Audio acotado abajo
             // con scroll interno, y Fuentes con el resto en el medio.
             let card_gap = 10.0 * k;
-            let scene_h = 148.0 * k;
+            let scene_h = 132.0 * k;
             let audio_h = (right.height() * 0.34).clamp(146.0 * k, 236.0 * k);
             let sources_h = (right.height() - scene_h - audio_h - 2.0 * card_gap).max(110.0 * k);
             let scene_rect = Rect::from_min_size(right.min, vec2(right.width(), scene_h));

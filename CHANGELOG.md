@@ -5,10 +5,12 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 [cambios.md](cambios.md), y las versiones de RustKam, el proyecto del que parte el código, en
 [su historial](docs/historial-rustkam.md).
 
-## [Sin publicar]
+## Sin publicar
 
 ### Cambios
 
+- **La escena se elige de una lista desplegable**, arriba de la transición. Con más de tres o cuatro escenas, las demás quedaban cortadas y no había cómo llegar a ellas. La lista muestra también la tecla de cada una, y la tarjeta ocupa menos alto.
+- **Botones para ordenar las escenas**, al lado de los de renombrar y eliminar. Antes estaba solo en el clic derecho.
 - **Música en vivo que no queda en el VOD de Twitch**: cada programa de `Audio` tiene el botón «Con VOD / Sin VOD». Con «Sin VOD», Spotify (o el que sea) se escucha en el directo y Twitch no lo guarda en el video. En el juego y el micrófono está con el clic derecho y en «Filtros». La grabación en la PC y YouTube no cambian. Si la música también se cuela por «Juego», avisa.
 - **Agregar el audio de un programa se dice con palabras**: mientras no hay ninguno, debajo del micrófono aparece «+ Agregar un programa, como Spotify».
 - **Con varios programas aparte, «Juego» deja afuera primero al que no va al VOD.** Windows permite sacar uno solo.

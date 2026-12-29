@@ -60,10 +60,7 @@ select{font:inherit;font-size:16px;min-height:44px;flex:1;min-width:0;padding:8p
 .icono svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .icono:hover{background:#1d454b}.icono[aria-disabled=true]{opacity:.35;cursor:default}
 .mas{border-color:#4f7d7f}
-.escenas{display:flex;flex-wrap:wrap;gap:8px;max-height:156px;overflow-y:auto;padding:4px;margin:-4px}
-.escenas+.fila{margin-top:8px}
-#pestanas{display:contents}#pestanas button,.nombre{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.nombre{font:inherit;font-size:16px;font-weight:600;width:150px;min-height:44px;padding:8px 16px;border-radius:22px;border:1px solid var(--sol);background:var(--fondo);color:var(--tinta)}
+.nombre{font:inherit;font-size:16px;flex:1;min-width:0;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--sol);background:#0f3b40;color:var(--tinta)}
 #fuentes{position:relative;max-height:268px;overflow-y:auto;padding:2px;margin:0}
 .fuente{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fuente svg{width:18px;height:18px;margin-right:8px;vertical-align:-3px;fill:none;stroke:var(--suave);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -182,11 +179,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   .tarjeta select{min-height:34px;font-size:14px;padding:4px 10px;border-radius:8px;border-color:#2e6068;background:#092125}
   .tarjeta input[type=range]{height:30px}
   .tarjeta-escena{flex:0 0 auto}
-  .tarjeta-escena .escenas{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;height:46px;max-height:46px;align-items:flex-start;gap:6px;padding:2px 2px 0;margin:0;scrollbar-width:thin;scrollbar-color:#2d5d64 transparent}
-  .tarjeta-escena #pestanas button,.tarjeta-escena .nombre{flex:none;min-height:34px;font-size:14px;padding:4px 14px;border-radius:999px;border-color:#2e6068;background:#0a2428}
-  .tarjeta-escena #pestanas button[aria-pressed=true]{background:var(--sol);border-color:var(--sol);color:#14221b;font-weight:700}
-  .tarjeta-escena .escenas+.fila{margin-top:4px}
-  .tarjeta-escena .escenas .icono.mas{width:34px;height:34px;border-radius:999px}
+  .tarjeta-escena .nombre{min-height:34px;font-size:14px;padding:4px 10px;border-radius:8px;background:#092125}
   .tarjeta-fuentes{flex:1 1 0;min-height:0}
   .tarjeta-fuentes .con-menu{display:flex;flex-direction:column;flex:1 1 0;min-height:0}
   .tarjeta-fuentes #fuentes{flex:1 1 0;min-height:0;max-height:none;overflow-y:auto;background:#081c20;border:1px solid #1c4147;border-radius:10px;padding:0;margin:0;scrollbar-width:thin;scrollbar-color:#2d5d64 transparent}
@@ -313,8 +306,8 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
           </div>
           <div class="derecha">
             <section class="tarjeta tarjeta-escena">
-              <div class="titulo"><h3>Escena</h3><span class="hueco"></span><button type="button" class="icono" id="e-nombre" aria-label="Cambiar el nombre de la escena" title="Cambiar el nombre de la escena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg></button><button type="button" class="icono" id="e-quitar" aria-label="Quitar la escena" title="Quitar la escena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>
-              <div class="escenas" id="escenas"><div id="pestanas"></div><button type="button" class="icono mas" id="e-mas" aria-label="Agregar una escena" title="Agregar una escena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
+              <div class="titulo"><h3>Escenas</h3><button type="button" class="icono mas" id="e-mas" aria-label="Agregar una escena" title="Agregar una escena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span class="hueco"></span><button type="button" class="icono" id="e-nombre" aria-label="Cambiar el nombre de la escena" title="Cambiar el nombre de la escena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg></button><button type="button" class="icono" id="e-subir" aria-label="Subir en la lista" title="Subir en la lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6l6 6"/></svg></button><button type="button" class="icono" id="e-bajar" aria-label="Bajar en la lista" title="Bajar en la lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6l6-6"/></svg></button><button type="button" class="icono" id="e-quitar" aria-label="Quitar la escena" title="Quitar la escena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>
+              <div class="fila"><span><label for="escenas">Escena</label></span><select id="escenas"></select></div>
               <div class="fila"><span><label for="transicion">Transición</label></span><select id="transicion"><option value="0">Corte</option><option value="150">Fundido 150 ms</option><option value="250" selected>Fundido 250 ms</option><option value="500">Fundido 500 ms</option><option value="1000">Fundido 1000 ms</option></select></div>
             </section>
             <section class="tarjeta tarjeta-fuentes">
@@ -659,26 +652,17 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   };
 
   // Las listas se rehacen solo si cambia lo que hay en ellas, así no se pierde el foco.
-  const pestanas = new Map();
+  const selector = $("escenas");
   let firmaEscenas = "", firmaFuentes = "";
   const dibujarEscenas = () => {
-    const firma = escenas.map(e => e.id).join(), cambio = firma !== firmaEscenas;
-    if (cambio) {
-      firmaEscenas = firma; pestanas.clear();
-      for (const e of escenas) {
-        const b = nuevo("button", { type: "button" });
-        b.addEventListener("click", () => { actual = e; dibujarSalida(); });
-        b.addEventListener("dblclick", renombrar);
-        pestanas.set(e.id, b);
-      }
-      $("pestanas").replaceChildren(...pestanas.values());
+    const firma = JSON.stringify(escenas.map(e => [e.id, e.nombre])), donde = escenas.indexOf(actual);
+    if (firma !== firmaEscenas) {
+      firmaEscenas = firma;
+      selector.replaceChildren(...escenas.map(e => nuevo("option", { value: e.id, textContent: e.nombre })));
     }
-    for (const e of escenas) {
-      const b = pestanas.get(e.id);
-      b.textContent = b.title = e.nombre; b.setAttribute("aria-pressed", String(e === actual));
-    }
-    if (cambio) asomar($("escenas"), pestanas.get(actual.id));
+    selector.value = actual.id; selector.title = actual.nombre;
     permitir("e-quitar", escenas.length > 1); permitir("e-mas", escenas.length < LIMITE.escenas);
+    permitir("e-subir", donde > 0); permitir("e-bajar", donde < escenas.length - 1);
   };
   // Íconos compactos por tipo de fuente para que la lista se lea de un vistazo.
   const ICONOS_FUENTE = {
@@ -768,11 +752,11 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   // Un nombre que no se repita: Cámara, Cámara 2, Cámara 3.
   const libre = (base, usados, n = 1) => { let v = n > 1 ? `${base} ${n}` : base; while (usados.includes(v)) v = `${base} ${++n}`; return v; };
   const renombrar = () => {
-    const e = actual, b = pestanas.get(e.id), campo = nuevo("input", { className: "nombre", value: e.nombre, maxLength: 24 });
+    const e = actual, b = selector, campo = nuevo("input", { className: "nombre", value: e.nombre, maxLength: 24 });
     if (!b.isConnected) return;
     campo.setAttribute("aria-label", "Nombre de la escena");
     let listo = false;
-    // Se cambia solo esta pestaña, para que un clic en otra parte no se pierda.
+    // El campo va en el lugar de la lista.
     const terminar = (guardar, seguir) => {
       if (listo) return;
       listo = true;
@@ -782,7 +766,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     };
     campo.addEventListener("blur", () => terminar(true));
     campo.addEventListener("keydown", t => { if (t.key === "Enter" || t.key === "Escape") { t.preventDefault(); terminar(t.key === "Enter", true); } });
-    b.replaceWith(campo); campo.focus(); campo.select(); asomar($("escenas"), campo);
+    b.replaceWith(campo); campo.focus(); campo.select();
   };
   const agregarEscena = () => {
     if (!puede("e-mas")) return;
@@ -793,6 +777,11 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     if (!puede("e-quitar")) return;
     const i = escenas.indexOf(actual);
     escenas.splice(i, 1); actual = escenas[Math.max(0, i - 1)]; dibujarSalida();
+  };
+  const correrEscena = paso => {
+    if (!puede(paso < 0 ? "e-subir" : "e-bajar")) return;
+    const i = escenas.indexOf(actual);
+    [escenas[i], escenas[i + paso]] = [escenas[i + paso], escenas[i]]; dibujarSalida();
   };
   const agregarFuente = tipo => {
     if (!puede("f-mas")) return;
@@ -1077,6 +1066,9 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   $("e-mas").addEventListener("click", agregarEscena);
   $("e-quitar").addEventListener("click", quitarEscena);
   $("e-nombre").addEventListener("click", renombrar);
+  $("e-subir").addEventListener("click", () => correrEscena(-1));
+  $("e-bajar").addEventListener("click", () => correrEscena(1));
+  selector.addEventListener("change", () => { actual = escenas.find(e => e.id === +selector.value); dibujarSalida(); });
   let agarre = null;
   const punto = e => { const r = $("previa").getBoundingClientRect(), k = Math.max(1920 / r.width, 1080 / r.height); return [(e.clientX - r.left - r.width / 2) * k + 960, (e.clientY - r.top - r.height / 2) * k + 540]; };
   $("mover").addEventListener("pointerdown", e => {

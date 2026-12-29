@@ -82,8 +82,10 @@ Segoe UI, común y negrita, leídas de Windows: no se incluye ninguna tipografí
 
 ## Componentes
 
-- **Botones:** borde fino y esquinas de 12. El principal es amarillo, o rojo para transmitir y terminar. Los de escena
-  y «Silenciar» son redondeados del todo.
+- **Botones:** borde fino y esquinas de 12. El principal es amarillo, o rojo para transmitir y terminar. «Silenciar» es
+  redondeado del todo.
+- **Listas para elegir:** fondo `field`, borde fino y una flecha. La escena y la transición van una debajo de la otra, del
+  mismo ancho y de 34 de alto.
 - **Botones de ícono:** 44×44, sin borde. Los de «+» llevan borde.
 - **Casillas:** amarillas con una tilde oscura.
 - **Deslizadores:** riel gris lleno en amarillo hasta la manija. Se mueven arrastrando la manija.

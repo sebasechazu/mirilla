@@ -446,6 +446,71 @@ fn el_titulo_se_escribe_en_la_pantalla_grande() {
     assert_eq!(sent(&mut app).unwrap().0, format!("{wanted}!?"));
 }
 
+/// Muchas escenas: se abre la lista, están todas, y se elige una que con botones no entraba.
+#[test]
+fn captura_de_la_lista_de_escenas() {
+    let mut stage = Stage::new();
+    let mut app = example(&stage.ctx);
+    app.overlay.pretend = Some(moment(false));
+    let names = ["Empezamos pronto", "Solo charlando", "Ahora vuelvo", "Preguntas del chat", "Hasta la próxima"];
+    app.config.scenes.extend(names.map(|name| Scene { name: name.into(), items: Vec::new() }));
+    app.config.hotkeys.scenes = ["Ctrl+Shift+1", "Ctrl+Shift+2", "Ctrl+Shift+3"].map(|keys| Some(keys.to_owned())).into();
+    let click = |stage: &mut Stage, app: &mut App, at: egui::Pos2| {
+        let button = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        for events in [vec![egui::Event::PointerMoved(at), button(true)], vec![button(false)]] {
+            stage.frame(PAGE, 1.0, events, |ui| app.main_screen(ui));
+        }
+    };
+    let closed = big(&mut stage, &mut app, PAGE, "escenas-cerrada");
+    assert!(!closed.iter().any(|(text, _)| text == names[4]), "cerrada muestra solo la que se ve");
+    // La lista y la transición quedan alineadas (cada letra empieza a dibujarse un poco antes o
+    // después), y entran en su tarjeta.
+    let (scene, fade, sources) = (find(&closed, "Jugando"), find(&closed, "Fundido 250 ms"), find(&closed, "Fuentes"));
+    assert!((scene.left() - fade.left()).abs() < 3.0, "{scene:?} {fade:?}");
+    assert!(fade.bottom() + 20.0 < sources.top(), "{fade:?} {sources:?}");
+    click(&mut stage, &mut app, scene.center());
+    let open = big(&mut stage, &mut app, PAGE, "escenas-abierta");
+    for name in names.into_iter().chain(["Charla", "Ctrl+Shift+3"]) {
+        assert!(find(&open, name).bottom() < PAGE.y, "«{name}» fits");
+    }
+    click(&mut stage, &mut app, find(&open, names[4]).center());
+    assert_eq!(app.config.active_scene, 6);
+    let chosen = big(&mut stage, &mut app, PAGE, "escenas-elegida");
+    assert!(chosen.iter().any(|(text, _)| text == names[4]) && !chosen.iter().any(|(text, _)| text == names[3]), "elegir la cierra: {chosen:?}");
+
+    // Mover la que se ve no cambia de escena.
+    app.move_scene(6, 5);
+    assert_eq!((app.config.active_scene, app.config.scene().name.as_str(), app.config.scenes[6].name.as_str()), (5, names[4], names[3]));
+
+    // El nombre se escribe en el lugar de la lista: Escape no lo cambia y Enter sí.
+    let key = |key| vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
+    for (end, wanted) in [(egui::Key::Escape, names[4]), (egui::Key::Enter, "Chau")] {
+        app.scene_ui.renaming = Some((5, String::new()));
+        for events in [Vec::new(), Vec::new(), vec![egui::Event::Text("Chau".into())], key(end), Vec::new()] {
+            stage.frame(PAGE, 1.0, events, |ui| app.main_screen(ui));
+        }
+        assert!(app.scene_ui.renaming.is_none());
+        assert_eq!(app.config.scene().name, wanted);
+    }
+    app.scene_ui.renaming = Some((5, "Chau".into()));
+    big(&mut stage, &mut app, PAGE, "escenas-nombre");
+    app.scene_ui.renaming = None;
+
+    // Con todas las que entran, se abre mostrando la que se ve, aunque esté al final.
+    while app.config.scenes.len() < crate::scene::MAX_SCENES {
+        let name = format!("Escena {}", app.config.scenes.len() + 1);
+        app.config.scenes.push(Scene { name, items: Vec::new() });
+    }
+    app.config.active_scene = crate::scene::MAX_SCENES - 1;
+    let last = app.config.scene().name.clone();
+    let closed = big(&mut stage, &mut app, PAGE, "escenas-todas-cerrada");
+    click(&mut stage, &mut app, find(&closed, &last).center());
+    let open = big(&mut stage, &mut app, PAGE, "escenas-todas");
+    let mut shown: Vec<_> = open.iter().filter(|(text, _)| *text == last).map(|(_, rect)| *rect).collect();
+    shown.sort_by(|a, b| a.top().total_cmp(&b.top()));
+    assert!(shown.len() == 2 && shown[1].top() - shown[0].bottom() < 340.0, "la elegida está a la vista: {shown:?}");
+}
+
 #[test]
 fn captura_de_los_ajustes() {
     let mut stage = Stage::new();
