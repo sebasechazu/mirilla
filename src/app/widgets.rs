@@ -175,11 +175,18 @@ pub(super) fn field_look<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -
 
 /// Una lista para elegir, de `width` de ancho, con las opciones que ponga `options`.
 pub(super) fn select<R>(ui: &mut egui::Ui, id: &str, width: f32, shown: &str, options: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<Option<R>> {
+    select_sized(ui, id, vec2(width, 44.0 * scale(ui)), shown, options)
+}
+
+/// `select`, también con su alto.
+pub(super) fn select_sized<R>(ui: &mut egui::Ui, id: &str, size: egui::Vec2, shown: &str, options: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<Option<R>> {
     let k = scale(ui);
     field_look(ui, |ui| {
         ui.spacing_mut().icon_width = 12.0 * k;
+        ui.spacing_mut().interact_size.y = size.y;
+        ui.spacing_mut().button_padding.y = 2.0 * k;
         ComboBox::from_id_salt(id)
-            .width(width)
+            .width(size.x)
             .truncate()
             .selected_text(shown)
             .icon(|ui, rect, _, _| {
