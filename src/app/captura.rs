@@ -684,3 +684,29 @@ fn captura_de_la_musica_fuera_del_vod() {
     app.config.stream.stream_to(Destination::Twitch, false);
     assert!(big(&mut stage, &mut app, PAGE, "audio-solo-youtube").iter().all(|(text, _)| !text.contains("VOD")));
 }
+
+/// Varias escenas y Spotify a la vez, con el nombre del micrófono a la vista: todo entra, en el
+/// tamaño de siempre, en la ventana más chica y con la lista abierta.
+#[test]
+fn captura_de_las_escenas_con_la_musica() {
+    let mut stage = Stage::new();
+    let mut app = connected(&stage.ctx);
+    app.config.scenes.extend(["Empezamos pronto", "Solo charlando", "Ahora vuelvo"].map(|name| Scene { name: name.into(), items: Vec::new() }));
+    app.config.add_app_audio("Spotify.exe".into());
+    app.config.app_audio_mut("Spotify.exe").unwrap().channel.live_only = true;
+    app.app_inputs.push(("Spotify.exe".into(), Input::idle(InputKind::Application(7))));
+    app.system = Some(Input::idle(InputKind::SystemExcept(7)));
+    app.mic.as_ref().unwrap().shared.set_device_name(Some("Micrófono (USB Audio Device)".into()));
+    for (size, name) in [(PAGE, "juntas"), (MIN_WINDOW, "juntas-minima"), (vec2(1600.0, 900.0), "juntas-ancha")] {
+        let page = big(&mut stage, &mut app, size, name);
+        let (mic, music, vod) = (find(&page, "Micrófono"), find(&page, "Spotify"), find(&page, "Sin VOD"));
+        assert!(vod.bottom() < size.y && vod.right() < size.x && mic.bottom() < music.top(), "{name}: {vod:?}");
+    }
+    let closed = big_at(&mut stage, &mut app, PAGE, 1.5, "juntas-nitida");
+    let at = find(&closed, "Jugando").center();
+    let button = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    for events in [vec![egui::Event::PointerMoved(at), button(true)], vec![button(false)]] {
+        stage.frame(PAGE, 1.5, events, |ui| app.main_screen(ui));
+    }
+    find(&big_at(&mut stage, &mut app, PAGE, 1.5, "juntas-abierta"), "Ahora vuelvo");
+}
