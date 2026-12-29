@@ -131,8 +131,10 @@ Mostrar en la ventanita la página de chat de cada plataforma no gasta cupo ni l
 - Una **escena** es lo que ve el público en un momento, como «Jugando» o «Charla». Cada una tiene sus propias fuentes.
 - Una **fuente** es cada cosa que se muestra: pantalla, ventana o juego, cámara, imagen, texto y alertas.
   Puede haber varias a la vez, y la de más arriba en la lista tapa a las de abajo.
-- Las escenas y las fuentes se agregan con un + en la pantalla grande. Ahí también se quitan, se renombran las escenas
-  y se ordenan las fuentes.
+- Las escenas y las fuentes se agregan con un + en la pantalla grande. Ahí también se quitan y se ordenan, y se
+  renombran las escenas.
+- La escena que se ve se elige de una lista desplegable, arriba de la transición: entran todas, hasta 32, y cada una
+  muestra su tecla si la tiene.
 
 El código heredado ya permite agregar, quitar y ordenar las dos cosas (`src/app/scene_ui.rs`).
 
