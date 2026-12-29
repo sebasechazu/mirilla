@@ -112,7 +112,7 @@ impl App {
     /// Starts (or starts again) the extra target `target` while live; one that cannot start
     /// (no server or key) is listed with why.
     fn start_extra(&mut self, ctx: &egui::Context, target: &ExtraStreamTarget) {
-        let meta = self.stream_meta();
+        let meta = self.stream_meta(target.service);
         let auto_reconnect = self.config.stream.auto_reconnect;
         let RecState::Active { session, extras, stream: Some(_), .. } = &mut self.rec else { return };
         let mut live = LiveTarget { id: target.id, name: target.label(), client: None, error: None };
@@ -168,7 +168,7 @@ impl App {
             Ok(target) => target,
             Err(e) => return self.set_status(e, None, true),
         };
-        let Some(meta) = self.stream_meta() else { return };
+        let Some(meta) = self.stream_meta(self.config.stream.service) else { return };
         let auto_reconnect = self.config.stream.auto_reconnect;
         let RecState::Active { session, stream: Some(client), .. } = &mut self.rec else { return };
         let (new, sink) = StreamClient::start(target, meta, auto_reconnect, Some(ctx.clone()));

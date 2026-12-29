@@ -140,7 +140,8 @@ pub struct Outputs<M: Muxer> {
     video_format: Option<M::Format>,
     /// Cached H.264 codec header corresponding to `video_format`.
     video_codec_data: Option<Vec<u8>>,
-    /// One per audio track, Track 1 first; only Track 1 is streamed (FLV has one audio track).
+    /// One per audio track, Track 1 first; only Track 1 is streamed (FLV has one audio track),
+    /// with the VOD's audio beside it for Twitch, which is in no file (`vod_audio`).
     audio_formats: Vec<M::Format>,
     /// Last written audio timestamp per track (for preventing backward timestamps after pause/resume).
     last_audio_time: [Option<i64>; crate::audio::TRACKS],
@@ -488,6 +489,11 @@ impl<M: Muxer> Outputs<M> {
                         sink.push_audio(packet.clone());
                     }
                 }
+                Delayed::VodAudio(packet) => {
+                    for (_, sink) in &self.streams {
+                        sink.push_vod_audio(packet.clone());
+                    }
+                }
             }
         }
     }
@@ -656,6 +662,13 @@ impl<M: Muxer> Outputs<M> {
             if let Some(ring) = &mut self.replay {
                 ring.push_audio(track, packet);
             }
+        }
+    }
+
+    /// Encoded audio for the Twitch VOD: only for the streams, in step with Track 1's.
+    pub fn vod_audio(&mut self, packets: Vec<Packet>) {
+        for packet in packets {
+            self.send_to_streams(Delayed::VodAudio(packet));
         }
     }
 
@@ -865,14 +878,16 @@ impl Ring {
 #[derive(Clone, Debug)]
 pub enum Delayed {
     Video(Packet),
-    /// Track 1's audio: the only track streamed.
+    /// Track 1's audio: the one heard live.
     Audio(Packet),
+    /// The audio Twitch keeps for the VOD.
+    VodAudio(Packet),
 }
 
 impl Delayed {
     fn packet(&self) -> &Packet {
         match self {
-            Self::Video(p) | Self::Audio(p) => p,
+            Self::Video(p) | Self::Audio(p) | Self::VodAudio(p) => p,
         }
     }
 }
@@ -942,7 +957,7 @@ impl DelayQueue {
                 _ => return Vec::new(),
             }
         }
-        if matches!(item, Delayed::Audio(_)) && time < self.start {
+        if !matches!(item, Delayed::Video(_)) && time < self.start {
             return Vec::new();
         }
         self.bytes += item.packet().data.len();
@@ -1538,6 +1553,38 @@ mod tests {
         assert_eq!(client.audio_packets(), 30, "one block per frame, from Track 1 alone");
         outputs.take_file().unwrap().finish().unwrap();
         assert_eq!(times(&log.lock().unwrap().1, Stream::Audio(3)).len(), 30, "the recording has all four");
+    }
+
+    #[test]
+    fn the_vod_audio_reaches_twitch_alone_and_no_file() {
+        for delay in [None, Some(1)] {
+            let (twitch, to_twitch) = crate::rtmp::StreamSink::for_test_with(true);
+            let (youtube, to_youtube) = crate::rtmp::StreamSink::for_test();
+            let log = Arc::new(Mutex::new((0, Vec::new())));
+            let mut outputs = Outputs::<Tracks>::default();
+            outputs.set_audio_formats(vec![log.clone(); 1]);
+            outputs.set_stream_delay(delay);
+            outputs.add_stream(0, to_twitch);
+            outputs.add_stream(1, to_youtube);
+            outputs.start_file(PathBuf::from("rec.mp4"));
+            outputs.set_replay(Some(3));
+            let step = TICKS_PER_SECOND / 30;
+            for n in 0..60 {
+                outputs.audio(0, vec![packet(n * step, true)]);
+                outputs.vod_audio(vec![packet(n * step, true)]);
+                outputs.video(packet(n * step, n == 0), || Ok(log.clone()));
+            }
+            let sent = twitch.items();
+            let of = |kind: &str| sent.iter().filter(|(k, _)| *k == kind).map(|(_, t)| *t).collect::<Vec<_>>();
+            assert!(of("audio").len() >= if delay.is_some() { 28 } else { 60 }, "delay {delay:?}: {}", of("audio").len());
+            // A delay lets the last block's two tracks go one by one.
+            assert!(of("audio").len() - of("vod").len() <= 1, "delay {delay:?}: in step");
+            assert!(of("audio").starts_with(&of("vod")), "at the same times");
+            assert!(youtube.items().iter().all(|(kind, _)| *kind != "vod"), "YouTube gets one track");
+            outputs.take_file().unwrap().finish().unwrap();
+            let log = log.lock().unwrap();
+            assert_eq!((log.0, times(&log.1, Stream::Audio(0)).len(), times(&log.1, Stream::Audio(1)).len()), (1, 60, 0), "the recording as always");
+        }
     }
 
     #[test]

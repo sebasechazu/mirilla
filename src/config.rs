@@ -1289,6 +1289,13 @@ impl Config {
             || self.app_audios.iter().any(|a| a.channel.monitor != MonitorMode::Off)
     }
 
+    /// Whether streams need the VOD's own audio: something is to be heard only live, and Twitch,
+    /// the one that takes it, is ticked.
+    pub fn wants_vod_audio(&self) -> bool {
+        self.stream.streams_to(Destination::Twitch)
+            && ((self.system_audio && self.system_channel.live_only) || (self.mic && self.mic_channel.live_only) || self.app_audios.iter().any(|a| a.channel.live_only))
+    }
+
     /// Settings from before scenes: the source, its region and the webcam become the one scene.
     pub fn migrate_to_scenes(&mut self) {
         if self.scenes.is_empty() {

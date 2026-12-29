@@ -8,6 +8,7 @@ use super::settings_ui::{mark, setting, small_button, unit};
 use super::widgets::{check, combo, decimals, drop_menu, drop_menu_above, icon_button_sized, meter, number, pill_button, select, tool_window, volume_slider};
 use super::*;
 use crate::audio::{ChannelSettings, InputShared, MonitorMode, Monitor, TRACKS};
+use crate::config::Destination;
 use crate::dsp::{CompressorConfig, DuckingConfig, EqualizerConfig, SYNC_OFFSET_RANGE};
 
 /// A mixer channel.
@@ -75,6 +76,8 @@ struct Row {
     input: Option<Arc<InputShared>>,
     volume: f32,
     muted: bool,
+    /// Se oye en vivo y no queda en el VOD.
+    live_only: bool,
 }
 
 /// Desktop audio leaves out the applications captured on their own, which it would otherwise
@@ -119,6 +122,18 @@ fn program_name(exe: &str) -> String {
     letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
 }
 
+fn live_only_text() -> &'static str {
+    tr!("No dejarlo en el VOD de Twitch", "Keep it out of the Twitch VOD")
+}
+
+fn live_only_tip(live_only: bool) -> &'static str {
+    if live_only {
+        tr!("Se escucha en vivo, pero no queda en el video que guarda Twitch.", "It is heard live, but does not stay in the video Twitch keeps.")
+    } else {
+        tr!("Se escucha en vivo y queda en el video que guarda Twitch. Un clic lo saca del video.", "It is heard live and stays in the video Twitch keeps. Click to keep it out.")
+    }
+}
+
 /// El volumen en decibeles, como lo da una consola.
 fn volume_text(volume: f32) -> String {
     let gain = channel_gain(volume, false);
@@ -149,6 +164,7 @@ impl App {
     }
 
     fn set_channel_settings(&mut self, id: &ChannelId, settings: ChannelSettings) {
+        let now_apart = self.channel_settings(id).is_some_and(|before| before.live_only != settings.live_only);
         match id {
             ChannelId::Desktop => self.config.system_channel = settings,
             ChannelId::Mic => self.config.mic_channel = settings,
@@ -159,6 +175,10 @@ impl App {
             }
         }
         self.audio_upkeep();
+        // In a session too: what is heard only live has to leave desktop audio for the VOD.
+        if now_apart && self.config.system_audio && self.system.as_ref().is_some_and(|s| s.kind != self.wanted_system_kind()) {
+            self.restart_input(InputKind::System);
+        }
     }
 
     pub(super) fn channel_label(&self, id: &ChannelId) -> String {
@@ -169,9 +189,49 @@ impl App {
         }
     }
 
-    /// The application inputs running, as kinds (for desktop audio's exclusion).
+    /// The application inputs running, as kinds (for desktop audio's exclusion). First the ones to
+    /// keep out of the VOD: desktop audio leaves out one, and would take the others there.
     pub(super) fn app_kinds(&self) -> Vec<InputKind> {
-        self.app_inputs.iter().map(|(_, i)| i.kind).collect()
+        let mut apps: Vec<&(String, Input)> = self.app_inputs.iter().collect();
+        apps.sort_by_key(|(exe, _)| !self.live_only(exe));
+        apps.into_iter().map(|(_, i)| i.kind).collect()
+    }
+
+    /// Whether the application `exe` is to be heard only live, if Twitch keeps a VOD.
+    fn live_only(&self, exe: &str) -> bool {
+        self.config.stream.streams_to(Destination::Twitch) && self.config.app_audios.iter().any(|a| a.channel.live_only && a.exe.eq_ignore_ascii_case(exe))
+    }
+
+    /// What the user has to know for the VOD to come out as asked, if anything.
+    fn vod_note(&self) -> Option<String> {
+        if let Some(name) = self.leaks_into_vod() {
+            return Some(if self.config.system_device.is_some() {
+                tr!(
+                    "{} también se oye en «Juego» y quedaría en el VOD. Clic derecho en «Juego» y elegí «Predeterminado».",
+                    "{} is also heard in 'Game' and would stay in the VOD. Right-click 'Game' and choose 'Default'.",
+                    name
+                )
+            } else {
+                tr!(
+                    "{} también se oye en «Juego» y quedaría en el VOD: Windows deja sacar un solo programa de ahí.",
+                    "{} is also heard in 'Game' and would stay in the VOD: Windows can leave only one program out of it.",
+                    name
+                )
+            });
+        }
+        self.vod_audio_waits().then(|| tr!("Lo del VOD vale desde la próxima transmisión.", "The VOD setting counts from the next stream.").to_owned())
+    }
+
+    /// The first application to keep out of the VOD that desktop audio takes there anyway: it
+    /// records a chosen device, or leaves out another application.
+    fn leaks_into_vod(&self) -> Option<String> {
+        let c = &self.config;
+        if !c.system_audio || c.system_muted || c.system_channel.live_only {
+            return None;
+        }
+        let kind = self.system.as_ref()?.kind;
+        let left_out = |input: &Input| matches!((kind, input.kind), (InputKind::SystemExcept(a), InputKind::Application(b)) if a == b);
+        self.app_inputs.iter().find(|(exe, input)| self.live_only(exe) && !left_out(input)).map(|(exe, _)| program_name(exe))
     }
 
     /// Whether desktop audio has to leave Mirilla's own monitor output out: something is
@@ -284,6 +344,37 @@ impl App {
         self.restart_app_audios();
     }
 
+    /// El menú para sumar el audio de un programa, que abre `button`: el que se eligió.
+    fn programs_menu(&mut self, ui: &egui::Ui, button: &egui::Response) -> Option<String> {
+        if button.clicked() {
+            self.audio_apps = capture::list_audio_apps();
+        }
+        drop_menu_above(ui, button, 260.0, |ui| {
+            let free = |exe: &str| !self.config.app_audios.iter().any(|a| a.exe.eq_ignore_ascii_case(exe));
+            let apps: Vec<_> = self.audio_apps.iter().filter(|app| free(&app.exe)).collect();
+            if apps.is_empty() {
+                ui.label(RichText::new(tr!("No hay otro programa con sonido", "No other program with sound")).color(TEXT_SECONDARY));
+            }
+            let listed = egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                apps.into_iter().find(|app| ui.add(Button::new(program_name(&app.exe)).truncate()).on_hover_text(&app.title).clicked()).map(|app| app.exe.clone())
+            })
+            .inner;
+            // Un programa que todavía no está abierto se elige por su archivo.
+            ui.separator();
+            let other = ui.button(tr!("Otro programa…", "Another program…")).clicked();
+            if other {
+                ui.close();
+            }
+            listed.or_else(|| {
+                other
+                    .then(|| rfd::FileDialog::new().add_filter(tr!("Programas", "Programs"), &["exe"]).pick_file())
+                    .flatten()
+                    .and_then(|path| path.file_name().map(|name| name.to_string_lossy().into_owned()))
+            })
+        })
+        .flatten()
+    }
+
     fn rows(&self) -> Vec<Row> {
         let c = &self.config;
         let mut rows = vec![
@@ -297,6 +388,7 @@ impl App {
                 input: self.system.as_ref().map(|i| i.shared.clone()),
                 volume: c.system_volume,
                 muted: c.system_muted,
+                live_only: c.system_channel.live_only,
             },
             Row {
                 id: ChannelId::Mic,
@@ -308,6 +400,7 @@ impl App {
                 input: self.mic.as_ref().map(|i| i.shared.clone()),
                 volume: c.mic_volume,
                 muted: c.mic_muted,
+                live_only: c.mic_channel.live_only,
             },
         ];
         for app in &c.app_audios {
@@ -322,6 +415,7 @@ impl App {
                 input,
                 volume: app.volume,
                 muted: app.muted,
+                live_only: app.channel.live_only,
                 id,
             });
         }
@@ -340,37 +434,8 @@ impl App {
             let room = self.config.app_audios.len() < crate::config::MAX_APP_AUDIO;
             let tip = if room { tr!("Agregar el audio de un programa", "Add a program's audio") } else { tr!("No entran más programas", "No room for more programs") };
             let add = icon_button_sized(ui, Icon::Plus, true, room, tip, 0.78);
-            if add.clicked() {
-                self.audio_apps = capture::list_audio_apps();
-            }
-            added = drop_menu_above(ui, &add, 260.0, |ui| {
-                let free = |exe: &str| !self.config.app_audios.iter().any(|a| a.exe.eq_ignore_ascii_case(exe));
-                let apps: Vec<_> = self.audio_apps.iter().filter(|app| free(&app.exe)).collect();
-                if apps.is_empty() {
-                    ui.label(RichText::new(tr!("No hay otro programa con sonido", "No other program with sound")).color(TEXT_SECONDARY));
-                }
-                let listed = egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                    apps.into_iter().find(|app| ui.add(Button::new(program_name(&app.exe)).truncate()).on_hover_text(&app.title).clicked()).map(|app| app.exe.clone())
-                })
-                .inner;
-                // Un programa que todavía no está abierto se elige por su archivo.
-                ui.separator();
-                let other = ui.button(tr!("Otro programa…", "Another program…")).clicked();
-                if other {
-                    ui.close();
-                }
-                listed.or_else(|| {
-                    other
-                        .then(|| rfd::FileDialog::new().add_filter(tr!("Programas", "Programs"), &["exe"]).pick_file())
-                        .flatten()
-                        .and_then(|path| path.file_name().map(|name| name.to_string_lossy().into_owned()))
-                })
-            })
-            .flatten();
+            added = self.programs_menu(ui, &add);
         });
-        if let Some(exe) = added {
-            self.add_app_audio(exe);
-        }
         ui.add_space(4.0 * k);
 
         let list_h = (max_height - 40.0 * k).max(60.0 * k);
@@ -379,11 +444,18 @@ impl App {
         let rows = self.rows();
         self.meters.resize(rows.len(), ChannelMeter::default());
         let mut act = None;
+        // Sin Twitch no hay VOD del que sacar nada.
+        let twitch = self.config.stream.streams_to(Destination::Twitch);
+        let mut live_only = None;
         let waiting_to_talk = self.mic_waiting_to_talk();
         let mic_warning = self.telemetry.mic_warning;
         let mut problems = Vec::new();
         egui::ScrollArea::vertical().id_salt("audio list").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0 * k;
+            // Arriba de todo: abajo, con varios canales, quedaría sin verse.
+            if let Some(note) = self.vod_note() {
+                ui.add(egui::Label::new(RichText::new(note).small().color(ACCENT)).wrap());
+            }
             for (i, row) in rows.into_iter().enumerate() {
                 // Waiting for the push-to-talk hotkey: shown and mixed as muted, but the mute button
                 // keeps saying what it was set to.
@@ -414,8 +486,11 @@ impl App {
                         };
                         let button_width = button.map_or(0.0, |text| text_width(ui, text, font) + 32.0 * k);
                         let close = if matches!(row.id, ChannelId::App(_)) { 34.0 * k } else { 0.0 };
-                        let gaps = 8.0 * k * (f32::from(u8::from(button.is_some())) + f32::from(u8::from(close > 0.0)));
-                        let width = (width - button_width - close - gaps).max(40.0 * k);
+                        // La música es lo que más se quiere sacar del VOD: en un programa, a la vista.
+                        let vod = (twitch && close > 0.0).then(|| if row.live_only { tr!("Sin VOD", "No VOD") } else { tr!("Con VOD", "In VOD") });
+                        let vod_width = vod.map_or(0.0, |_| [tr!("Sin VOD", "No VOD"), tr!("Con VOD", "In VOD")].map(|text| text_width(ui, text, bold_font(16.0 * k))).into_iter().fold(0.0, f32::max) + 28.0 * k);
+                        let gaps = 8.0 * k * [button.is_some(), vod.is_some(), close > 0.0].into_iter().filter(|shown| *shown).count() as f32;
+                        let width = (width - button_width - vod_width - close - gaps).max(40.0 * k);
                         let silent = muted || waiting || live.is_none();
                         let at = ui.cursor().min;
                         let changed = ui.add_enabled_ui(live.is_some(), |ui| volume_slider(ui, &mut volume, silent, width, &row.label)).inner;
@@ -429,6 +504,11 @@ impl App {
                             } else if rounded.clicked() {
                                 act = Some((row.id.clone(), Act::Device(row.device.clone(), true)));
                             }
+                        }
+                        if let Some(text) = vod
+                            && pill_button(ui, text, row.live_only, vec2(vod_width, 30.0 * k)).on_hover_text(live_only_tip(row.live_only)).clicked()
+                        {
+                            live_only = Some((row.id.clone(), !row.live_only));
                         }
                         if close > 0.0 && icon_button_sized(ui, Icon::Close, false, true, tr!("Quitar", "Remove"), 0.72).clicked() {
                             act = Some((row.id.clone(), Act::Remove));
@@ -454,6 +534,13 @@ impl App {
                             input.set_gain(channel_gain(volume, muted || waiting));
                         }
                         ui.close();
+                    }
+                    if twitch {
+                        let mut on = row.live_only;
+                        if menu_check(ui, &mut on, live_only_text()).clicked() {
+                            live_only = Some((row.id.clone(), on));
+                            ui.close();
+                        }
                     }
                     if ui.button(tr!("Filtros…", "Filters…")).clicked() {
                         act = Some((row.id.clone(), Act::Filters));
@@ -503,6 +590,12 @@ impl App {
                 }
                 self.set_volume(&row.id, volume, muted);
             }
+            // El «+» solo no dice que sirve para esto: hasta que haya un programa, va con palabras.
+            if self.config.app_audios.is_empty() {
+                let text = RichText::new(tr!("+ Agregar un programa, como Spotify", "+ Add a program, like Spotify")).size(14.5 * k);
+                let add = ui.link(text).on_hover_text(tr!("Su audio va aparte, con su volumen y sus opciones", "Its audio goes apart, with its own volume and options"));
+                added = added.take().or_else(|| self.programs_menu(ui, &add));
+            }
             if matches!(&self.rec, RecState::Active { mixer: Some(mixer), .. } if mixer.limiting()) {
                 problems.push((tr!("El sonido está al límite: bajá algún volumen.", "The sound is at its limit: lower a volume.").to_owned(), RED));
             }
@@ -534,6 +627,14 @@ impl App {
                 ui.add(egui::Label::new(RichText::new(text).small().color(color)).wrap());
             }
         });
+        if let Some(exe) = added {
+            self.add_app_audio(exe);
+        }
+        if let Some((id, on)) = live_only
+            && let Some(settings) = self.channel_settings(&id)
+        {
+            self.set_channel_settings(&id, ChannelSettings { live_only: on, ..settings });
+        }
         match act {
             Some((ChannelId::Desktop, Act::Device(device, enabled))) => {
                 (self.config.system_audio, self.config.system_device) = (enabled, device);
@@ -623,6 +724,9 @@ impl App {
         let input = self.channel_input(id).map(|i| i.shared.clone());
         let f = &mut s.filters;
         ui.push_id(format!("{id:?}"), |ui| {
+            if self.config.stream.streams_to(Destination::Twitch) {
+                mark(ui, &mut s.live_only, live_only_text()).on_hover_text(live_only_tip(true));
+            }
             mark(ui, &mut f.mono, tr!("Mezclar a mono", "Mix to mono"))
                 .on_hover_text(tr!("Para un micrófono de un canal que solo se oye por la izquierda.", "For a one-channel microphone heard only on the left."));
             let gate = mark(ui, &mut f.gate.enabled, tr!("Puerta de ruido", "Noise gate"));
@@ -754,6 +858,36 @@ mod tests {
         assert!(!same_output(Some("headphones"), None, Some("speakers")), "headphones apart: no echo");
         assert!(same_output(Some("usb"), Some("usb"), Some("speakers")));
         assert!(!same_output(None, Some("usb"), Some("speakers")));
+    }
+
+    #[test]
+    fn desktop_audio_leaves_out_first_what_stays_out_of_the_vod() {
+        let mut app = crate::app::tests::test_app();
+        app.config.stream.stream_to(Destination::Twitch, true);
+        app.config.system_audio = true;
+        for (exe, pid) in [("discord.exe", 1), ("spotify.exe", 2), ("vlc.exe", 3)] {
+            app.config.add_app_audio(exe.into());
+            app.app_inputs.push((exe.into(), Input::idle(InputKind::Application(pid))));
+        }
+        assert_eq!(app.wanted_system_kind(), InputKind::SystemExcept(1), "nothing marked: the first");
+        assert!(!app.config.wants_vod_audio());
+        app.config.app_audio_mut("spotify.exe").unwrap().channel.live_only = true;
+        assert!(app.config.wants_vod_audio());
+        assert_eq!(app.wanted_system_kind(), InputKind::SystemExcept(2), "the music, not to reach the VOD through desktop audio");
+        app.system = Some(Input::idle(InputKind::SystemExcept(2)));
+        assert_eq!(app.leaks_into_vod(), None);
+        // A second one marked: Windows leaves only one out, and that is said.
+        app.config.app_audio_mut("vlc.exe").unwrap().channel.live_only = true;
+        assert_eq!(app.leaks_into_vod().as_deref(), Some("Vlc"));
+        app.config.system_muted = true;
+        assert_eq!(app.leaks_into_vod(), None, "desktop audio muted: nothing goes through it");
+        app.config.system_muted = false;
+        // A chosen output device is recorded whole.
+        app.system = Some(Input::idle(InputKind::System));
+        assert_eq!(app.leaks_into_vod().as_deref(), Some("Spotify"));
+        // Only YouTube: there is no such VOD.
+        app.config.stream.stream_to(Destination::Twitch, false);
+        assert!(!app.config.wants_vod_audio() && app.leaks_into_vod().is_none());
     }
 
     #[test]

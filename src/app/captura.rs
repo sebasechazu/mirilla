@@ -590,3 +590,32 @@ fn captura_de_la_ventanita() {
     (state.asking_to_end, state.chat_open, view.streaming) = (false, true, false);
     bar(&mut stage, &mut state, &view, "ventanita-solo-grabar-abajo");
 }
+
+/// Spotify aparte, sin que quede en el VOD: el botón en su renglón y la casilla en sus filtros.
+#[test]
+fn captura_de_la_musica_fuera_del_vod() {
+    let mut stage = Stage::new();
+    let mut app = connected(&stage.ctx);
+    let before = big(&mut stage, &mut app, PAGE, "audio-sin-programas");
+    find(&before, "+ Agregar un programa, como Spotify");
+    app.config.add_app_audio("Spotify.exe".into());
+    app.app_inputs.push(("Spotify.exe".into(), Input::idle(InputKind::Application(7))));
+    app.system = Some(Input::idle(InputKind::SystemExcept(7)));
+    find(&big(&mut stage, &mut app, PAGE, "audio-con-vod"), "Con VOD");
+    app.config.app_audio_mut("Spotify.exe").unwrap().channel.live_only = true;
+    let page = big(&mut stage, &mut app, PAGE, "audio-vod");
+    let (name, option) = (find(&page, "Spotify"), find(&page, "Sin VOD"));
+    assert!((option.center().y - name.center().y).abs() < 3.0 && option.right() < PAGE.x, "en su renglón: {option:?}");
+    big_at(&mut stage, &mut app, PAGE, 1.5, "audio-vod-nitida");
+    // Con lo que se graba de la PC elegido a mano, Spotify entra por ahí: se avisa.
+    app.system = Some(Input::idle(InputKind::System));
+    app.config.system_device = Some("parlantes".into());
+    let warned = big(&mut stage, &mut app, PAGE, "audio-vod-aviso");
+    assert!(warned.iter().any(|(text, _)| text.contains("quedaría en el VOD")), "{warned:?}");
+    app.audio_filters = Some(ChannelId::App("Spotify.exe".into()));
+    find(&big(&mut stage, &mut app, PAGE, "audio-vod-filtros"), "No dejarlo en el VOD de Twitch");
+    // Sin Twitch no hay VOD.
+    app.audio_filters = None;
+    app.config.stream.stream_to(Destination::Twitch, false);
+    assert!(big(&mut stage, &mut app, PAGE, "audio-solo-youtube").iter().all(|(text, _)| !text.contains("VOD")));
+}

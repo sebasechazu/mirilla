@@ -133,6 +133,7 @@ fn selftest(args: &[String]) -> Result<(), String> {
                 resolution,
                 audio: true,
                 audio_tracks: tracks,
+                vod_audio: false,
                 bitrate_override: None,
                 cbr: false,
                 keyframe_secs: 2,
