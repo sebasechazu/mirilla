@@ -11,7 +11,7 @@
 use super::icons::{Icon, paint_icon};
 use super::main_ui::{labelled, title_row};
 use super::settings_ui::small_button;
-use super::widgets::{check, combo, decimals, drop_menu, field_look, icon_button_sized, select, select_sized, slider, submenu, text_field, text_field_sized, tool_window};
+use super::widgets::{check, combo, decimals, drop_menu, field_look, icon_button_sized, select_sized, slider, submenu, text_field, text_field_sized, tool_window};
 use super::*;
 use crate::capture::CanvasSetup;
 use crate::overlay::{OverlayCache, TEXT_FILE_POLL};
