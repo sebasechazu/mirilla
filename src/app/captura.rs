@@ -463,9 +463,11 @@ fn captura_de_la_lista_de_escenas() {
     };
     let closed = big(&mut stage, &mut app, PAGE, "escenas-cerrada");
     assert!(!closed.iter().any(|(text, _)| text == names[4]), "cerrada muestra solo la que se ve");
-    // La lista y la transición empiezan a la misma altura del renglón, y entran en su tarjeta.
-    let (scene, fade) = (find(&closed, "Jugando"), find(&closed, "Fundido 250 ms"));
-    assert!((scene.left() - fade.left()).abs() < 1.0 && fade.bottom() + 8.0 < find(&closed, "Fuentes").top(), "{scene:?} {fade:?}");
+    // La lista y la transición quedan alineadas (cada letra empieza a dibujarse un poco antes o
+    // después), y entran en su tarjeta.
+    let (scene, fade, sources) = (find(&closed, "Jugando"), find(&closed, "Fundido 250 ms"), find(&closed, "Fuentes"));
+    assert!((scene.left() - fade.left()).abs() < 3.0, "{scene:?} {fade:?}");
+    assert!(fade.bottom() + 20.0 < sources.top(), "{fade:?} {sources:?}");
     click(&mut stage, &mut app, scene.center());
     let open = big(&mut stage, &mut app, PAGE, "escenas-abierta");
     for name in names.into_iter().chain(["Charla", "Ctrl+Shift+3"]) {
