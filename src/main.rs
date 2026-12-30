@@ -3,6 +3,7 @@
 mod i18n;
 
 mod app;
+mod art;
 mod audio;
 mod camera;
 mod capture;

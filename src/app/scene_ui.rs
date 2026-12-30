@@ -247,7 +247,8 @@ impl App {
         let all: HashSet<u64> = config.scenes.iter().flat_map(|s| &s.items).map(|i| i.id).collect();
         ui.overlays.retain(&all);
         let overlays = &mut ui.overlays;
-        scene.composition(canvas, |item| overlays.bitmap(item, canvas.1, alert_ref, &chat_lines))
+        let height = scene.overlay_height(canvas);
+        scene.composition(canvas, |item| overlays.bitmap(item, height, alert_ref, &chat_lines))
     }
 
     /// Tells the session what to draw when the scene changed (an item moved, a text file changed…).
@@ -393,7 +394,20 @@ impl App {
                 }
             }
             None if room => {
-                let id = scene.add(&mut ids, LayerKind::Webcam(crate::scene::webcam_item(&camera, Default::default())), Transform::default());
+                let art = scene.art();
+                let mut webcam = crate::scene::webcam_item(&camera, Default::default());
+                // En una escena hecha va en el hueco de su imagen.
+                if let Some(place) = art.and_then(crate::art::SceneArt::camera_place) {
+                    webcam.place = place;
+                }
+                let id = scene.add(&mut ids, LayerKind::Webcam(webcam), Transform::default());
+                // Debajo del marco de la de juego.
+                if art == Some(crate::art::SceneArt::Gameplay)
+                    && let Some(frame) = scene.items.iter().position(|i| matches!(i.kind, LayerKind::Image(_)))
+                {
+                    let item = scene.items.pop().expect("just added");
+                    scene.items.insert(frame, item);
+                }
                 scene.apply_canvas(mode, layout);
                 self.scene_ui.selected = Some(id);
             }
@@ -581,12 +595,14 @@ impl App {
     fn add_scene(&mut self, ctx: &egui::Context, preset: Preset) {
         let current = self.config.scene().clone();
         let mut ids = IdSource::after(&self.config.scenes);
-        let capture = current.capture().and_then(|i| i.kind.capture()).cloned();
+        // La que se ve ahora o, si no captura nada, la de cualquier otra escena.
+        let capture = current.capture().or_else(|| self.config.scenes.iter().find_map(Scene::capture)).and_then(|i| i.kind.capture()).cloned();
         let mut scene = Scene::preset(preset, capture.as_ref(), current.webcam(), &mut ids);
         scene.name = unique_name(&self.config.scenes, &scene.name);
         scene.apply_canvas(self.config.canvas, self.config.vertical_layout);
         self.sync_legacy_into_scene();
         self.config.scenes.push(scene);
+        crate::art::ensure_files(&mut self.config.scenes);
         self.switch_scene(ctx, self.config.scenes.len() - 1);
     }
 
@@ -936,7 +952,7 @@ impl App {
             Some(Pick::Image) => rfd::FileDialog::new()
                 .add_filter(tr!("Imágenes (PNG, JPG, WebP, BMP)", "Images (PNG, JPG, WebP, BMP)"), crate::overlay::IMAGE_EXTENSIONS)
                 .pick_file()
-                .and_then(|path| self.add_item(LayerKind::Image(ImageItem { path }), Transform::at(0.05, 0.05, 0.3, 0.3))),
+                .and_then(|path| self.add_item(LayerKind::Image(ImageItem { path, art: None }), Transform::at(0.05, 0.05, 0.3, 0.3))),
             Some(Pick::Text) => {
                 let text = TextItem { source: TextSource::Static(tr!("Texto", "Text").to_owned()), ..TextItem::default() };
                 self.add_item(LayerKind::Text(text), Transform::at(0.05, 0.05, 0.3, 0.1))
@@ -991,6 +1007,8 @@ impl App {
         composition
             .layers
             .iter()
+            // El fondo de una franja no es una fuente.
+            .filter(|l| l.item != 0)
             .filter_map(|l| {
                 let texture = match &l.content {
                     Content::Capture => capture_size,
@@ -1173,7 +1191,7 @@ impl App {
                                 if ui.button(tr!("Examinar", "Browse")).clicked()
                                     && let Some(path) = rfd::FileDialog::new().add_filter(tr!("Imágenes (PNG, JPG, WebP, BMP)", "Images (PNG, JPG, WebP, BMP)"), crate::overlay::IMAGE_EXTENSIONS).pick_file()
                                 {
-                                    i.path = path;
+                                    (i.path, i.art) = (path, None);
                                 }
                             });
                             ui.end_row();
@@ -1259,7 +1277,9 @@ impl App {
         // Every layer drawn, bottom to top: its item, where it is, and where on the screen.
         let layers: Vec<(u64, RectF, Rect)> = self.layer_rects(size).into_iter().map(|l| (l.id, l.rect, to_screen(l.rect))).collect();
         let scene = self.config.scene();
-        let unlocked = |id: u64| scene.find(id).is_some_and(|i| !i.locked);
+        // En una franja vertical no se arrastra: se acomoda en horizontal.
+        let banded = scene.band(size).is_some();
+        let unlocked = |id: u64| !banded && scene.find(id).is_some_and(|i| !i.locked);
         let under = |p: egui::Pos2| layers.iter().rev().find(|l| l.2.contains(p)).copied();
         let selected = self.scene_ui.selected.and_then(|id| layers.iter().find(|l| l.0 == id).copied());
         let grabbable = selected.filter(|l| unlocked(l.0));

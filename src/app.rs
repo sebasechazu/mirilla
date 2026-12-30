@@ -628,6 +628,7 @@ impl App {
         // The first scene may have been named before the language was known.
         crate::scene::localize_default_names(&mut app.config.scenes);
         app.load_scene_into_legacy();
+        crate::art::ensure_files(&mut app.config.scenes);
         app.pick_saved_source();
         app.restart_preview(&cc.egui_ctx);
         app.restart_camera(&cc.egui_ctx);
@@ -765,7 +766,11 @@ impl App {
             // (`follow_saved_window`) instead of taking another source.
             None if self.waited_window().is_some() => self.selected = None,
             // A scene without a screen (a "Be right back" one) captures none.
-            None if self.config.source_label.is_none() && !self.config.scenes_migrated && !self.config.scene().items.is_empty() => self.selected = None,
+            // La de juego hecha espera una pantalla: la recibe como una escena vacía.
+            None if self.config.source_label.is_none()
+                && !self.config.scenes_migrated
+                && !self.config.scene().items.is_empty()
+                && self.config.scene().art() != Some(crate::art::SceneArt::Gameplay) => self.selected = None,
             None => {
                 self.selected = self.sources.first().map(|s| s.id);
                 // A region belongs to the source it was drawn on.

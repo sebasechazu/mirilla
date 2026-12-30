@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::art::SceneArt;
 use crate::camera::{self, CameraConfig, Place};
 use crate::config::Region;
 use crate::i18n::tr;
@@ -368,6 +369,9 @@ impl Default for ChromaKey {
 #[serde(default)]
 pub struct ImageItem {
     pub path: PathBuf,
+    /// La imagen de una escena que viene hecha; `None` para una que eligió la persona.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub art: Option<SceneArt>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -531,10 +535,24 @@ pub enum Preset {
     StartingSoon,
     JustChatting,
     Brb,
+    Ending,
 }
 
 impl Preset {
-    pub const ALL: [Self; 5] = [Self::Empty, Self::Gameplay, Self::StartingSoon, Self::JustChatting, Self::Brb];
+    pub const ALL: [Self; 6] = [Self::Empty, Self::StartingSoon, Self::Gameplay, Self::JustChatting, Self::Brb, Self::Ending];
+    /// Las que trae una instalación nueva, en el orden de un directo.
+    pub const BUILT_IN: [Self; 5] = [Self::StartingSoon, Self::Gameplay, Self::JustChatting, Self::Brb, Self::Ending];
+
+    fn art(self) -> Option<SceneArt> {
+        match self {
+            Self::Empty => None,
+            Self::Gameplay => Some(SceneArt::Gameplay),
+            Self::StartingSoon => Some(SceneArt::Starting),
+            Self::JustChatting => Some(SceneArt::Chatting),
+            Self::Brb => Some(SceneArt::Brb),
+            Self::Ending => Some(SceneArt::Ending),
+        }
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -543,6 +561,7 @@ impl Preset {
             Self::StartingSoon => tr!("Empezamos pronto", "Starting Soon"),
             Self::JustChatting => tr!("Solo charlando", "Just Chatting"),
             Self::Brb => tr!("Ahora vuelvo", "BRB"),
+            Self::Ending => tr!("Terminamos", "Ending"),
         }
     }
 }
@@ -551,33 +570,55 @@ impl Scene {
     /// A preset, with the screen `capture` (and the `webcam`) it shows, if any.
     pub fn preset(preset: Preset, capture: Option<&CaptureItem>, webcam: Option<&WebcamItem>, ids: &mut IdSource) -> Self {
         let mut scene = Self { name: preset.label().to_owned(), items: Vec::new() };
-        let big_text = |text: &str| TextItem { source: TextSource::Static(text.to_owned()), font_size: 120.0, align: TextAlign::Center, ..TextItem::default() };
-        match preset {
-            Preset::Empty => {}
-            Preset::Gameplay => {
-                if let Some(c) = capture {
-                    scene.add(ids, LayerKind::Display(c.clone()), Transform::default());
-                }
-                if let Some(w) = webcam {
-                    scene.add(ids, LayerKind::Webcam(w.clone()), Transform::default());
-                }
+        let Some(art) = preset.art() else { return scene };
+        let webcam = webcam.zip(art.camera_place()).map(|(webcam, place)| WebcamItem { place, fill: None, ..webcam.clone() });
+        let picture = LayerKind::Image(ImageItem { path: art.path(), art: Some(art) });
+        // De atrás para adelante. En Juego la imagen es un marco que va arriba de todo.
+        if preset == Preset::Gameplay {
+            if let Some(c) = capture {
+                scene.add(ids, LayerKind::Display(c.clone()), Transform::default());
             }
-            Preset::StartingSoon => {
-                scene.add(ids, LayerKind::Text(big_text(tr!("Empezamos pronto…", "Starting soon…"))), Transform::at(0.2, 0.42, 0.6, 0.16));
+            if let Some(w) = webcam {
+                scene.add(ids, LayerKind::Webcam(w), Transform::default());
             }
-            Preset::JustChatting => {
-                if let Some(w) = webcam {
-                    let mut big = w.clone();
-                    big.place = Place { x: 0.5, y: 0.5, width: 0.8 };
-                    big.fill = None;
-                    scene.add(ids, LayerKind::Webcam(big), Transform::default());
-                }
+            scene.add(ids, picture, Transform::default());
+        } else {
+            scene.add(ids, picture, Transform::default());
+            if let Some(w) = webcam {
+                scene.add(ids, LayerKind::Webcam(w), Transform::default());
             }
-            Preset::Brb => {
-                scene.add(ids, LayerKind::Text(big_text(tr!("Ahora vuelvo", "Be right back"))), Transform::at(0.2, 0.42, 0.6, 0.16));
+            if preset == Preset::JustChatting {
+                scene.add(ids, LayerKind::Chat, Transform::at(1248.0 / 1920.0, 96.0 / 1080.0, 576.0 / 1920.0, 888.0 / 1080.0));
+            }
+            for (text, transform) in art.texts() {
+                scene.add(ids, LayerKind::Text(text), transform);
             }
         }
+        // La imagen queda fija, para que arrastrar mueva la cámara o el texto.
+        if let Some(item) = scene.items.iter_mut().find(|i| matches!(i.kind, LayerKind::Image(_))) {
+            item.locked = true;
+        }
         scene
+    }
+
+    /// La imagen hecha de la escena, si tiene una a la vista.
+    pub fn art(&self) -> Option<SceneArt> {
+        self.items.iter().filter(|i| i.visible).find_map(|i| match &i.kind {
+            LayerKind::Image(image) => image.art,
+            _ => None,
+        })
+    }
+
+    /// Cuánto del alto de un lienzo vertical ocupa la escena cuando va entera en una franja: las
+    /// que vienen hechas tienen imagen 16:9. La de juego se acomoda como cualquier otra.
+    pub fn band(&self, (w, h): (u32, u32)) -> Option<f32> {
+        let framed = self.art().is_some_and(|art| art != SceneArt::Gameplay);
+        (framed && h > w).then_some((w as f32 * 9.0 / 16.0) / h as f32)
+    }
+
+    /// El alto para el que se dibujan los textos y las tarjetas en un lienzo de `canvas`.
+    pub fn overlay_height(&self, canvas: (u32, u32)) -> u32 {
+        self.band(canvas).map_or(canvas.1, |share| (share * canvas.1 as f32).round() as u32)
     }
 
     /// Adds an item on top; its id.
@@ -671,7 +712,9 @@ impl Scene {
     /// The scene drawn on a `canvas`, layer by layer; `bitmap` gives the picture of an image or
     /// text item (none yet: left out).
     pub fn composition(&self, canvas: (u32, u32), mut bitmap: impl FnMut(&SceneItem) -> Option<Arc<Bitmap>>) -> Composition {
-        let scale = canvas.1 as f32 / REFERENCE_HEIGHT;
+        let scale = self.overlay_height(canvas) as f32 / REFERENCE_HEIGHT;
+        let band = self.band(canvas);
+        let vertical = canvas.1 > canvas.0;
         let capture_id = self.capture().map(|i| i.id);
         let webcam_id = self.items.iter().find(|i| matches!(i.kind, LayerKind::Webcam(_))).map(|i| i.id);
         let mut layers = Vec::new();
@@ -695,6 +738,10 @@ impl Scene {
                 opaque: true,
                 webcam: None,
             };
+            // El marco de Juego no sirve en vertical: la cámara va en otro lugar.
+            if vertical && matches!(&item.kind, LayerKind::Image(i) if i.art == Some(SceneArt::Gameplay)) {
+                continue;
+            }
             let layer = match &item.kind {
                 LayerKind::Display(c) | LayerKind::Window(c) if Some(item.id) == capture_id => {
                     // A window filling the canvas is not blown up past its size: its text would
@@ -706,7 +753,8 @@ impl Scene {
                 }
                 LayerKind::Webcam(w) if Some(item.id) == webcam_id => {
                     let s = &w.style;
-                    let frame = match w.fill {
+                    // En una franja manda su lugar en la escena, no el diseño vertical.
+                    let frame = match w.fill.filter(|_| band.is_none()) {
                         Some(fill) => Frame::Box { rect: fill, fit: Fit::Fill, upscale: true },
                         None => Frame::Webcam(w.place),
                     };
@@ -736,6 +784,9 @@ impl Scene {
                 _ => continue,
             };
             layers.push(layer);
+        }
+        if let Some(share) = band {
+            into_band(&mut layers, canvas, share);
         }
         Composition { canvas, layers }
     }
@@ -838,6 +889,50 @@ pub struct RectF {
 pub struct Placed {
     pub dst: RectF,
     pub uv: [f32; 4],
+}
+
+/// El mismo cuadro siempre: otro cada vez haría creer que la escena cambió.
+static VIOLET: std::sync::LazyLock<Arc<Bitmap>> = std::sync::LazyLock::new(|| Arc::new(Bitmap::new(2, 2, [0x21, 0x16, 0x50, 255].repeat(4))));
+
+/// Pone las capas, pensadas para 16:9, en una franja al medio de un lienzo vertical, sobre fondo
+/// violeta.
+fn into_band(layers: &mut Vec<DrawLayer>, canvas: (u32, u32), share: f32) {
+    let top = (1.0 - share) / 2.0;
+    let band = (canvas.0, (share * canvas.1 as f32).round() as u32);
+    let moved = |rect: Transform| Transform { y: top + rect.y * share, h: rect.h * share, ..rect };
+    for layer in layers.iter_mut() {
+        layer.frame = match layer.frame {
+            Frame::Box { rect, fit, upscale } => Frame::Box { rect: moved(rect), fit, upscale },
+            Frame::At { x, y } => Frame::At { x, y: top + y * share },
+            Frame::Webcam(place) => {
+                let (x, y, w, h) = camera::overlay_rect(band, (16, 9), place);
+                let (bw, bh) = (band.0 as f32, band.1 as f32);
+                let rect = Transform { x: x as f32 / bw, y: y as f32 / bh, w: w as f32 / bw, h: h as f32 / bh, ..Transform::default() };
+                Frame::Box { rect: moved(rect), fit: Fit::Fill, upscale: true }
+            }
+        };
+    }
+    let Some(first) = layers.first() else { return };
+    let background = DrawLayer {
+        // Ninguna fuente tiene el 0: no se puede elegir.
+        item: 0,
+        content: Content::Bitmap(VIOLET.clone()),
+        frame: Frame::Box { rect: Transform::default(), fit: Fit::Stretch, upscale: true },
+        crop: Crop::default(),
+        opacity: 1.0,
+        flip_h: false,
+        radius: 0.0,
+        circle: false,
+        border: 0.0,
+        region: None,
+        chroma: None,
+        blur_fill: false,
+        stretch_16_9: false,
+        opaque: true,
+        webcam: None,
+        ..first.clone()
+    };
+    layers.insert(0, background);
 }
 
 /// Where a `content`-sized picture goes in `bounds`, and the part of it shown there (shares).
@@ -1320,9 +1415,18 @@ mod tests {
         let mut ids = IdSource(0);
         let capture = CaptureItem { label: "Display 1".into(), ..CaptureItem::default() };
         let gameplay = Scene::preset(Preset::Gameplay, Some(&capture), Some(&WebcamItem::default()), &mut ids);
-        assert_eq!(gameplay.items.len(), 2);
+        assert_eq!(gameplay.items.len(), 3);
         let brb = Scene::preset(Preset::Brb, Some(&capture), None, &mut ids);
-        assert!(matches!(brb.items[0].kind, LayerKind::Text(_)) && brb.capture().is_none());
+        assert!(matches!(brb.items[0].kind, LayerKind::Image(_)) && brb.capture().is_none());
+        assert_eq!((brb.items.len(), brb.art()), (3, Some(SceneArt::Brb)), "picture, title and line");
+        // En vertical, la escena entera va en una franja; la de juego pierde el marco.
+        let tall = (1080, 1920);
+        assert_eq!((brb.overlay_height(tall), brb.overlay_height((1920, 1080))), (608, 1080));
+        assert_eq!(brb.composition(tall, |_| None).layers.len(), 0, "nothing to draw without pictures");
+        let drawn = brb.composition(tall, |_| Some(Arc::new(Bitmap::solid(4, 4, [1, 2, 3, 255]))));
+        assert_eq!((drawn.layers.len(), drawn.layers[0].item), (4, 0), "the violet background goes first");
+        let frame_on_tall = gameplay.composition(tall, |_| Some(Arc::new(Bitmap::solid(4, 4, [1, 2, 3, 255]))));
+        assert!(frame_on_tall.layers.iter().all(|l| !matches!(l.content, Content::Bitmap(_))));
         assert_eq!(TransitionKind::default().duration(), Some(std::time::Duration::from_millis(250)));
         assert_eq!(TransitionKind::Cut.duration(), None);
         assert_eq!(TransitionKind::Fade { duration_ms: 0 }.duration(), Some(std::time::Duration::from_millis(50)));

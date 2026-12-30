@@ -1162,6 +1162,10 @@ impl Config {
     pub fn first_run() -> Self {
         let mut config = Self::default();
         config.system_channel.filters.ducking.enabled = true;
+        // Las cinco escenas hechas, parada en la de juego.
+        let mut ids = crate::scene::IdSource::after(&config.scenes);
+        config.scenes = crate::scene::Preset::BUILT_IN.map(|preset| Scene::preset(preset, None, None, &mut ids)).into();
+        config.active_scene = 1;
         config
     }
 
