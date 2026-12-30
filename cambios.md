@@ -17,7 +17,8 @@ Estados: **decidido** y **por definir**.
 | 30/12/2026 | Que cada audio que se agregue ya venga con «Bajar cuando hablo» prendido, y que cada uno lo pueda cambiar o apagar. [Detalle](#el-volumen-que-baja-al-hablar) | Decidido |
 | 30/12/2026 | Cinco escenas que ya vienen con su imagen: Empezamos pronto, Juego, Solo charlando, Ahora vuelvo y Terminamos. [Detalle](#las-cinco-escenas) | Decidido |
 | 30/12/2026 | Cambiar la estética y la imagen de marca de Mirilla a algo retro gamer de 32 bits: ícono nuevo, sin el ojo, y otros colores. Reemplaza lo elegido el 24/12/2026. [Detalle](#la-estética-nueva) | Decidido |
-| 30/12/2026 | El estilo exacto, el personaje o símbolo y los colores de esa estética | Por definir |
+| 30/12/2026 | La mascota de Mirilla: un robotito pixelado con cabeza de cámara. [Detalle](#la-estética-nueva) | Decidido |
+| 30/12/2026 | El dibujo final del robotito y los colores de la estética nueva | Por definir |
 | 30/12/2026 | Las imágenes de las cinco escenas. Las primeras muestras quedaron descartadas; se rehacen con la estética nueva, acá o afuera | Por definir |
 | 30/12/2026 | Poder elegir 1440p a 60 fps en la pantalla grande, solo para grabar y sin cambiar la calidad del vivo. [Detalle](#grabar-en-2k) | Decidido |
 
@@ -42,7 +43,10 @@ Mirado en el código de la 0.1.5, sin programar nada. Lo que dice **propuesta** 
 ### La estética nueva
 
 - **Decidido:** retro gamer de 32 bits, sin el ojo y con otros colores.
-- **Por definir:** el estilo exacto, el personaje o símbolo y los colores.
+- **La mascota, decidida:** un robotito pixelado. Su cabeza es una cámara.
+- **Propuesta:** que su luz roja se prenda al grabar, que tenga una pose para cada una de las cinco escenas y que su cara sea el
+  ícono de Mirilla.
+- **Por definir:** el dibujo final y los colores.
 - **Qué alcanza:** el ícono del programa y de la bandeja, los colores y botones (`src/app/theme.rs`, `src/app/icons.rs`), el
   instalador, el plugin de Stream Deck, el sitio, la maqueta, las capturas, el README y [DESIGN.md](DESIGN.md).
 - **Hasta que se elija:** todo eso queda como está.
