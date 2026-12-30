@@ -4,6 +4,7 @@
 use crate::config::{EncoderPreference, Quality, Resolution, VideoCodec};
 
 pub use crate::platform::capture::{Session, list_audio_apps, list_sources};
+pub use crate::platform::programs::Programs;
 pub use crate::platform::capture::default_canvas;
 pub use crate::platform::capture::window_open;
 
@@ -33,7 +34,6 @@ pub struct Source {
 /// An application whose audio can be captured on its own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AudioApp {
-    pub pid: u32,
     /// Executable name, e.g. "Spotify.exe": what the settings remember.
     pub exe: String,
     pub title: String,

@@ -1169,6 +1169,17 @@ mod tests {
     }
 
     #[test]
+    fn game_and_mic_reach_both_mixes_and_the_music_only_the_live_one() {
+        // System not among the inputs: nothing else is heard in either.
+        let game = input_of(InputKind::Application(1), &[0.25; 4], 1.0, ChannelSettings::default());
+        let mic = input_of(InputKind::Microphone, &[0.125; 4], 1.0, ChannelSettings::default());
+        let music = input_of(InputKind::Application(2), &[0.5; 4], 1.0, ChannelSettings { live_only: true, ..ChannelSettings::default() });
+        let mut state = MixState::new(3, vec![0, VOD_TRACK], false);
+        mix_block(&[mic, game, music], 4, &mut state);
+        assert_eq!((state.outs[0][0], state.outs[1][0]), (0.875, 0.375), "live, VOD");
+    }
+
+    #[test]
     fn single_track_mode_mixes_channels_even_if_track_1_is_unchecked() {
         let channel = input_of(InputKind::Application(3), &[0.4; 4], 1.0, routed(0b1000, MonitorMode::Off));
         let mut state = MixState::new(1, vec![0], false);

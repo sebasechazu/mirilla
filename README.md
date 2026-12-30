@@ -53,7 +53,7 @@ después **Ejecutar de todas formas**.
 - **Graba** en MP4 con H.264, HEVC o AV1, hasta 120 fps. Si se corta la luz, al volver a abrirla repara la última grabación.
 - **Repetición instantánea:** guarda los últimos segundos de lo que acaba de pasar.
 - **Escenas y fuentes:** pantalla, ventana o juego, cámara (con fondo verde), imágenes, texto, alertas de Twitch y **chat en pantalla** nativo (sin navegador).
-- **Audio:** la PC, el micrófono y hasta 8 programas por separado, con reducción de ruido,
+- **Audio:** el juego, el micrófono, todo el sistema y hasta 8 programas por separado, cada uno con su volumen, reducción de ruido,
   ecualizador, compresor y varias pistas.
 - **Música sin VOD:** elegís qué se escucha en el vivo y no queda en el video que guarda Twitch, por ejemplo Spotify.
 - **Chat de Twitch y YouTube** en la ventanita, sin abrir un navegador: con el chat cerrado, los mensajes nuevos asoman en un aviso compacto de 1 línea y (si lo activás) un sonido suave que no sale en el video. En Twitch también trae alertas.

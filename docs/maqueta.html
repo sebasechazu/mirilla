@@ -64,6 +64,9 @@ select{font:inherit;font-size:16px;min-height:44px;flex:1;min-width:0;padding:8p
 #fuentes{position:relative;max-height:268px;overflow-y:auto;padding:2px;margin:0}
 .fuente{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fuente svg{width:18px;height:18px;margin-right:8px;vertical-align:-3px;fill:none;stroke:var(--suave);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.audio-lista .fila[hidden],.audio-lista .primera[hidden]{display:none}.audio-lista .fila input[type=range]{flex:1;min-width:0}.audio-lista .fuente{flex:0 0 132px}
+.pastilla{flex:none;border-radius:999px;border-color:#2e6068;min-width:100px}.pastilla[aria-pressed=true]{border-color:var(--sol)}
+#propiedades{width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px)}#propiedades[open]{display:flex;flex-direction:column}#propiedades>.titulo{margin:0;padding:8px 8px 8px 18px;border-bottom:1px solid #2f5a60;flex:none}#propiedades h2{font-size:18px;margin:0}#propiedades-hoja{padding:12px 18px 16px;overflow-y:auto}#propiedades-hoja .de-donde{color:var(--suave);font-size:15px;margin:2px 0 8px}#propiedades-hoja h3{margin:8px 0 2px}#filtros .solo-aparte{display:none}
 .primera{width:100%;min-height:96px;border:2px dashed #4f7d7f;border-radius:12px;color:var(--suave)}
 .con-menu{position:relative}
 .menu{position:absolute;z-index:2;top:46px;left:0;width:min(260px,100%);padding:6px;background:#14363b;border:1px solid var(--sol);border-radius:14px;box-shadow:0 8px 24px #0008}
@@ -195,16 +198,18 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   .tarjeta-fuentes #fuentes .fuente span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .tarjeta-fuentes #fuentes label{min-height:34px;padding:0 2px;gap:0}
   .tarjeta-fuentes #fuentes input[type=checkbox]{width:18px;height:18px;cursor:pointer}
-  .tarjeta-audio{flex:0 0 auto;max-height:34%;min-height:0}
-  .audio-lista{overflow-y:auto;overflow-x:hidden;min-height:0;padding-right:2px;scrollbar-width:thin;scrollbar-color:#2d5d64 transparent}
-  .audio-lista #mic{min-height:30px;padding:2px 12px;font-size:13px;border-radius:999px;border-color:#2e6068}
-  .audio-lista .vod{min-height:30px;min-width:82px;padding:2px 10px;font-size:13px;border-radius:999px;border-color:#2e6068}
-  .audio-lista .vod[aria-pressed=true]{border-color:var(--sol)}
-  .audio-lista #s-agregar{min-height:30px;padding:2px 0;border:0;background:none;color:var(--sol);font-size:14px;text-align:left}
-  .audio-lista #s-agregar:hover{text-decoration:underline}
-  .audio-lista .fila+.fila{margin-top:2px}
+  .tarjeta-audio{flex:0 0 auto;height:34%;max-height:216px;min-height:0}
+  .tarjeta-audio .audio-lista{flex:1 1 0;min-height:0;max-height:none;overflow-y:auto;overflow-x:hidden;background:#081c20;border:1px solid #1c4147;border-radius:10px;scrollbar-width:thin;scrollbar-color:#2d5d64 transparent}
+  .audio-lista .fila{min-height:40px;padding:0 8px 0 4px;gap:8px;border-bottom:1px solid #123136;transition:background .12s}
+  .audio-lista .fila.elegida{background:#163b41;box-shadow:inset 3px 0 0 var(--sol)}
+  .audio-lista .fila:hover:not(.elegida){background:#0f2e33}
+  .audio-lista .fuente{display:flex;align-items:center;gap:8px;flex:0 0 112px;min-height:34px;padding:2px 0 2px 8px;border:0;border-radius:6px;background:transparent!important;font-size:15px;color:var(--tinta)}
+  .audio-lista .fuente[aria-pressed=true]{font-weight:600}
+  .audio-lista .fuente svg{width:16px;height:16px;margin:0;flex:none}
+  .audio-lista .fuente[aria-pressed=true] svg{stroke:var(--sol)}
+  .audio-lista .fila>.pastilla{min-height:28px;width:100px;padding:2px 0;font-size:14px}
   .tarjeta .menu{top:38px;z-index:10}
-  .tarjeta-audio .menu{top:auto;bottom:38px;left:auto;right:0}
+  .tarjeta-audio .menu{top:auto;bottom:38px}
   h2{font-size:27px}
 }
 </style>
@@ -319,14 +324,12 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
             </section>
             <section class="tarjeta tarjeta-audio">
               <div class="con-menu">
-                <div class="titulo"><h3>Audio</h3><span class="hueco"></span><button type="button" class="icono mas" id="s-mas" aria-label="Agregar el audio de un programa" title="Agregar el audio de un programa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
-                <div class="menu" id="menu-audio" role="menu" aria-label="Agregar el audio de un programa" hidden></div>
+                <div class="titulo"><h3>Audio</h3><button type="button" class="icono mas" id="s-mas" aria-label="Agregar un audio" title="Agregar un audio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><span class="hueco"></span><button type="button" class="icono" id="s-abrir" aria-label="Propiedades del audio" title="Propiedades del audio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg></button><button type="button" class="icono" id="s-quitar" aria-label="Quitar el audio" title="Quitar el audio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>
+                <div class="menu" id="menu-audio" role="menu" aria-label="Agregar un audio" hidden></div>
               </div>
-              <div class="audio-lista">
-                <div class="fila"><span><label for="v-juego">Juego</label></span><input type="range" id="v-juego" value="65"></div>
-                <div class="fila"><span><label for="v-mic">Micrófono</label></span><input type="range" id="v-mic" value="80"><button type="button" id="mic" aria-pressed="false">Silenciar</button></div>
-                <div id="programas"></div>
-                <button type="button" id="s-agregar">+ Agregar un programa, como Spotify</button>
+              <div class="audio-lista" id="audios">
+                <div class="fila" data-id="mic"><button type="button" class="fuente"></button><input type="range" id="v-mic" value="80" aria-label="Volumen de Micrófono"><button type="button" class="pastilla" id="mic" aria-pressed="false">Silenciar</button></div>
+                <button type="button" class="primera" id="s-primera" hidden>Agregar un audio</button>
               </div>
             </section>
           </div>
@@ -398,6 +401,10 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   <div class="titulo"><h2 id="categorias-titulo">Categoría de Twitch</h2><span class="hueco"></span><button type="button" class="icono" id="categorias-cerrar" aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <input type="text" id="categorias-buscar" placeholder="Escribí el juego" aria-label="Escribí el juego" autocomplete="off">
   <div id="categorias-lista"></div>
+</dialog>
+<dialog id="propiedades" aria-labelledby="propiedades-titulo">
+  <div class="titulo"><h2 id="propiedades-titulo"></h2><span class="hueco"></span><button type="button" class="icono" id="propiedades-cerrar" aria-label="Cerrar" title="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="propiedades-hoja"></div>
 </dialog>
 <dialog id="pregunta" aria-labelledby="pregunta-texto"><p id="pregunta-texto"></p><div class="accion"><button type="button" id="pregunta-no">Cancelar</button><button type="button" class="empezar" id="pregunta-si"></button></div></dialog>
 
@@ -1194,7 +1201,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
   const panelDeCanal = (canal, nombre) => {
     const k = "f-" + canal + "-", p = nuevo("div", { hidden: true }), vod = marca(k + "vod", "No dejarlo en el VOD de Twitch");
     vod.addEventListener("change", dibujarVod);
-    p.append(vod, marca(k + "mono", "Mezclar a mono"));
+    p.append(vod, nuevo("h3", { textContent: "Filtros", className: "solo-aparte" }), marca(k + "mono", "Mezclar a mono"));
     for (const [id, titulo, numeros] of FILTROS) {
       if (id === "bajar" && canal === "mic") continue;
       const m = marca(k + id, titulo), b = nuevo("div", { hidden: true, className: "filtro" });
@@ -1209,10 +1216,10 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     canales.set(canal, { nombre, panel: p });
     return p;
   };
-  // El botón de cada programa y la casilla de sus filtros son lo mismo. Sin Twitch no hay VOD.
+  // El botón de cada audio y la casilla de sus propiedades son lo mismo. Sin Twitch no hay VOD.
   const dibujarVod = () => {
     for (const id of canales.keys()) {
-      const b = $("vod-" + id), casilla = $("f-" + id + "-vod");
+      const b = $("vod-" + id), casilla = canales.get(id).panel.querySelector("input");
       casilla.closest("label").hidden = !$("d-Twitch").checked;
       if (!b) continue;
       b.hidden = !$("d-Twitch").checked;
@@ -1220,17 +1227,16 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       b.setAttribute("aria-pressed", String(casilla.checked));
       b.title = casilla.checked ? "Se escucha en vivo, pero no queda en el video que guarda Twitch" : "Se escucha en vivo y queda en el video que guarda Twitch";
     }
-    $("s-agregar").hidden = $("programas").childElementCount > 0;
   };
   const verCanal = () => {
     const l = $("a-canal"), antes = l.value;
     l.replaceChildren(...[...canales].map(([id, c]) => nuevo("option", { value: id, textContent: c.nombre })));
-    l.value = canales.has(antes) ? antes : "pc";
+    l.value = canales.has(antes) ? antes : canales.keys().next().value;
     for (const [id, c] of canales) c.panel.hidden = id !== l.value;
   };
   const filtros = () => {
-    const c = nuevo("div", { id: "filtros" }); c.append(panelDeCanal("pc", "Audio de la PC"), panelDeCanal("mic", "Micrófono"));
-    return [nuevo("h3", { textContent: "Filtros" }), elegir("a-canal", "Canal", ["Audio de la PC"]), c];
+    const c = nuevo("div", { id: "filtros" }); c.append(panelDeCanal("mic", "Micrófono"));
+    return [nuevo("h3", { textContent: "Filtros" }), elegir("a-canal", "Canal", ["Micrófono"]), c];
   };
 
   // Las teclas de fábrica. Las tres primeras escenas llevan su número, por el lugar que ocupan.
@@ -1299,7 +1305,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
       dividir(),
     ]],
     ["Audio", () => [
-      elegir("a-pc", "Audio de la PC", ["Predeterminado", "Parlantes", "Auriculares", "Desactivado"]),
+      elegir("a-pc", "Sistema", ["Predeterminado", "Parlantes", "Auriculares", "Desactivado"]),
       elegir("a-mic", "Micrófono", ["Predeterminado", "Micrófono USB", "Micrófono de la cámara", "Desactivado"]),
       marca("a-ruido", "Quitar el ruido del micrófono"),
     ], () => [
@@ -1406,23 +1412,83 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     dibujarAtajos(); a.boton.focus();
   }, true);
 
-  // Audio de un solo programa: suma su volumen, y su canal en los filtros.
-  const PROGRAMAS = ["Discord", "Spotify", "Navegador", "Steam"];
+  // Los audios: el juego capturado, el micrófono, el sistema y cada programa. Dos clics abren de dónde sale.
+  const PROGRAMAS = ["Spotify", "Discord", "Navegador", "Steam"];
   const canalDe = nombre => nombre.toLowerCase();
-  const agregarPrograma = nombre => {
-    const id = canalDe(nombre), r = nuevo("div", { className: "fila" }), e = nuevo("span"), q = nuevo("button", { type: "button", className: "icono", textContent: "✕" });
-    e.append(nuevo("label", { textContent: nombre, htmlFor: "v-" + id }));
-    q.setAttribute("aria-label", "Quitar " + nombre); q.title = "Quitar";
-    q.addEventListener("click", () => { r.remove(); canales.get(id).panel.remove(); canales.delete(id); verCanal(); dibujarVod(); permitir("s-mas", true); $("s-mas").focus(); });
-    const vod = nuevo("button", { type: "button", className: "vod", id: "vod-" + id });
-    vod.setAttribute("aria-label", "Sacar del VOD de Twitch: " + nombre);
-    vod.addEventListener("click", () => { const c = $("f-" + id + "-vod"); c.checked = !c.checked; dibujarVod(); });
-    r.append(e, nuevo("input", { type: "range", id: "v-" + id, value: 70 }), vod, q);
-    $("programas").append(r); $("filtros").append(panelDeCanal(id, nombre)); verCanal(); dibujarVod();
-    permitir("s-mas", PROGRAMAS.some(p => !canales.has(canalDe(p))));
+  const AUDIOS = { juego: "Juego", mic: "Micrófono", sistema: "Sistema", ...Object.fromEntries(PROGRAMAS.map(p => [canalDe(p), p])) };
+  const ICONOS_AUDIO = {
+    juego: ICONOS_FUENTE.juego,
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+    sistema: '<path d="M4 9.5h4L13 5v14l-5-4.5H4zM16 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12"/>',
+    programa: '<path d="M9.5 17.5v-12L19 4v11.5"/><circle cx="7" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>',
   };
-  const abrirProgramas = menuDe("s-mas", "menu-audio", () => PROGRAMAS.filter(p => !canales.has(canalDe(p))).map(p => [p, p]), agregarPrograma);
-  $("s-agregar").addEventListener("click", abrirProgramas);
+  const DE_DONDE = { juego: "Solo veloren.exe", mic: "Micrófono USB", sistema: "Todo lo que suena en la PC" };
+  const filaDe = id => $("audios").querySelector(`[data-id="${id}"]`);
+  let audioElegido = null;
+  const dibujarAudios = () => {
+    if (!canales.has(audioElegido)) audioElegido = null;
+    for (const fila of $("audios").querySelectorAll(".fila")) {
+      const suya = fila.dataset.id === audioElegido;
+      fila.hidden = !canales.has(fila.dataset.id);
+      fila.classList.toggle("elegida", suya); fila.querySelector(".fuente").setAttribute("aria-pressed", String(suya));
+    }
+    $("s-primera").hidden = canales.size > 0;
+    permitir("s-abrir", !!audioElegido); permitir("s-quitar", !!audioElegido);
+    permitir("s-mas", Object.keys(AUDIOS).some(id => !canales.has(id)));
+    if (canales.size) verCanal();
+    dibujarVod();
+  };
+  const elegirAudio = id => { audioElegido = id; dibujarAudios(); };
+  const vestirAudio = fila => {
+    const id = fila.dataset.id, b = fila.querySelector(".fuente");
+    b.type = "button"; b.title = AUDIOS[id];
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONOS_AUDIO[id] || ICONOS_AUDIO.programa}</svg><span></span>`;
+    b.querySelector("span").textContent = AUDIOS[id];
+    b.addEventListener("click", () => elegirAudio(id));
+    fila.addEventListener("dblclick", e => { if (!e.target.closest("input,.pastilla")) { elegirAudio(id); abrirAudio(); } });
+  };
+  const agregarAudio = (id, sinVod = false) => {
+    if (!canales.has(id)) $("filtros").append(panelDeCanal(id, AUDIOS[id]));
+    if (!filaDe(id)) {
+      const fila = nuevo("div", { className: "fila" }), v = nuevo("input", { type: "range", id: "v-" + id, value: 70 }), vod = nuevo("button", { type: "button", className: "pastilla", id: "vod-" + id });
+      fila.dataset.id = id; v.setAttribute("aria-label", "Volumen de " + AUDIOS[id]);
+      vod.addEventListener("click", () => { const c = canales.get(id).panel.querySelector("input"); c.checked = !c.checked; dibujarVod(); });
+      fila.append(nuevo("button", { className: "fuente" }), v, vod); vestirAudio(fila);
+      $("audios").append(fila);
+    }
+    canales.get(id).panel.querySelector("input").checked = sinVod;
+    elegirAudio(id); asomar($("audios"), filaDe(id));
+  };
+  const quitarAudio = () => {
+    if (!puede("s-quitar")) return;
+    canales.get(audioElegido).panel.remove(); canales.delete(audioElegido);
+    if (audioElegido !== "mic") filaDe(audioElegido).remove();
+    dibujarAudios();
+  };
+  // El panel del canal es uno solo: se muda a la ventana y vuelve a los Ajustes al cerrarla.
+  const abrirAudio = () => {
+    if (!puede("s-abrir")) return;
+    const id = audioElegido, { panel } = canales.get(id), programa = PROGRAMAS.includes(AUDIOS[id]);
+    const lista = id === "mic" ? ["Predeterminado", "Micrófono USB", "Micrófono de la cámara"] : id === "sistema" ? ["Predeterminado", "Parlantes", "Auriculares"] : [...(programa ? [] : ["El juego capturado"]), ...PROGRAMAS.filter(p => p === AUDIOS[id] || !canales.has(canalDe(p)))];
+    const cual = elegir("p-origen", id === "mic" || id === "sistema" ? "Dispositivo" : "Programa", lista, programa ? lista.indexOf(AUDIOS[id]) : 0);
+    $("propiedades-titulo").textContent = "Propiedades: " + AUDIOS[id];
+    $("propiedades-hoja").replaceChildren(cual, nuevo("p", { className: "de-donde", textContent: DE_DONDE[id] || `Solo ${id}.exe` }), panel);
+    panel.hidden = false;
+    if (id !== "mic" && id !== "sistema") $("p-origen").addEventListener("change", e => {
+      const otro = canalDe(e.target.value), sinVod = panel.querySelector("input").checked;
+      if (!AUDIOS[otro]) return;
+      quitarAudio(); agregarAudio(otro, sinVod); abrirAudio();
+    });
+    if (!$("propiedades").open) $("propiedades").showModal();
+  };
+  $("propiedades").addEventListener("close", () => { if (canales.has(audioElegido)) $("filtros").append(canales.get(audioElegido).panel); dibujarAudios(); });
+  $("propiedades-cerrar").addEventListener("click", () => $("propiedades").close());
+  vestirAudio(filaDe("mic"));
+  const abrirAudios = menuDe("s-mas", "menu-audio", () => Object.entries(AUDIOS).filter(([id]) => !canales.has(id)).map(([id, nombre]) => [id, id === "juego" ? "Juego · Veloren" : nombre]), id => agregarAudio(id));
+  $("s-primera").addEventListener("click", abrirAudios);
+  $("s-abrir").addEventListener("click", abrirAudio);
+  $("s-quitar").addEventListener("click", quitarAudio);
+  agregarAudio("juego"); agregarAudio("spotify", true); elegirAudio(null);
   $("d-Twitch").addEventListener("change", dibujarVod);
 
   let alAceptar = null;

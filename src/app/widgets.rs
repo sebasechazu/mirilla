@@ -136,7 +136,9 @@ pub(super) fn check(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Respo
     // Un texto que no entra sigue en otra línea en lugar de cortarse.
     let galley = ui.painter().layout(text.to_owned(), font, TEXT, if text_width(ui, text, egui::TextStyle::Body.resolve(ui.style())) > room { room } else { f32::INFINITY });
     let gap = if text.is_empty() { 0.0 } else { 8.0 * k };
-    let (rect, mut response) = ui.allocate_exact_size(vec2(22.0 * k + gap + galley.size().x, (44.0 * k).max(galley.size().y)), Sense::click());
+    // En el renglón de una lista, no más alto que él.
+    let height = if text.is_empty() { (44.0 * k).min(ui.max_rect().height()) } else { (44.0 * k).max(galley.size().y) };
+    let (rect, mut response) = ui.allocate_exact_size(vec2(22.0 * k + gap + galley.size().x, height), Sense::click());
     if response.clicked() {
         *on = !*on;
         response.mark_changed();
@@ -156,6 +158,9 @@ pub(super) fn check(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Respo
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, *on, text));
     response
 }
+
+/// El alto de un renglón de las listas de Fuentes y de Audio.
+pub(super) const LIST_ROW: f32 = 40.0;
 
 /// Los colores de un campo o una lista, para lo que se dibuje adentro de `add`.
 pub(super) fn field_look<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {

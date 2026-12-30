@@ -11,7 +11,7 @@
 use super::icons::{Icon, paint_icon};
 use super::main_ui::{labelled, title_row};
 use super::settings_ui::small_button;
-use super::widgets::{check, combo, decimals, drop_menu, field_look, icon_button_sized, select_sized, slider, submenu, text_field, text_field_sized, tool_window};
+use super::widgets::{LIST_ROW, check, combo, decimals, drop_menu, field_look, icon_button_sized, select_sized, slider, submenu, text_field, text_field_sized, tool_window};
 use super::*;
 use crate::capture::CanvasSetup;
 use crate::overlay::{OverlayCache, TEXT_FILE_POLL};
@@ -736,7 +736,7 @@ impl App {
             LayerKind::Webcam(_) => self.camera.as_ref().and_then(|c| c.shared.error.lock().unwrap().clone()).map(|e| tr!("Error de la cámara: {}", "Camera error: {}", e)),
             _ => self.scene_ui.overlays.error(item.id).map(|e| tr!("No se pudo cargar: {}", "Could not load: {}", e)),
         };
-        let row_h = 36.0 * k;
+        let row_h = LIST_ROW * k;
         let full_rect = ui.available_rect_before_wrap();
         let row_rect = Rect::from_min_size(full_rect.min, vec2(full_rect.width(), row_h));
         let row = ui
@@ -1476,7 +1476,7 @@ fn item_size(item: &SceneItem) -> Option<f32> {
 }
 
 /// El lugar vacío de las fuentes: un botón ancho de borde cortado.
-fn dashed_button(ui: &mut egui::Ui, text: &str, height: f32) -> egui::Response {
+pub(super) fn dashed_button(ui: &mut egui::Ui, text: &str, height: f32) -> egui::Response {
     let k = scale(ui);
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
     let rect = crisp(rect).shrink(1.0);

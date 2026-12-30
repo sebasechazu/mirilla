@@ -43,6 +43,7 @@ use crate::rtmp::{StreamClient, StreamConnectionState, StreamMeta, parse_rtmp_ur
 use crate::tray::{Tray, TrayCommand, TrayState};
 use crate::update::{self, Release};
 use audio_ui::{ChannelId, ChannelMeter};
+use crate::capture::Programs;
 use scene_ui::{SCENE_HOTKEY_IDS, SceneUi};
 use stream_ui::{LiveTarget, StreamUi};
 use overlay_ui::{BarView, OverlayAction, OverlayMode, OverlayState, PrepareGeometry, Shape, Signs};
@@ -264,6 +265,8 @@ enum Confirm {
     StreamConflict(StreamConflict),
 }
 
+/// How often the programs captured on their own are looked for.
+const APP_AUDIO_CHECK: Duration = Duration::from_secs(2);
 /// Peaks of Mic/Aux above this (-30 dBFS), before its gain, are taken for speech.
 const TALK_PEAK: f32 = 0.0316;
 /// Speech for this long while muted shows the warning...
@@ -345,8 +348,9 @@ pub struct App {
     /// Windows' default output device, to tell whether monitoring plays where desktop audio
     /// records (refreshed with the devices).
     default_output: Option<String>,
-    /// The channel whose Audio Filters window is open.
-    audio_filters: Option<ChannelId>,
+    /// The channel whose properties are open, and the one chosen in the list.
+    audio_window: Option<ChannelId>,
+    audio_selected: Option<ChannelId>,
     audio_apps: Vec<capture::AudioApp>,
     cameras: Vec<CameraDevice>,
     camera: Option<Camera>,
@@ -498,7 +502,8 @@ impl App {
             app_inputs: Vec::new(),
             monitor: None,
             default_output: None,
-            audio_filters: None,
+            audio_window: None,
+            audio_selected: None,
             audio_apps: Vec::new(),
             cameras: Vec::new(),
             camera: None,
@@ -841,14 +846,35 @@ impl App {
         }
     }
 
+    /// The executable of the game (or window) captured in the scene shown or, when that one has
+    /// none, in another: its sound goes on while a scene without it is shown.
+    fn game_exe(&self) -> Option<String> {
+        let scenes = std::iter::once(self.config.scene()).chain(&self.config.scenes);
+        let windows = scenes.flat_map(|scene| &scene.items).filter_map(|item| match &item.kind {
+            crate::scene::LayerKind::Window(c) => window_app(&c.label),
+            _ => None,
+        });
+        windows.into_iter().find(|exe| !shared_host(exe)).map(str::to_owned)
+    }
+
+    /// The executable an application's channel captures now; none for the game when no scene
+    /// captures one, or when it has a channel of its own.
+    fn app_exe(&self, key: &str) -> Option<String> {
+        if key != crate::config::GAME_AUDIO {
+            return Some(key.to_owned());
+        }
+        self.game_exe().filter(|exe| !self.config.app_audios.iter().any(|a| a.exe.eq_ignore_ascii_case(exe)))
+    }
+
     /// Captures each configured application that is running now (each its own channel); one
     /// already captured from the same process keeps going.
     fn start_app_audios(&mut self) {
-        let running = capture::list_audio_apps();
+        let running = Programs::now();
         let mut old = std::mem::take(&mut self.app_inputs);
         for app in self.config.app_audios.clone() {
-            let Some(process) = running.iter().find(|a| a.exe.eq_ignore_ascii_case(&app.exe)) else { continue };
-            let kind = InputKind::Application(process.pid);
+            let captured = captured_process(&old, &app.exe);
+            let Some(pid) = self.app_exe(&app.exe).and_then(|exe| running.find(&exe, captured)) else { continue };
+            let kind = InputKind::Application(pid);
             let kept = old.iter().position(|(exe, input)| exe.eq_ignore_ascii_case(&app.exe) && input.kind == kind && input.shared.error().is_none());
             let input = match kept {
                 Some(i) => old.remove(i).1,
@@ -869,14 +895,11 @@ impl App {
         if self.config.app_audios.is_empty() {
             return;
         }
-        let running = capture::list_audio_apps();
+        let running = Programs::now();
         let stale = self.config.app_audios.iter().any(|app| {
-            let pid = running.iter().find(|a| a.exe.eq_ignore_ascii_case(&app.exe)).map(|a| a.pid);
+            let captured = captured_process(&self.app_inputs, &app.exe);
+            let pid = self.app_exe(&app.exe).and_then(|exe| running.find(&exe, captured));
             let input = self.app_inputs.iter().find(|(e, _)| e.eq_ignore_ascii_case(&app.exe)).map(|(_, i)| i);
-            let captured = input.and_then(|i| match i.kind {
-                InputKind::Application(pid) => Some(pid),
-                _ => None,
-            });
             app_audio_stale(captured, pid, retry_failed && input.is_some_and(|i| i.shared.error().is_some()))
         });
         if stale {
@@ -1098,8 +1121,7 @@ impl App {
     fn waited_window(&self) -> Option<String> {
         let label = self.config.scene().capture().and_then(|i| i.kind.capture())?.label.as_str();
         let app = window_app(label)?;
-        let shared = ["ApplicationFrameHost.exe", "explorer.exe"].iter().any(|host| app.eq_ignore_ascii_case(host));
-        (!shared).then(|| label.to_owned())
+        (!shared_host(app)).then(|| label.to_owned())
     }
 
     /// A window the scene expects is not open: every 2 s the windows are listed again, and when
@@ -2089,13 +2111,14 @@ impl App {
         if self.window_gone.is_some_and(|(_, next)| Instant::now() >= next) && self.preview.is_none() {
             self.restart_preview(ctx);
         }
-        // Un programa elegido sin estar abierto se empieza a capturar cuando se abre.
-        if self.app_audio_checked.elapsed() >= Duration::from_secs(5) {
+        // Un programa elegido sin estar abierto se empieza a capturar cuando se abre. Seguido: hasta
+        // entonces suena por el sistema, y de ahí iría al VOD.
+        if self.app_audio_checked.elapsed() >= APP_AUDIO_CHECK {
             self.app_audio_checked = Instant::now();
             self.follow_app_audios(false);
         }
         if !self.config.app_audios.is_empty() {
-            ctx.request_repaint_after(Duration::from_secs(5));
+            ctx.request_repaint_after(APP_AUDIO_CHECK);
         }
         self.follow_saved_window(ctx);
         self.sync_legacy_into_scene();
@@ -3506,7 +3529,7 @@ impl eframe::App for App {
         };
         ctx.request_repaint_after(interval);
         // The gate's light and the compressor's reduction move with the sound.
-        if self.audio_filters.is_some() && !hidden {
+        if self.audio_window.is_some() && !hidden {
             ctx.request_repaint_after(Duration::from_millis(66));
         }
     }
@@ -3552,7 +3575,7 @@ impl eframe::App for App {
         self.update_texture(&ctx);
         self.main_screen(ui);
         self.properties_window(&ctx);
-        self.audio_filters_window(&ctx);
+        self.channel_window(&ctx);
         self.stats_window(&ctx);
         self.category_window(&ctx);
         self.diag_window(&ctx, frame);
@@ -3728,6 +3751,19 @@ fn saved_source<'a>(sources: &'a [Source], label: &str) -> Option<&'a Source> {
 /// The executable at the end of a window's name ("title — app.exe"); the title may contain " — ".
 fn window_app(label: &str) -> Option<&str> {
     label.rsplit_once(" — ").map(|(_, app)| app).filter(|app| !app.is_empty())
+}
+
+/// A process that has the windows of many programs: its name does not say which one.
+fn shared_host(app: &str) -> bool {
+    ["ApplicationFrameHost.exe", "explorer.exe"].iter().any(|host| app.eq_ignore_ascii_case(host))
+}
+
+/// The process `inputs` captures for the application `key`.
+fn captured_process(inputs: &[(String, Input)], key: &str) -> Option<u32> {
+    inputs.iter().find(|(e, _)| e.eq_ignore_ascii_case(key)).and_then(|(_, i)| match i.kind {
+        InputKind::Application(pid) => Some(pid),
+        _ => None,
+    })
 }
 
 /// `id` if it is one of `devices`.
@@ -3948,7 +3984,8 @@ mod tests {
             app_inputs: Vec::new(),
             monitor: None,
             default_output: None,
-            audio_filters: None,
+            audio_window: None,
+            audio_selected: None,
             audio_apps: Vec::new(),
             cameras: Vec::new(),
             camera: None,
