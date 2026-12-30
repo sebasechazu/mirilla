@@ -19,6 +19,8 @@ Estados: **decidido** y **por definir**.
 | 30/12/2026 | Cambiar la estética y la imagen de marca de Mirilla a algo retro gamer de 32 bits: ícono nuevo, sin el ojo, y otros colores. Reemplaza lo elegido el 24/12/2026. [Detalle](#la-estética-nueva) | Decidido |
 | 30/12/2026 | La mascota de Mirilla: Bolita, un robotito pixelado con cabeza de cámara. [Detalle](#la-estética-nueva) | Decidido |
 | 30/12/2026 | Los colores de la estética nueva: violeta, fucsia y celeste, los del boceto de Bolita | Por definir |
+| 30/12/2026 | Poder cambiar los colores de la aplicación: de fábrica, los de la estética nueva, y 3 o 4 combinaciones más para elegir. [Detalle](#los-temas-de-color) | Decidido |
+| 30/12/2026 | Cuáles son esas 3 o 4 combinaciones | Por definir |
 | 30/12/2026 | Las imágenes de las cinco escenas. Las primeras muestras quedaron descartadas; se rehacen con la estética nueva, acá o afuera | Por definir |
 | 30/12/2026 | Poder elegir 1440p a 60 fps en la pantalla grande, solo para grabar y sin cambiar la calidad del vivo. [Detalle](#grabar-en-2k) | Decidido |
 
@@ -51,6 +53,29 @@ Mirado en el código de la 0.1.5, sin programar nada. Lo que dice **propuesta** 
 - **Qué alcanza:** el ícono del programa y de la bandeja, los colores y botones (`src/app/theme.rs`, `src/app/icons.rs`), el
   instalador, el plugin de Stream Deck, el sitio, la maqueta, las capturas, el README y [DESIGN.md](DESIGN.md).
 - **Hasta que se elija:** todo eso queda como está.
+
+### Los temas de color
+
+- **Decidido:** la aplicación viene con los colores de la estética nueva y ofrece 3 o 4 combinaciones más para quien quiera
+  cambiarla.
+- **Por definir:** cuáles son.
+- **Hoy:** hay un solo juego de 35 colores, fijo al compilar (`src/app/theme.rs`). Las pantallas los usan por su nombre en unos
+  260 lugares, casi todos en `src/app`, así que no hay que rehacerlas.
+- **Qué haría falta:**
+  - Juntar los 35 colores en una paleta por tema, y que cada pantalla lea la del tema elegido en lugar de un valor fijo.
+  - Guardar el tema en los ajustes. Quien actualiza sin haber elegido recibe el de fábrica.
+  - Volver a aplicar los colores al cambiarlo. Hoy `apply_theme` corre una sola vez, al abrir, y también carga las letras: hay
+    que separar las dos cosas.
+  - Avisarle a la ventanita que se redibuje, porque lo hace solo si cambia algo.
+  - Pasar a la paleta los colores sueltos: el fondo detrás de los Ajustes (`src/app/settings_ui.rs`).
+- **Se puede sin reiniciar:** sí, por lo que se lee en el código. Falta comprobarlo al programarlo. No hace falta redibujar más
+  que al cambiar de tema, así que no debería gastar más.
+- **Propuesta para elegirlo:** una lista «Colores» en Ajustes › General, con una muestra de cada uno y el cambio a la vista.
+- **Propuesta para lo que no cambia:** el rojo de en vivo, los errores y los colores de Twitch y YouTube quedan iguales en todos,
+  porque significan algo. El ícono, Bolita y el plugin de Stream Deck tampoco cambian: son imágenes.
+- **Por definir:** si las alertas, el chat en pantalla y las cinco escenas siguen al tema. Los ve el público, y sus colores
+  están aparte (`src/overlay.rs`).
+- **Para probar:** que en cada tema se lea bien el texto, y que las capturas de prueba salgan en todos.
 
 ### El volumen que baja al hablar
 
