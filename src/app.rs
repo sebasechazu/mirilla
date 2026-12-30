@@ -43,6 +43,7 @@ use crate::rtmp::{StreamClient, StreamConnectionState, StreamMeta, parse_rtmp_ur
 use crate::tray::{Tray, TrayCommand, TrayState};
 use crate::update::{self, Release};
 use audio_ui::{ChannelId, ChannelMeter};
+use crate::capture::Programs;
 use scene_ui::{SCENE_HOTKEY_IDS, SceneUi};
 use stream_ui::{LiveTarget, StreamUi};
 use overlay_ui::{BarView, OverlayAction, OverlayMode, OverlayState, PrepareGeometry, Shape, Signs};
@@ -237,6 +238,21 @@ struct StreamConflict {
     keyframe_secs: u32,
     /// The session's codec: anything but H.264 cannot be streamed at all.
     codec: VideoCodec,
+    /// It has no audio of its own for the Twitch VOD, and something is to be left out of it.
+    no_vod_audio: bool,
+}
+
+impl StreamConflict {
+    /// What a session with `profile` runs with at `output` size.
+    fn of(profile: &EncodingProfile, output: (u32, u32)) -> Self {
+        Self {
+            video_kbps: profile.video_bitrate(output) / 1000,
+            cbr: profile.cbr,
+            keyframe_secs: profile.keyframe_secs,
+            codec: profile.codec,
+            no_vod_audio: false,
+        }
+    }
 }
 
 /// A question asked before acting on Start / Stop Streaming.
@@ -249,6 +265,8 @@ enum Confirm {
     StreamConflict(StreamConflict),
 }
 
+/// How often the programs captured on their own are looked for.
+const APP_AUDIO_CHECK: Duration = Duration::from_secs(2);
 /// Peaks of Mic/Aux above this (-30 dBFS), before its gain, are taken for speech.
 const TALK_PEAK: f32 = 0.0316;
 /// Speech for this long while muted shows the warning...
@@ -330,8 +348,9 @@ pub struct App {
     /// Windows' default output device, to tell whether monitoring plays where desktop audio
     /// records (refreshed with the devices).
     default_output: Option<String>,
-    /// The channel whose Audio Filters window is open.
-    audio_filters: Option<ChannelId>,
+    /// The channel whose properties are open, and the one chosen in the list.
+    audio_window: Option<ChannelId>,
+    audio_selected: Option<ChannelId>,
     audio_apps: Vec<capture::AudioApp>,
     cameras: Vec<CameraDevice>,
     camera: Option<Camera>,
@@ -483,7 +502,8 @@ impl App {
             app_inputs: Vec::new(),
             monitor: None,
             default_output: None,
-            audio_filters: None,
+            audio_window: None,
+            audio_selected: None,
             audio_apps: Vec::new(),
             cameras: Vec::new(),
             camera: None,
@@ -826,14 +846,35 @@ impl App {
         }
     }
 
+    /// The executable of the game (or window) captured in the scene shown or, when that one has
+    /// none, in another: its sound goes on while a scene without it is shown.
+    fn game_exe(&self) -> Option<String> {
+        let scenes = std::iter::once(self.config.scene()).chain(&self.config.scenes);
+        let windows = scenes.flat_map(|scene| &scene.items).filter_map(|item| match &item.kind {
+            crate::scene::LayerKind::Window(c) => window_app(&c.label),
+            _ => None,
+        });
+        windows.into_iter().find(|exe| !shared_host(exe)).map(str::to_owned)
+    }
+
+    /// The executable an application's channel captures now; none for the game when no scene
+    /// captures one, or when it has a channel of its own.
+    fn app_exe(&self, key: &str) -> Option<String> {
+        if key != crate::config::GAME_AUDIO {
+            return Some(key.to_owned());
+        }
+        self.game_exe().filter(|exe| !self.config.app_audios.iter().any(|a| a.exe.eq_ignore_ascii_case(exe)))
+    }
+
     /// Captures each configured application that is running now (each its own channel); one
     /// already captured from the same process keeps going.
     fn start_app_audios(&mut self) {
-        let running = capture::list_audio_apps();
+        let running = Programs::now();
         let mut old = std::mem::take(&mut self.app_inputs);
         for app in self.config.app_audios.clone() {
-            let Some(process) = running.iter().find(|a| a.exe.eq_ignore_ascii_case(&app.exe)) else { continue };
-            let kind = InputKind::Application(process.pid);
+            let captured = captured_process(&old, &app.exe);
+            let Some(pid) = self.app_exe(&app.exe).and_then(|exe| running.find(&exe, captured)) else { continue };
+            let kind = InputKind::Application(pid);
             let kept = old.iter().position(|(exe, input)| exe.eq_ignore_ascii_case(&app.exe) && input.kind == kind && input.shared.error().is_none());
             let input = match kept {
                 Some(i) => old.remove(i).1,
@@ -854,14 +895,11 @@ impl App {
         if self.config.app_audios.is_empty() {
             return;
         }
-        let running = capture::list_audio_apps();
+        let running = Programs::now();
         let stale = self.config.app_audios.iter().any(|app| {
-            let pid = running.iter().find(|a| a.exe.eq_ignore_ascii_case(&app.exe)).map(|a| a.pid);
+            let captured = captured_process(&self.app_inputs, &app.exe);
+            let pid = self.app_exe(&app.exe).and_then(|exe| running.find(&exe, captured));
             let input = self.app_inputs.iter().find(|(e, _)| e.eq_ignore_ascii_case(&app.exe)).map(|(_, i)| i);
-            let captured = input.and_then(|i| match i.kind {
-                InputKind::Application(pid) => Some(pid),
-                _ => None,
-            });
             app_audio_stale(captured, pid, retry_failed && input.is_some_and(|i| i.shared.error().is_some()))
         });
         if stale {
@@ -1083,8 +1121,7 @@ impl App {
     fn waited_window(&self) -> Option<String> {
         let label = self.config.scene().capture().and_then(|i| i.kind.capture())?.label.as_str();
         let app = window_app(label)?;
-        let shared = ["ApplicationFrameHost.exe", "explorer.exe"].iter().any(|host| app.eq_ignore_ascii_case(host));
-        (!shared).then(|| label.to_owned())
+        (!shared_host(app)).then(|| label.to_owned())
     }
 
     /// A window the scene expects is not open: every 2 s the windows are listed again, and when
@@ -1258,8 +1295,18 @@ impl App {
 
     /// Why a stream must not join the running session as it is, if it must not.
     fn active_stream_conflict(&self) -> Option<StreamConflict> {
-        let RecState::Active { session, encoding, .. } = &self.rec else { return None };
-        stream_conflict(encoding, self.output_size(session), &self.config.stream)
+        let RecState::Active { session, mixer, encoding, .. } = &self.rec else { return None };
+        let output = self.output_size(session);
+        // Started before something was to be left out of the VOD: its audio cannot be added now.
+        let no_vod_audio = mixer.is_some() && self.config.wants_vod_audio() && !encoding.vod_audio;
+        stream_conflict(encoding, output, &self.config.stream).or_else(|| no_vod_audio.then(|| StreamConflict { no_vod_audio, ..StreamConflict::of(encoding, output) }))
+    }
+
+    /// Something was told to stay out of the VOD while live, and this stream has no audio apart
+    /// for it: it counts from the next one.
+    fn vod_audio_waits(&self) -> bool {
+        let RecState::Active { encoding, .. } = &self.rec else { return false };
+        self.streaming_to_twitch() && self.config.wants_vod_audio() && !encoding.vod_audio
     }
 
     /// The size the session encodes at: known once its encoder exists, guessed until then.
@@ -1377,7 +1424,7 @@ impl App {
         if !self.start_session(ctx, true) {
             return;
         }
-        let Some(meta) = self.stream_meta() else { return };
+        let Some(meta) = self.stream_meta(self.config.stream.service) else { return };
         let delay = self.config.stream.delay();
         let RecState::Active { session, stream, .. } = &mut self.rec else { return };
         let (client, sink) = StreamClient::start(target, meta, self.config.stream.auto_reconnect, Some(ctx.clone()));
@@ -1412,8 +1459,8 @@ impl App {
     }
 
     /// What the stream is described with: what the encoder really runs with, which a session
-    /// started for a recording sets.
-    fn stream_meta(&self) -> Option<StreamMeta> {
+    /// started for a recording sets. Only Twitch takes the VOD's audio.
+    fn stream_meta(&self, service: crate::config::StreamService) -> Option<StreamMeta> {
         let RecState::Active { session, encoding, .. } = &self.rec else { return None };
         let (width, height) = self.output_size(session);
         let has_audio = self.system.is_some() || self.mic.is_some() || !self.app_inputs.is_empty();
@@ -1424,6 +1471,7 @@ impl App {
             video_kbps: encoding.video_bitrate((width, height)) / 1000,
             audio_kbps: encoding.audio_bitrate / 1000,
             has_audio,
+            vod_audio: encoding.vod_audio && service == crate::config::StreamService::Twitch,
         })
     }
 
@@ -1575,7 +1623,7 @@ impl App {
         let inputs = self.mixer_inputs();
         // The tracks recorded: Track 1 alone, or each one a channel is sent to.
         let settings: Vec<audio::ChannelSettings> = inputs.iter().map(|i| i.settings()).collect();
-        let tracks = audio::output_tracks(self.config.multi_track_audio, &settings);
+        let mut tracks = audio::output_tracks(self.config.multi_track_audio, &settings);
         // The stream's encoder settings for a stream, and for recordings if asked: a stream can
         // then join the session at any time.
         let stream_settings = for_stream;
@@ -1584,6 +1632,7 @@ impl App {
             resolution: self.config.resolution,
             audio: !inputs.is_empty(),
             audio_tracks: tracks.len().max(1),
+            vod_audio: !inputs.is_empty() && self.config.wants_vod_audio(),
             bitrate_override: recording_bitrate(&self.config, stream_settings),
             cbr: stream_settings && self.config.stream.rate_control == RateControl::Cbr,
             keyframe_secs: if stream_settings { self.config.stream.keyframe_interval_secs } else { 2 },
@@ -1596,6 +1645,9 @@ impl App {
                 adapter: self.config.gpu_adapter,
             },
         };
+        if record.vod_audio {
+            tracks.push(audio::VOD_TRACK);
+        }
         let encoding = EncodingProfile::new(&record, self.config.fps, stream_settings);
         let composition = self.build_composition();
         let opts = SessionOptions {
@@ -2059,13 +2111,14 @@ impl App {
         if self.window_gone.is_some_and(|(_, next)| Instant::now() >= next) && self.preview.is_none() {
             self.restart_preview(ctx);
         }
-        // Un programa elegido sin estar abierto se empieza a capturar cuando se abre.
-        if self.app_audio_checked.elapsed() >= Duration::from_secs(5) {
+        // Un programa elegido sin estar abierto se empieza a capturar cuando se abre. Seguido: hasta
+        // entonces suena por el sistema, y de ahí iría al VOD.
+        if self.app_audio_checked.elapsed() >= APP_AUDIO_CHECK {
             self.app_audio_checked = Instant::now();
             self.follow_app_audios(false);
         }
         if !self.config.app_audios.is_empty() {
-            ctx.request_repaint_after(Duration::from_secs(5));
+            ctx.request_repaint_after(APP_AUDIO_CHECK);
         }
         self.follow_saved_window(ctx);
         self.sync_legacy_into_scene();
@@ -2504,6 +2557,7 @@ impl App {
             adaptive_bitrate: c.adaptive_bitrate,
             high_priority_recording: c.high_priority_recording,
             multi_track_audio: c.multi_track_audio,
+            vod_audio: c.wants_vod_audio(),
             mic_denoise: c.mic_denoise,
             canvas: c.canvas.label().to_owned(),
             preview_fps: c.preview_fps,
@@ -3240,7 +3294,13 @@ impl App {
             Confirm::StopStream => (tr!("¿Terminar la transmisión?", "End the stream?"), None, tr!("Terminar", "End")),
             Confirm::StreamConflict(c) => {
                 let target_kbps = self.config.stream.video_bitrate_kbps;
-                let why = if !c.codec.streamable() {
+                let why = if c.no_vod_audio {
+                    tr!(
+                        "La grabación empezó sin el audio aparte para el VOD de Twitch: el video se empieza de nuevo para sumarlo.",
+                        "The recording started without the Twitch VOD's own audio: the video starts over to add it."
+                    )
+                    .to_owned()
+                } else if !c.codec.streamable() {
                     tr!(
                         "Se está grabando en {}, y las transmisiones van en H.264: el video se empieza de nuevo con los ajustes de la transmisión.",
                         "It is recording in {} and streams go in H.264: the video starts over with the stream's settings.",
@@ -3469,7 +3529,7 @@ impl eframe::App for App {
         };
         ctx.request_repaint_after(interval);
         // The gate's light and the compressor's reduction move with the sound.
-        if self.audio_filters.is_some() && !hidden {
+        if self.audio_window.is_some() && !hidden {
             ctx.request_repaint_after(Duration::from_millis(66));
         }
     }
@@ -3515,7 +3575,7 @@ impl eframe::App for App {
         self.update_texture(&ctx);
         self.main_screen(ui);
         self.properties_window(&ctx);
-        self.audio_filters_window(&ctx);
+        self.channel_window(&ctx);
         self.stats_window(&ctx);
         self.category_window(&ctx);
         self.diag_window(&ctx, frame);
@@ -3693,6 +3753,19 @@ fn window_app(label: &str) -> Option<&str> {
     label.rsplit_once(" — ").map(|(_, app)| app).filter(|app| !app.is_empty())
 }
 
+/// A process that has the windows of many programs: its name does not say which one.
+fn shared_host(app: &str) -> bool {
+    ["ApplicationFrameHost.exe", "explorer.exe"].iter().any(|host| app.eq_ignore_ascii_case(host))
+}
+
+/// The process `inputs` captures for the application `key`.
+fn captured_process(inputs: &[(String, Input)], key: &str) -> Option<u32> {
+    inputs.iter().find(|(e, _)| e.eq_ignore_ascii_case(key)).and_then(|(_, i)| match i.kind {
+        InputKind::Application(pid) => Some(pid),
+        _ => None,
+    })
+}
+
 /// `id` if it is one of `devices`.
 fn connected<'a>(id: &'a Option<String>, devices: &[Device]) -> Option<&'a str> {
     id.as_deref().filter(|id| devices.iter().any(|d| d.id == *id))
@@ -3787,7 +3860,7 @@ fn stream_conflict(profile: &EncodingProfile, output: (u32, u32), stream: &Strea
     let too_high = video_kbps > stream.video_bitrate_kbps + stream.video_bitrate_kbps / 10;
     let not_cbr = stream.rate_control == RateControl::Cbr && !profile.cbr;
     let keyframes_too_far = profile.keyframe_secs > 4;
-    (wrong_codec || too_high || not_cbr || keyframes_too_far).then_some(StreamConflict { video_kbps, cbr: profile.cbr, keyframe_secs: profile.keyframe_secs, codec: profile.codec })
+    (wrong_codec || too_high || not_cbr || keyframes_too_far).then(|| StreamConflict::of(profile, output))
 }
 
 fn rate_label(cbr: bool) -> &'static str {
@@ -3911,7 +3984,8 @@ mod tests {
             app_inputs: Vec::new(),
             monitor: None,
             default_output: None,
-            audio_filters: None,
+            audio_window: None,
+            audio_selected: None,
             audio_apps: Vec::new(),
             cameras: Vec::new(),
             camera: None,
@@ -5150,6 +5224,7 @@ mod tests {
             cbr: stream.is_some_and(|s| s.rate_control == RateControl::Cbr),
             keyframe_secs: stream.map_or(2, |s| s.keyframe_interval_secs),
             audio_bitrate: stream.map_or(192_000, StreamConfig::audio_bitrate_bps),
+            vod_audio: false,
             fps: 60,
             codec: VideoCodec::H264,
             stream_settings: stream.is_some(),
@@ -5162,7 +5237,7 @@ mod tests {
         let hd = (1920, 1080);
         // Started by Start Recording at High quality: VBR at 28 Mbps.
         let conflict = stream_conflict(&profile(Quality::High, None), hd, &stream).expect("28 Mbps VBR must not reach the server");
-        assert_eq!(conflict, StreamConflict { video_kbps: 28_000, cbr: false, keyframe_secs: 2, codec: VideoCodec::H264 });
+        assert_eq!(conflict, StreamConflict { video_kbps: 28_000, cbr: false, keyframe_secs: 2, codec: VideoCodec::H264, no_vod_audio: false });
         // Even at a low bitrate, VBR where the stream asks for CBR.
         assert!(stream_conflict(&profile(Quality::Low, None), (1280, 720), &stream).is_some());
         // A VBR stream setting takes a recording within its bitrate, but not one far above it.

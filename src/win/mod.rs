@@ -9,4 +9,5 @@ pub mod encoder;
 pub mod hotkeys;
 pub mod mf;
 mod picture;
+pub mod programs;
 pub mod sys;

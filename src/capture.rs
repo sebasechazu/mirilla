@@ -4,6 +4,7 @@
 use crate::config::{EncoderPreference, Quality, Resolution, VideoCodec};
 
 pub use crate::platform::capture::{Session, list_audio_apps, list_sources};
+pub use crate::platform::programs::Programs;
 pub use crate::platform::capture::default_canvas;
 pub use crate::platform::capture::window_open;
 
@@ -33,7 +34,6 @@ pub struct Source {
 /// An application whose audio can be captured on its own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AudioApp {
-    pub pid: u32,
     /// Executable name, e.g. "Spotify.exe": what the settings remember.
     pub exe: String,
     pub title: String,
@@ -55,6 +55,8 @@ pub struct RecordConfig {
     pub audio: bool,
     /// Audio tracks recorded (1 to 4).
     pub audio_tracks: usize,
+    /// Also the audio of the Twitch VOD, for the stream alone.
+    pub vod_audio: bool,
     pub bitrate_override: Option<u32>,
     pub cbr: bool,
     pub keyframe_secs: u32,
@@ -79,6 +81,8 @@ pub struct EncodingProfile {
     pub cbr: bool,
     pub keyframe_secs: u32,
     pub audio_bitrate: u32,
+    /// The audio of the Twitch VOD is made too.
+    pub vod_audio: bool,
     pub fps: u32,
     /// The video codec (H.264 whenever a stream may join).
     pub codec: VideoCodec,
@@ -95,6 +99,7 @@ impl EncodingProfile {
             cbr: rec.cbr,
             keyframe_secs: rec.keyframe_secs,
             audio_bitrate: rec.audio_bitrate,
+            vod_audio: rec.audio && rec.vod_audio,
             fps,
             codec: rec.video.codec,
             stream_settings,

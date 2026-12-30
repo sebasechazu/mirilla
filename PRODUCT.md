@@ -131,8 +131,10 @@ Mostrar en la ventanita la página de chat de cada plataforma no gasta cupo ni l
 - Una **escena** es lo que ve el público en un momento, como «Jugando» o «Charla». Cada una tiene sus propias fuentes.
 - Una **fuente** es cada cosa que se muestra: pantalla, ventana o juego, cámara, imagen, texto y alertas.
   Puede haber varias a la vez, y la de más arriba en la lista tapa a las de abajo.
-- Las escenas y las fuentes se agregan con un + en la pantalla grande. Ahí también se quitan, se renombran las escenas
-  y se ordenan las fuentes.
+- Las escenas y las fuentes se agregan con un + en la pantalla grande. Ahí también se quitan y se ordenan, y se
+  renombran las escenas.
+- La escena que se ve se elige de una lista desplegable, arriba de la transición: entran todas, hasta 32, y cada una
+  muestra su tecla si la tiene.
 
 El código heredado ya permite agregar, quitar y ordenar las dos cosas (`src/app/scene_ui.rs`).
 
@@ -172,7 +174,7 @@ la maqueta.
 | General | Idioma, bandeja, notificaciones, preguntar antes de empezar o terminar, grabar también al transmitir, seguir grabando al cortar, buscar versiones nuevas al abrir | – |
 | Transmisión | Twitch y YouTube con su clave, codificador, reconexión | Bitrate de video y de audio, control de tasa, keyframes, retraso |
 | Grabación | Codificador, carpeta, calidad, formato, repetición instantánea | Códec, placa de video, bitrate propio, nombre del archivo, dividir el archivo |
-| Audio | Audio de la PC, micrófono, quitar el ruido | Por dónde escucharse, varias pistas, filtros de cada canal |
+| Audio | Sistema, micrófono, quitar el ruido | Por dónde escucharse, varias pistas, filtros de cada canal |
 | Video | Resolución (nativa, 1440p, 1080p, 936p, 720p, 480p o personalizada) y fps (24, 30, 60 o 120), iguales a la calidad de la pantalla grande | Lienzo, diseño vertical, fps de la vista previa |
 | Atajos | La lista, con la tecla de cada uno | – |
 
@@ -187,10 +189,46 @@ Procesador se ve ahí el aviso de que gasta más.
 ### Lo que se queda del código heredado
 
 - **Resoluciones y fps:** todas las de hoy. Las fijas solo achican; para agrandar está la personalizada.
-- **Audio de un solo programa:** se suma con el + de Audio en la pantalla grande, hasta 8, cada uno con su volumen.
+- **Los audios:** Sistema (todo lo que suena en la PC), micrófono, y hasta 8 programas contando el juego, cada uno con su
+  volumen. Detalle en «La tarjeta de Audio».
+- **Qué no queda en el VOD de Twitch:** cada audio tiene «Con VOD / Sin VOD» en su renglón; el micrófono, en sus propiedades.
+  Detalle en «El audio del VOD».
 - **Filtros de audio por canal:** mezclar a mono, puerta de ruido, ecualizador, compresor, bajar el canal al hablar, desfase,
   escucharlo y pistas. Quitar el ruido sigue siendo solo del micrófono.
 - **Transición entre escenas:** corte, o fundido de 150, 250, 500 o 1000 ms. Se usa también al cambiar en vivo.
+
+### La tarjeta de Audio
+
+Pedido por Sebas el 29/12/2026: que se maneje como en OBS y sea más minimalista.
+
+- Cada renglón es un audio: ícono, nombre, volumen con su medidor y un solo botón. El encabezado es el mismo de Fuentes: + para
+  agregar, lápiz para las propiedades y tacho para quitar. Se puede quitar cualquiera, también Sistema y el micrófono; al volver
+  a agregarlos conservan su volumen y sus filtros.
+- **Doble clic abre las propiedades:** el dispositivo o el programa de donde sale el sonido, para verlo y cambiarlo, y los filtros.
+- **El juego es un audio propio:** el + lo ofrece primero cuando hay una ventana en Fuentes. Sigue a la ventana capturada en la
+  escena activa; si esa escena no tiene ninguna, a la de otra escena, para que no se calle al pasar a una de charla.
+- Los programas se encuentran por su proceso y por tener el sonido abierto en Windows, no por su ventana: minimizados o en la
+  bandeja también aparecen y se siguen escuchando (`src/win/programs.rs`).
+- Para mandar solo el juego y la música, sin el resto de la PC: quitar Sistema, y agregar Juego y Spotify.
+
+### El audio del VOD
+
+Pedido por Sebas el 29/12/2026: que Spotify se escuche en el directo y no quede en el video que guarda Twitch.
+
+- Se manda a Twitch una segunda pista de audio, igual a la del directo pero sin los canales marcados, y Twitch la guarda como
+  el audio del VOD. Es el mismo mecanismo de la [Twitch VOD Track de OBS](https://obsproject.com/kb/twitch-vod-track-guide).
+  En la documentación de Twitch no se encontró el formato: se siguió el que usa OBS (`expect_vod_audio` y `pack_vod_audio` en `src/rtmp.rs`).
+- La pista se arma solo si hay algo marcado y Twitch está tildado. Cuesta un codificador de audio más y la subida de otra
+  pista de audio (160 kbps de fábrica). Sin nada marcado, todo sigue como antes.
+- YouTube recibe el audio del directo, con la música, y la grabación en la PC también la tiene.
+- Lo que se marca durante una transmisión que empezó sin esa pista vale desde la próxima, y se avisa. Si ya la tenía, vale al
+  instante.
+- «Sistema» es todo lo que suena en la PC menos un programa, porque Windows deja sacar uno solo: se saca primero el marcado. Con
+  dos programas aparte, o con una salida elegida a mano en «Sistema», alguno entraría igual por ahí, y se avisa que conviene
+  quitar «Sistema».
+- Un programa que se abre con la transmisión en curso tarda hasta 2 segundos en pasar a su canal; en ese rato suena por
+  «Sistema», si está.
+- **Sin comprobar:** el resultado en un VOD real. Twitch guarda videos solo si están activados en el canal.
 
 ### Lo que se saca, y qué se pierde
 

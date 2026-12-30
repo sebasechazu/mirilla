@@ -47,6 +47,8 @@ pub struct EncoderSettings {
     /// Audio tracks, each with its own AAC encoder: none without audio, one usually, up to four
     /// with multi-track recording.
     pub audio_tracks: usize,
+    /// One more encoder after those, for the audio of the Twitch VOD (`audio::VOD_TRACK`).
+    pub vod_audio: bool,
     pub audio_bitrate: u32,
     /// The codec and the encoder (a stream needs H.264).
     pub video: crate::capture::VideoChoice,
@@ -188,8 +190,10 @@ impl Encoder {
         let encoder_name = h264.name.clone();
         // FLV over RTMP carries H.264 only: an HEVC or AV1 session feeds no stream.
         outputs.lock().unwrap().set_streamable(codec.streamable());
-        let aacs = (0..s.audio_tracks.min(crate::audio::TRACKS)).map(|_| Aac::new(s.audio_bitrate).map_err(|e| e.to_string())).collect::<Result<Vec<_>, _>>()?;
-        let audio_formats = aacs.iter().map(|aac| aac.output_type().map(Com).map_err(|e| e.to_string())).collect::<Result<Vec<_>, _>>()?;
+        let tracks = s.audio_tracks.min(crate::audio::TRACKS);
+        let aacs = (0..tracks + usize::from(s.vod_audio && tracks > 0)).map(|_| Aac::new(s.audio_bitrate).map_err(|e| e.to_string())).collect::<Result<Vec<_>, _>>()?;
+        // The files have the recording's tracks only: the VOD's is for the stream.
+        let audio_formats = aacs[..tracks].iter().map(|aac| aac.output_type().map(Com).map_err(|e| e.to_string())).collect::<Result<Vec<_>, _>>()?;
         outputs.lock().unwrap().set_audio_formats(audio_formats);
         let canvas = create_canvas(device, stage, s.output).map_err(|e| e.to_string())?;
         let inner = Arc::new(Inner {
@@ -244,7 +248,7 @@ impl Encoder {
             let aacs = Com(aacs);
             spawn(&mut threads, "audio-encoder", Box::new({
                 let inner = inner.clone();
-                move || encode_audio(&inner, aacs, audio_rx)
+                move || encode_audio(&inner, aacs, tracks, audio_rx)
             }))?;
         }
 
@@ -266,7 +270,7 @@ impl Encoder {
         self.inner.pending_bitrate.store(bitrate_bps, Ordering::Relaxed);
     }
 
-    /// The mixer's PCM, a block per track (Track 1 first).
+    /// The mixer's PCM, a block per track (Track 1 first, the VOD's last).
     pub fn push_audio(&self, pcm: Vec<Vec<u8>>) {
         if let Some(tx) = &self.audio_tx {
             let _ = tx.try_send(pcm);
@@ -470,14 +474,19 @@ fn encode_video(inner: &Inner, h264: Com<VideoEncoder>) {
 }
 
 /// Encodes the mixer's PCM to AAC, each track with its own encoder, until the encoder is
-/// finished. The tracks of a block are encoded together, so they reach the file in step.
-fn encode_audio(inner: &Inner, aacs: Com<Vec<Aac>>, rx: Receiver<Vec<Vec<u8>>>) {
+/// finished. The tracks of a block are encoded together, so they reach the file in step. One
+/// past the recording's `tracks` is the VOD's.
+fn encode_audio(inner: &Inner, aacs: Com<Vec<Aac>>, tracks: usize, rx: Receiver<Vec<Vec<u8>>>) {
     let mut aacs = aacs.0;
+    let deliver = |track: usize, packets: Vec<media::Packet>| {
+        let mut output = inner.output.lock().unwrap();
+        if track < tracks { output.audio(track, packets) } else { output.vod_audio(packets) }
+    };
     let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     for blocks in rx {
         for (track, (aac, pcm)) in aacs.iter_mut().zip(&blocks).enumerate() {
             match aac.encode(pcm) {
-                Ok(packets) => inner.output.lock().unwrap().audio(track, packets),
+                Ok(packets) => deliver(track, packets),
                 Err(e) => {
                     inner.output.lock().unwrap().record_error(e.to_string());
                 }
@@ -486,7 +495,7 @@ fn encode_audio(inner: &Inner, aacs: Com<Vec<Aac>>, rx: Receiver<Vec<Vec<u8>>>) 
     }
     for (track, aac) in aacs.iter_mut().enumerate() {
         if let Ok(packets) = aac.drain() {
-            inner.output.lock().unwrap().audio(track, packets);
+            deliver(track, packets);
         }
     }
 }

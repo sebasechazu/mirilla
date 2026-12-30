@@ -41,6 +41,8 @@ pub struct ConfigSnapshot {
     pub adaptive_bitrate: bool,
     pub high_priority_recording: bool,
     pub multi_track_audio: bool,
+    /// The Twitch VOD has its own audio.
+    pub vod_audio: bool,
     pub mic_denoise: bool,
     pub canvas: String,
     pub preview_fps: u32,
@@ -315,9 +317,10 @@ impl DiagLog {
             if cfg.adaptive_bitrate { "sí" } else { "no" }
         ));
         out.push_str(&format!(
-            "- **Rendimiento y audio:** prioridad alta: {} · multipista: {} · RNNoise: {} · lienzo: {} · vista previa: {} fps\n",
+            "- **Rendimiento y audio:** prioridad alta: {} · multipista: {} · VOD con audio aparte: {} · RNNoise: {} · lienzo: {} · vista previa: {} fps\n",
             if cfg.high_priority_recording { "sí" } else { "no" },
             if cfg.multi_track_audio { "sí" } else { "no" },
+            if cfg.vod_audio { "sí" } else { "no" },
             if cfg.mic_denoise { "sí" } else { "no" },
             cfg.canvas,
             cfg.preview_fps

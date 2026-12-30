@@ -42,6 +42,10 @@ pub(super) enum Icon {
     SourceText,
     SourceAlerts,
     SourceChat,
+    // Los audios.
+    AudioSystem,
+    AudioMic,
+    AudioProgram,
 }
 
 /// Dibuja en coordenadas de la maqueta: `at` es el origen y `k` cuánto mide cada unidad.
@@ -240,6 +244,21 @@ pub(super) fn paint_icon(painter: &Painter, icon: Icon, c: Pos2, k: f32, color: 
                     pen.open(&[(9.0, 10.0), (9.0, 14.0)]);
                     pen.dot(15.5, 11.5, 0.9);
                     pen.dot(17.5, 13.0, 0.9);
+                }
+                AudioSystem => {
+                    pen.closed(&[(4.0, 9.5), (8.0, 9.5), (13.0, 5.0), (13.0, 19.0), (8.0, 14.5), (4.0, 14.5)]);
+                    pen.arc(13.0, 12.0, 4.5, -PI / 3.0, PI / 3.0);
+                    pen.arc(13.0, 12.0, 8.0, -PI / 3.0, PI / 3.0);
+                }
+                AudioMic => {
+                    pen.frame(9.0, 3.0, 6.0, 11.0, 3.0);
+                    pen.arc(12.0, 11.0, 6.5, PI, 0.0);
+                    pen.open(&[(12.0, 17.5), (12.0, 21.0)]);
+                }
+                AudioProgram => {
+                    pen.open(&[(9.5, 17.5), (9.5, 5.5), (19.0, 4.0), (19.0, 15.5)]);
+                    pen.ring(7.0, 17.5, 2.5);
+                    pen.ring(16.5, 15.5, 2.5);
                 }
                 SourceWebcam => {
                     pen.frame(3.0, 6.0, 13.0, 12.0, 2.0);

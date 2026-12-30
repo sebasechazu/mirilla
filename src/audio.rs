@@ -43,6 +43,9 @@ const RELEASE: f32 = 0.2;
 const LIMITING_HOLD: Duration = Duration::from_millis(1500);
 /// Audio tracks of a recording, as in OBS. Track 1 is the stream's and the one players play.
 pub const TRACKS: usize = 4;
+/// The mix Twitch keeps as the VOD, after the recording's tracks: Track 1 without the channels
+/// heard only live (`ChannelSettings::live_only`). It is streamed, never recorded.
+pub const VOD_TRACK: usize = TRACKS;
 /// What the monitor keeps of a channel at most: more is late, and is dropped down to
 /// `MONITOR_TARGET` (the monitor is for listening, so it stays close to real time).
 const MONITOR_LATENCY: usize = SAMPLE_RATE as usize * CHANNELS * 60 / 1000;
@@ -141,11 +144,20 @@ pub struct ChannelSettings {
     pub filters: ChannelFilters,
     pub monitor: MonitorMode,
     pub tracks: TrackMask,
+    /// Heard in the live stream and left out of the Twitch VOD.
+    pub live_only: bool,
 }
 
 impl ChannelSettings {
     pub fn clamped(self) -> Self {
-        Self { filters: self.filters.clamped(), monitor: self.monitor, tracks: self.tracks.clamped() }
+        Self { filters: self.filters.clamped(), tracks: self.tracks.clamped(), ..self }
+    }
+
+    /// Whether the channel is mixed into `track` (from 0, or `VOD_TRACK`). Without multi-track
+    /// recording every channel goes to Track 1.
+    fn goes_to(&self, track: usize, multi_track: bool) -> bool {
+        let vod = track == VOD_TRACK;
+        self.monitor.output() && (!multi_track || self.tracks.has(if vod { 0 } else { track })) && !(vod && self.live_only)
     }
 }
 
@@ -692,7 +704,7 @@ fn mix_block(inputs: &[Arc<InputShared>], samples: usize, state: &mut MixState) 
         out.clear();
         out.resize(samples, 0.0);
         for (block, s) in state.blocks.iter().zip(&settings) {
-            if s.monitor.output() && (!state.multi_track || s.tracks.has(track)) {
+            if s.goes_to(track, state.multi_track) {
                 for (o, v) in out.iter_mut().zip(block) {
                     *o += v;
                 }
@@ -1135,6 +1147,36 @@ mod tests {
         let first = |t: usize| state.outs[t][0];
         assert!((first(0) - 0.75).abs() < 1e-6, "Track 1 has them all: {}", first(0));
         assert_eq!((first(1), first(2), first(3)), (0.1, 0.2, 0.4));
+    }
+
+    #[test]
+    fn the_vod_mix_leaves_out_what_is_heard_only_live() {
+        let live_only = |on: bool| ChannelSettings { live_only: on, ..ChannelSettings::default() };
+        let game = input_of(InputKind::System, &[0.25; 4], 1.0, live_only(false));
+        let music = input_of(InputKind::Application(7), &[0.5; 4], 1.0, live_only(true));
+        for multi_track in [false, true] {
+            game.buffer.lock().unwrap().extend([0.25; 4]);
+            music.buffer.lock().unwrap().extend([0.5; 4]);
+            let mut state = MixState::new(2, vec![0, VOD_TRACK], multi_track);
+            mix_block(&[game.clone(), music.clone()], 4, &mut state);
+            assert!((state.outs[0][0] - 0.75).abs() < 1e-6, "live: both, {}", state.outs[0][0]);
+            assert!((state.outs[1][0] - 0.25).abs() < 1e-6, "VOD: no music, {}", state.outs[1][0]);
+        }
+        // What is not on Track 1 is not streamed: not in the VOD either.
+        let apart = routed(0b0010, MonitorMode::Off);
+        assert!(!apart.goes_to(0, true) && !apart.goes_to(VOD_TRACK, true));
+        assert!(!routed(0b0001, MonitorMode::MonitorOnly).goes_to(VOD_TRACK, false), "only the user hears it");
+    }
+
+    #[test]
+    fn game_and_mic_reach_both_mixes_and_the_music_only_the_live_one() {
+        // System not among the inputs: nothing else is heard in either.
+        let game = input_of(InputKind::Application(1), &[0.25; 4], 1.0, ChannelSettings::default());
+        let mic = input_of(InputKind::Microphone, &[0.125; 4], 1.0, ChannelSettings::default());
+        let music = input_of(InputKind::Application(2), &[0.5; 4], 1.0, ChannelSettings { live_only: true, ..ChannelSettings::default() });
+        let mut state = MixState::new(3, vec![0, VOD_TRACK], false);
+        mix_block(&[mic, game, music], 4, &mut state);
+        assert_eq!((state.outs[0][0], state.outs[1][0]), (0.875, 0.375), "live, VOD");
     }
 
     #[test]

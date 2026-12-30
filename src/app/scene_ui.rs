@@ -11,7 +11,7 @@
 use super::icons::{Icon, paint_icon};
 use super::main_ui::{labelled, title_row};
 use super::settings_ui::small_button;
-use super::widgets::{check, combo, decimals, drop_menu, field_look, icon_button_sized, pill_button, select, slider, submenu, text_field, tool_window};
+use super::widgets::{LIST_ROW, check, combo, decimals, drop_menu, field_look, icon_button_sized, select_sized, slider, submenu, text_field, text_field_sized, tool_window};
 use super::*;
 use crate::capture::CanvasSetup;
 use crate::overlay::{OverlayCache, TEXT_FILE_POLL};
@@ -38,6 +38,8 @@ pub(super) struct SceneUi {
     pub drag: Option<ItemDrag>,
     /// The scene being renamed, and the name typed so far.
     pub renaming: Option<(usize, String)>,
+    /// Hace cuántos cuadros que está abierta la lista de escenas.
+    list_frames: u8,
 }
 
 pub(super) struct ItemDrag {
@@ -436,73 +438,66 @@ impl App {
 
     // ------------------------------------------------------------------ la columna de la derecha
 
-    /// «Escena»: sus pestañas en una sola fila con scroll horizontal, el «+» y la transición.
+    /// «Escenas»: la que se ve se elige de una lista, igual que la transición, así entran todas las
+    /// que haya. Los botones de arriba actúan sobre la elegida, como los de Fuentes.
     pub(super) fn scenes_part(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let k = scale(ui);
         let count = self.config.scenes.len();
         let active = self.config.active_scene.min(count - 1);
-        title_row(ui, tr!("Escena", "Scene"), |ui| {
+        // Con una tecla se puede cambiar de escena mientras se escribe el nombre de otra.
+        if self.scene_ui.renaming.as_ref().is_some_and(|(at, _)| *at != active) {
+            self.finish_renaming(true);
+        }
+        let mut opener = None;
+        title_row(ui, tr!("Escenas", "Scenes"), |ui| {
+            let room = count < MAX_SCENES;
+            let tip = if room { tr!("Agregar una escena", "Add a scene") } else { tr!("No entran más escenas", "There is no room for more scenes") };
+            opener = Some(icon_button_sized(ui, Icon::Plus, true, room, tip, 0.78));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let tip = if count > 1 { tr!("Eliminar la escena", "Delete the scene") } else { tr!("Tiene que quedar una escena", "There must be one scene left") };
                 if icon_button_sized(ui, Icon::Trash, false, count > 1, tip, 0.78).clicked() {
                     self.remove_scene(&ctx, active);
                 }
-                if icon_button_sized(ui, Icon::Pencil, false, true, tr!("Cambiar el nombre de la escena", "Rename the scene"), 0.78).clicked() {
+                for (icon, to, tip) in [
+                    (Icon::Down, Some(active + 1).filter(|&to| to < count), tr!("Bajar en la lista", "Move down the list")),
+                    (Icon::Up, active.checked_sub(1), tr!("Subir en la lista", "Move up the list")),
+                ] {
+                    if icon_button_sized(ui, icon, false, to.is_some(), tip, 0.78).clicked()
+                        && let Some(to) = to
+                    {
+                        self.move_scene(active, to);
+                    }
+                }
+                if icon_button_sized(ui, Icon::Pencil, false, true, tr!("Cambiar el nombre de la escena", "Rename the scene"), 0.78).clicked()
+                    && self.scene_ui.renaming.is_none()
+                {
                     self.scene_ui.renaming = Some((active, self.config.scenes[active].name.clone()));
                 }
             });
         });
-        ui.add_space(4.0 * k);
-        let mut switch = None;
-        egui::ScrollArea::horizontal()
-            .id_salt("scenes strip")
-            .max_height(46.0 * k)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                ui.set_min_height(42.0 * k);
-                ui.spacing_mut().item_spacing.x = 6.0 * k;
-                ui.horizontal(|ui| {
-                    for i in 0..self.config.scenes.len() {
-                        if self.scene_ui.renaming.as_ref().is_some_and(|(at, _)| *at == i) {
-                            self.rename_field(ui, i);
-                            continue;
-                        }
-                        let Some(name) = self.config.scenes.get(i).map(|s| s.name.clone()) else { break };
-                        let pill = pill(ui, &name, i == active, 180.0 * k);
-                        if pill.double_clicked() {
-                            self.scene_ui.renaming = Some((i, name.clone()));
-                        } else if pill.clicked() {
-                            switch = Some(i);
-                        }
-                        pill.context_menu(|ui| {
-                            menu_look(ui, k * 0.86);
-                            self.scene_menu(ui, i);
-                        });
-                        if let Some(keys) = self.config.hotkeys.scene(i) {
-                            pill.on_hover_text(format!("{name} ({keys})"));
-                        }
-                    }
-                    if self.config.scenes.len() < MAX_SCENES {
-                        let add = icon_button_sized(ui, Icon::Plus, true, true, tr!("Agregar una escena", "Add a scene"), 0.78);
-                        let chosen = drop_menu(ui, &add, 220.0, |ui| Preset::ALL.into_iter().find(|preset| ui.button(preset.label()).clicked()));
-                        if let Some(preset) = chosen.flatten() {
-                            self.add_scene(&ctx, preset);
-                        }
-                    }
-                });
-            });
-        if let Some(i) = switch {
-            self.switch_scene(&ctx, i);
+        if let Some(opener) = &opener {
+            let chosen = drop_menu(ui, opener, 220.0, |ui| Preset::ALL.into_iter().find(|preset| ui.button(preset.label()).clicked()));
+            if let Some(preset) = chosen.flatten() {
+                self.add_scene(&ctx, preset);
+            }
         }
         ui.add_space(4.0 * k);
+        let height = 34.0 * k;
+        labelled(ui, tr!("Escena", "Scene"), |ui, width| {
+            if self.scene_ui.renaming.is_some() {
+                self.rename_field(ui, vec2(width, height));
+            } else if let Some(n) = self.scene_list(ui, vec2(width, height)) {
+                self.switch_scene(&ctx, n);
+            }
+        });
         let label = |t: TransitionKind| match t {
             TransitionKind::Cut => tr!("Corte", "Cut").to_owned(),
             TransitionKind::Fade { duration_ms } => format!("{} {duration_ms} ms", tr!("Fundido", "Fade")),
         };
         labelled(ui, tr!("Transición", "Transition"), |ui, width| {
             let shown = label(self.config.transition);
-            select(ui, "transition", width, &shown, |ui| {
+            select_sized(ui, "transition", vec2(width, height), &shown, |ui| {
                 ui.selectable_value(&mut self.config.transition, TransitionKind::Cut, label(TransitionKind::Cut));
                 for duration_ms in [150, 250, 500, 1000] {
                     let t = TransitionKind::Fade { duration_ms };
@@ -512,65 +507,75 @@ impl App {
         });
     }
 
-    /// El campo donde se escribe el nombre nuevo de la escena `i`, en el lugar de su pestaña.
-    fn rename_field(&mut self, ui: &mut egui::Ui, i: usize) {
-        let k = scale(ui);
-        let Some((_, name)) = &mut self.scene_ui.renaming else { return };
-        let edit = field_look(ui, |ui| {
-            ui.visuals_mut().selection.stroke = Stroke::new(1.0, ACCENT);
-            let widgets = &mut ui.visuals_mut().widgets;
-            for w in [&mut widgets.inactive, &mut widgets.hovered] {
-                w.corner_radius = egui::CornerRadius::same(whole(22.0 * k));
+    /// La lista de las escenas, cada una con su tecla si la tiene. Devuelve la que se eligió.
+    fn scene_list(&mut self, ui: &mut egui::Ui, size: Vec2) -> Option<usize> {
+        let active = self.config.active_scene.min(self.config.scenes.len() - 1);
+        let (scenes, hotkeys) = (&self.config.scenes, &self.config.hotkeys);
+        let name = &scenes[active].name;
+        // Recién abierta, la lista se corre hasta la que se ve: con muchas puede quedar más abajo.
+        let opening = self.scene_ui.list_frames < 3;
+        let list = select_sized(ui, "scene", size, name, |ui| {
+            let mut chosen = None;
+            for (i, scene) in scenes.iter().enumerate() {
+                let mut option = Button::selectable(i == active, scene.name.as_str());
+                if let Some(keys) = hotkeys.scene(i) {
+                    option = option.right_text(RichText::new(keys).small().color(TEXT_SECONDARY));
+                }
+                let option = ui.add(option);
+                if opening && i == active {
+                    option.scroll_to_me_animation(Some(Align::Center), egui::style::ScrollAnimation::none());
+                }
+                if option.clicked() {
+                    chosen = Some(i);
+                }
             }
-            let edit = egui::TextEdit::singleline(name)
-                .font(bold_font(16.0 * k))
-                .char_limit(60)
-                .margin(egui::Margin::symmetric(whole(16.0 * k) as i8, 0))
-                .align(Align2::LEFT_CENTER);
-            ui.add_sized(vec2(150.0, 44.0) * k, edit)
+            chosen
         });
+        self.scene_ui.list_frames = if list.inner.is_some() { self.scene_ui.list_frames.saturating_add(1) } else { 0 };
+        if list.inner.is_none() {
+            // Un nombre largo se corta en la lista cerrada.
+            list.response.on_hover_text(name);
+        }
+        list.inner.flatten()
+    }
+
+    /// El campo donde se escribe el nombre nuevo de la escena, en el lugar de la lista.
+    fn rename_field(&mut self, ui: &mut egui::Ui, size: Vec2) {
+        let Some((_, name)) = &mut self.scene_ui.renaming else { return };
+        let edit = text_field_sized(ui, name, size, "", |edit| edit.char_limit(60));
         if !edit.has_focus() && !edit.lost_focus() {
             edit.request_focus();
         }
         let (enter, escape) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
         if escape {
-            self.scene_ui.renaming = None;
+            self.finish_renaming(false);
         } else if enter || edit.lost_focus() {
-            let name = name.trim().to_owned();
-            if !name.is_empty() {
-                self.config.scenes[i].name = name;
-            }
-            self.scene_ui.renaming = None;
+            self.finish_renaming(true);
         }
     }
 
-    /// Lo que se puede hacer con una pestaña: el clic derecho.
-    fn scene_menu(&mut self, ui: &mut egui::Ui, i: usize) {
-        let ctx = ui.ctx().clone();
-        let count = self.config.scenes.len();
-        if ui.button(tr!("Cambiar el nombre", "Rename")).clicked() {
-            self.scene_ui.renaming = self.config.scenes.get(i).map(|s| (i, s.name.clone()));
-            ui.close();
+    /// Termina de cambiar el nombre: con `save` queda lo escrito, salvo que esté vacío.
+    fn finish_renaming(&mut self, save: bool) {
+        let Some((at, name)) = self.scene_ui.renaming.take() else { return };
+        let name = name.trim();
+        if save
+            && !name.is_empty()
+            && let Some(scene) = self.config.scenes.get_mut(at)
+        {
+            scene.name = name.to_owned();
         }
-        for (text, to) in [(tr!("Mover antes", "Move left"), i.checked_sub(1)), (tr!("Mover después", "Move right"), Some(i + 1).filter(|&to| to < count))] {
-            if ui.add_enabled(to.is_some(), Button::new(text)).clicked()
-                && let Some(to) = to
-            {
-                self.config.scenes.swap(i, to);
-                // El nombre que se estaba cambiando era el de la escena que se movió.
-                self.scene_ui.renaming = None;
-                self.config.active_scene = match self.config.active_scene {
-                    n if n == i => to,
-                    n if n == to => i,
-                    n => n,
-                };
-                ui.close();
-            }
-        }
-        if ui.add_enabled(count > 1, Button::new(tr!("Eliminar", "Delete"))).clicked() {
-            self.remove_scene(&ctx, i);
-            ui.close();
-        }
+    }
+
+    /// Cambia de lugar en la lista las escenas `at` y `to`. La que se ve sigue siendo la misma.
+    pub(super) fn move_scene(&mut self, at: usize, to: usize) {
+        // El nombre que se estaba escribiendo es de la escena que se mueve.
+        self.finish_renaming(true);
+        self.config.scenes.swap(at, to);
+        self.config.active_scene = match self.config.active_scene {
+            n if n == at => to,
+            n if n == to => at,
+            n => n,
+        };
     }
 
     fn add_scene(&mut self, ctx: &egui::Context, preset: Preset) {
@@ -731,7 +736,7 @@ impl App {
             LayerKind::Webcam(_) => self.camera.as_ref().and_then(|c| c.shared.error.lock().unwrap().clone()).map(|e| tr!("Error de la cámara: {}", "Camera error: {}", e)),
             _ => self.scene_ui.overlays.error(item.id).map(|e| tr!("No se pudo cargar: {}", "Could not load: {}", e)),
         };
-        let row_h = 36.0 * k;
+        let row_h = LIST_ROW * k;
         let full_rect = ui.available_rect_before_wrap();
         let row_rect = Rect::from_min_size(full_rect.min, vec2(full_rect.width(), row_h));
         let row = ui
@@ -1470,16 +1475,8 @@ fn item_size(item: &SceneItem) -> Option<f32> {
     }
 }
 
-/// La pestaña de una escena, de `most` de ancho como mucho: amarilla la que se ve.
-fn pill(ui: &mut egui::Ui, text: &str, on: bool, most: f32) -> egui::Response {
-    let k = scale(ui);
-    let font = if on { bold_font(16.0 * k) } else { FontId::proportional(16.0 * k) };
-    let width = (text_width(ui, text, font) + 32.0 * k).min(most);
-    pill_button(ui, text, on, vec2(width, 34.0 * k))
-}
-
 /// El lugar vacío de las fuentes: un botón ancho de borde cortado.
-fn dashed_button(ui: &mut egui::Ui, text: &str, height: f32) -> egui::Response {
+pub(super) fn dashed_button(ui: &mut egui::Ui, text: &str, height: f32) -> egui::Response {
     let k = scale(ui);
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
     let rect = crisp(rect).shrink(1.0);

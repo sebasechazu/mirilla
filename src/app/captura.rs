@@ -13,7 +13,7 @@ use super::main_ui::{CategoryDraft, Moment, category_draft_id};
 use super::overlay_ui::{BarView, OverlayState, Signs};
 use super::settings_ui::advanced_id;
 use super::*;
-use crate::config::Destination;
+use crate::config::{Destination, GAME_AUDIO};
 use crate::scene::{CaptureItem, IdSource, LayerKind, Scene, TextItem, TextSource, Transform, WebcamItem};
 use crate::twitch::{AlertKind, Category, ChatMessage, SignIn};
 
@@ -246,7 +246,7 @@ fn big_at(stage: &mut Stage, app: &mut App, size: Vec2, ppp: f32, name: &str) ->
             app.main_screen(ui);
             let ctx = ui.ctx().clone();
             app.properties_window(&ctx);
-            app.audio_filters_window(&ctx);
+            app.channel_window(&ctx);
             app.stats_window(&ctx);
             app.category_window(&ctx);
             app.settings_dialog(&ctx, &frame);
@@ -446,6 +446,71 @@ fn el_titulo_se_escribe_en_la_pantalla_grande() {
     assert_eq!(sent(&mut app).unwrap().0, format!("{wanted}!?"));
 }
 
+/// Muchas escenas: se abre la lista, están todas, y se elige una que con botones no entraba.
+#[test]
+fn captura_de_la_lista_de_escenas() {
+    let mut stage = Stage::new();
+    let mut app = example(&stage.ctx);
+    app.overlay.pretend = Some(moment(false));
+    let names = ["Empezamos pronto", "Solo charlando", "Ahora vuelvo", "Preguntas del chat", "Hasta la próxima"];
+    app.config.scenes.extend(names.map(|name| Scene { name: name.into(), items: Vec::new() }));
+    app.config.hotkeys.scenes = ["Ctrl+Shift+1", "Ctrl+Shift+2", "Ctrl+Shift+3"].map(|keys| Some(keys.to_owned())).into();
+    let click = |stage: &mut Stage, app: &mut App, at: egui::Pos2| {
+        let button = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        for events in [vec![egui::Event::PointerMoved(at), button(true)], vec![button(false)]] {
+            stage.frame(PAGE, 1.0, events, |ui| app.main_screen(ui));
+        }
+    };
+    let closed = big(&mut stage, &mut app, PAGE, "escenas-cerrada");
+    assert!(!closed.iter().any(|(text, _)| text == names[4]), "cerrada muestra solo la que se ve");
+    // La lista y la transición quedan alineadas (cada letra empieza a dibujarse un poco antes o
+    // después), y entran en su tarjeta.
+    let (scene, fade, sources) = (find(&closed, "Jugando"), find(&closed, "Fundido 250 ms"), find(&closed, "Fuentes"));
+    assert!((scene.left() - fade.left()).abs() < 3.0, "{scene:?} {fade:?}");
+    assert!(fade.bottom() + 20.0 < sources.top(), "{fade:?} {sources:?}");
+    click(&mut stage, &mut app, scene.center());
+    let open = big(&mut stage, &mut app, PAGE, "escenas-abierta");
+    for name in names.into_iter().chain(["Charla", "Ctrl+Shift+3"]) {
+        assert!(find(&open, name).bottom() < PAGE.y, "«{name}» fits");
+    }
+    click(&mut stage, &mut app, find(&open, names[4]).center());
+    assert_eq!(app.config.active_scene, 6);
+    let chosen = big(&mut stage, &mut app, PAGE, "escenas-elegida");
+    assert!(chosen.iter().any(|(text, _)| text == names[4]) && !chosen.iter().any(|(text, _)| text == names[3]), "elegir la cierra: {chosen:?}");
+
+    // Mover la que se ve no cambia de escena.
+    app.move_scene(6, 5);
+    assert_eq!((app.config.active_scene, app.config.scene().name.as_str(), app.config.scenes[6].name.as_str()), (5, names[4], names[3]));
+
+    // El nombre se escribe en el lugar de la lista: Escape no lo cambia y Enter sí.
+    let key = |key| vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
+    for (end, wanted) in [(egui::Key::Escape, names[4]), (egui::Key::Enter, "Chau")] {
+        app.scene_ui.renaming = Some((5, String::new()));
+        for events in [Vec::new(), Vec::new(), vec![egui::Event::Text("Chau".into())], key(end), Vec::new()] {
+            stage.frame(PAGE, 1.0, events, |ui| app.main_screen(ui));
+        }
+        assert!(app.scene_ui.renaming.is_none());
+        assert_eq!(app.config.scene().name, wanted);
+    }
+    app.scene_ui.renaming = Some((5, "Chau".into()));
+    big(&mut stage, &mut app, PAGE, "escenas-nombre");
+    app.scene_ui.renaming = None;
+
+    // Con todas las que entran, se abre mostrando la que se ve, aunque esté al final.
+    while app.config.scenes.len() < crate::scene::MAX_SCENES {
+        let name = format!("Escena {}", app.config.scenes.len() + 1);
+        app.config.scenes.push(Scene { name, items: Vec::new() });
+    }
+    app.config.active_scene = crate::scene::MAX_SCENES - 1;
+    let last = app.config.scene().name.clone();
+    let closed = big(&mut stage, &mut app, PAGE, "escenas-todas-cerrada");
+    click(&mut stage, &mut app, find(&closed, &last).center());
+    let open = big(&mut stage, &mut app, PAGE, "escenas-todas");
+    let mut shown: Vec<_> = open.iter().filter(|(text, _)| *text == last).map(|(_, rect)| *rect).collect();
+    shown.sort_by(|a, b| a.top().total_cmp(&b.top()));
+    assert!(shown.len() == 2 && shown[1].top() - shown[0].bottom() < 340.0, "la elegida está a la vista: {shown:?}");
+}
+
 #[test]
 fn captura_de_los_ajustes() {
     let mut stage = Stage::new();
@@ -489,9 +554,9 @@ fn captura_de_los_ajustes() {
     (app.config.twitch.login, app.config.twitch.user_id, app.config.twitch.access_token) = ("lucho_mdz".into(), "1".into(), "a".into());
     twitch(&mut app, "conectado", &["Chat y alertas", "Conectado como lucho_mdz", "Desconectar"]);
     app.settings = None;
-    app.audio_filters = Some(ChannelId::Mic);
+    app.audio_window = Some(ChannelId::Mic);
     big(&mut stage, &mut app, PAGE, "ventana-filtros");
-    app.audio_filters = None;
+    app.audio_window = None;
     app.scene_ui.properties = app.scene_ui.selected;
     big(&mut stage, &mut app, PAGE, "ventana-propiedades");
     app.scene_ui.properties = None;
@@ -589,4 +654,116 @@ fn captura_de_la_ventanita() {
     state.place = [0.0, 1.0];
     (state.asking_to_end, state.chat_open, view.streaming) = (false, true, false);
     bar(&mut stage, &mut state, &view, "ventanita-solo-grabar-abajo");
+}
+
+/// Lo que se quiere con la música: el juego por un lado, Spotify por el otro, sin el sistema, y
+/// solo Spotify afuera del VOD.
+fn game_and_music(ctx: &egui::Context) -> App {
+    let mut app = connected(ctx);
+    if let Some(LayerKind::Window(game)) = app.config.scenes[0].items.first_mut().map(|item| &mut item.kind) {
+        game.label = "Veloren — veloren-voxygen.exe".into();
+    }
+    (app.config.system_audio, app.system) = (false, None);
+    for (key, pid, live_only) in [(GAME_AUDIO, 6, false), ("Spotify.exe", 7, true)] {
+        app.config.add_app_audio(key.into());
+        app.config.app_audio_mut(key).unwrap().channel.live_only = live_only;
+        app.app_inputs.push((key.into(), Input::idle(InputKind::Application(pid))));
+    }
+    app.mic.as_ref().unwrap().shared.set_device_name(Some("Micrófono (4-GM300)".into()));
+    app.audio_apps = ["chrome.exe", "Discord.exe", "Spotify.exe", "veloren-voxygen.exe"].map(|exe| crate::capture::AudioApp { exe: exe.into(), title: exe.into() }).into();
+    app
+}
+
+fn click(stage: &mut Stage, app: &mut App, at: egui::Pos2, times: usize) {
+    for pressed in [true, false].into_iter().cycle().take(times * 2) {
+        let events = vec![egui::Event::PointerMoved(at), egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }];
+        // Seguidos, para que dos clics cuenten como doble.
+        stage.time -= 0.45;
+        stage.frame(PAGE, 1.0, events, |ui| app.main_screen(ui));
+    }
+}
+
+#[test]
+fn captura_del_audio() {
+    let mut stage = Stage::new();
+    let mut app = game_and_music(&stage.ctx);
+    for (size, name) in [(PAGE, "audio"), (MIN_WINDOW, "audio-minima"), (vec2(1600.0, 900.0), "audio-ancha")] {
+        let page = big(&mut stage, &mut app, size, name);
+        let (mic, music, out, inside) = (find(&page, "Micrófono"), find(&page, "Spotify"), find(&page, "Sin VOD"), find(&page, "Con VOD"));
+        assert!(mic.top() < music.top() && out.bottom() < size.y, "{name}: todo entra");
+        assert!((out.center().x - inside.center().x).abs() < 2.0 && (out.center().y - music.center().y).abs() < 5.0, "{name}: los botones, parejos: {out:?} {inside:?}");
+        // Ni el sistema, ni el nombre del micrófono, ni textos de más.
+        for gone in ["Sistema", "GM300", "Agregar un programa", "Filtros"] {
+            assert!(page.iter().all(|(text, _)| !text.contains(gone)), "{name}: «{gone}»");
+        }
+    }
+    big_at(&mut stage, &mut app, PAGE, 1.5, "audio-nitida");
+}
+
+#[test]
+fn captura_de_las_propiedades_del_audio() {
+    let mut stage = Stage::new();
+    let mut app = game_and_music(&stage.ctx);
+    // Un clic lo elige y dos abren de dónde sale, en cada renglón.
+    let page = big(&mut stage, &mut app, PAGE, "audio-otra-vez");
+    for (row, says) in [("Spotify", "Programa"), ("Micrófono", "Dispositivo")] {
+        let at = find(&page, row).center();
+        click(&mut stage, &mut app, at, 1);
+        assert_eq!(app.audio_window, None, "{row}: un clic solo lo elige");
+        assert!(app.audio_selected.is_some());
+        stage.time += 5.0;
+        click(&mut stage, &mut app, at, 2);
+        assert!(app.audio_window.is_some(), "{row}: dos clics lo abren");
+        // La lista de verdad de esta PC no hace falta para la imagen.
+        app.audio_apps = ["chrome.exe", "Discord.exe", "Spotify.exe", "veloren-voxygen.exe"].map(|exe| crate::capture::AudioApp { exe: exe.into(), title: exe.into() }).into();
+        let window = big(&mut stage, &mut app, PAGE, &format!("audio-propiedades-{}", if row == "Spotify" { "spotify" } else { "microfono" }));
+        find(&window, says);
+        find(&window, &format!("Propiedades: {row}"));
+        find(&window, "Filtros");
+        app.audio_window = None;
+        stage.time += 5.0;
+    }
+    app.audio_window = Some(ChannelId::App(GAME_AUDIO.into()));
+    let game = big_at(&mut stage, &mut app, PAGE, 1.5, "audio-propiedades-juego");
+    find(&game, "El juego capturado");
+    find(&game, "Solo veloren-voxygen.exe");
+}
+
+#[test]
+fn captura_de_otros_audios() {
+    let mut stage = Stage::new();
+    let mut app = game_and_music(&stage.ctx);
+    // Con el sistema prendido y dos programas aparte, uno se oiría dos veces: se dice.
+    app.config.system_audio = true;
+    app.system = Some(Input::idle(InputKind::SystemExcept(7)));
+    let doubled = big(&mut stage, &mut app, PAGE, "audio-con-sistema");
+    find(&doubled, "Sistema");
+    assert!(doubled.iter().any(|(text, _)| text.contains("Quitá «Sistema»")), "{doubled:?}");
+    // Sin nada, la lista invita a agregar.
+    (app.config.system_audio, app.config.mic) = (false, false);
+    app.config.app_audios.clear();
+    find(&big(&mut stage, &mut app, PAGE, "audio-vacio"), "Agregar un audio");
+    // Sin Twitch no hay VOD.
+    let mut app = game_and_music(&stage.ctx);
+    app.config.stream.stream_to(Destination::Twitch, false);
+    assert!(big(&mut stage, &mut app, PAGE, "audio-solo-youtube").iter().all(|(text, _)| !text.contains("VOD")));
+}
+
+/// El «+» ofrece primero el juego que se captura, y lo que se sacó.
+#[test]
+fn captura_del_menu_de_audio() {
+    let mut stage = Stage::new();
+    let mut app = game_and_music(&stage.ctx);
+    app.config.app_audios.clear();
+    app.app_inputs.clear();
+    let page = big(&mut stage, &mut app, PAGE, "audio-antes-del-menu");
+    let title = find(&page, "Audio");
+    click(&mut stage, &mut app, pos2(title.right() + 26.0, title.center().y), 1);
+    app.audio_apps = ["Spotify.exe", "chrome.exe"].map(|exe| crate::capture::AudioApp { exe: exe.into(), title: exe.into() }).into();
+    let menu = big_at(&mut stage, &mut app, PAGE, 1.5, "audio-menu");
+    let (game, system, spotify) = (find(&menu, "Juego · Veloren-voxygen"), find(&menu, "Sistema"), find(&menu, "Spotify"));
+    assert!(game.top() < system.top() && system.top() < spotify.top() && game.top() > 0.0);
+    click(&mut stage, &mut app, game.center(), 1);
+    assert_eq!(app.config.app_audios.iter().map(|a| a.exe.as_str()).collect::<Vec<_>>(), [GAME_AUDIO]);
+    assert_eq!(app.audio_selected, Some(ChannelId::App(GAME_AUDIO.into())));
 }

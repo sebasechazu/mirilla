@@ -45,6 +45,7 @@ const CSID_COMMAND: u32 = 3;
 const CSID_AUDIO: u32 = 4;
 const CSID_DATA: u32 = 5;
 const CSID_VIDEO: u32 = 6;
+const CSID_VOD_AUDIO: u32 = 7;
 const CSID_PUBLISH: u32 = 8;
 
 /// Parsed RTMP/RTMPS ingest destination.
@@ -153,6 +154,8 @@ pub struct StreamMeta {
     pub video_kbps: u32,
     pub audio_kbps: u32,
     pub has_audio: bool,
+    /// A second audio track goes along, for the VOD Twitch keeps (Twitch only).
+    pub vod_audio: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -190,6 +193,8 @@ enum StreamItem {
     AudioCodecData(Vec<u8>),
     Video(Packet),
     Audio(Packet),
+    /// The VOD's audio, for a server told to expect it (`StreamMeta::vod_audio`).
+    VodAudio(Packet),
     Stop,
 }
 
@@ -288,6 +293,8 @@ pub struct StreamSink {
     video_codec_sent: bool,
     audio_codec_sent: bool,
     congestion: Congestion,
+    /// Whether the server gets the VOD's audio too.
+    vod_audio: bool,
 }
 
 impl StreamSink {
@@ -339,6 +346,13 @@ impl StreamSink {
         self.send(StreamItem::Audio(packet));
     }
 
+    /// The VOD's audio: only for the target that takes it.
+    pub fn push_vod_audio(&self, packet: Packet) {
+        if self.vod_audio {
+            self.send(StreamItem::VodAudio(packet));
+        }
+    }
+
     pub fn take_keyframe_request(&self) -> bool {
         self.shared.keyframe_wanted.swap(false, Ordering::AcqRel)
     }
@@ -355,7 +369,7 @@ impl SinkProbe {
         self.0.try_iter().filter(|item| matches!(item, StreamItem::Audio(_))).count()
     }
 
-    /// Everything queued so far, as (kind, time): "vcodec", "acodec", "video", "key", "audio".
+    /// Everything queued so far, as (kind, time): "vcodec", "acodec", "video", "key", "audio", "vod".
     pub fn items(&self) -> Vec<(&'static str, i64)> {
         self.0
             .try_iter()
@@ -364,6 +378,7 @@ impl SinkProbe {
                 StreamItem::AudioCodecData(_) => Some(("acodec", 0)),
                 StreamItem::Video(p) => Some((if p.key { "key" } else { "video" }, p.time)),
                 StreamItem::Audio(p) => Some(("audio", p.time)),
+                StreamItem::VodAudio(p) => Some(("vod", p.time)),
                 StreamItem::Stop => None,
             })
             .collect()
@@ -374,8 +389,13 @@ impl SinkProbe {
 impl StreamSink {
     /// A sink whose packets are only queued, for tests of what reaches the stream.
     pub fn for_test() -> (SinkProbe, Self) {
+        Self::for_test_with(false)
+    }
+
+    /// `for_test`, taking the VOD's audio or not.
+    pub fn for_test_with(vod_audio: bool) -> (SinkProbe, Self) {
         let (tx, rx) = mpsc::sync_channel(4096);
-        let sink = Self { tx, shared: Arc::new(SharedStatus::new()), video_codec_sent: false, audio_codec_sent: false, congestion: Congestion::default() };
+        let sink = Self { tx, shared: Arc::new(SharedStatus::new()), video_codec_sent: false, audio_codec_sent: false, congestion: Congestion::default(), vod_audio };
         (SinkProbe(rx), sink)
     }
 }
@@ -405,6 +425,7 @@ impl StreamClient {
             video_codec_sent: false,
             audio_codec_sent: false,
             congestion: Congestion::default(),
+            vod_audio: meta.has_audio && meta.vod_audio,
         };
 
         let worker = {
@@ -620,7 +641,7 @@ fn run_worker(
                         shared.set_state(StreamConnectionState::Stopped);
                         return;
                     }
-                    StreamItem::Video(_) | StreamItem::Audio(_) => {}
+                    StreamItem::Video(_) | StreamItem::Audio(_) | StreamItem::VodAudio(_) => {}
                 }
             }
             thread::sleep(Duration::from_millis(100));
@@ -683,6 +704,7 @@ fn stream_loop(
     let mut headers_sent = false;
     let mut last_video_ts: u32 = 0;
     let mut last_audio_ts: u32 = 0;
+    let mut last_vod_ts: u32 = 0;
     let mut meter = BitrateMeter::new();
     let mut last_poll = Instant::now();
 
@@ -732,11 +754,19 @@ fn stream_loop(
                     base_time = Some(pkt.time);
                     if !headers_sent {
                         session.send_metadata(meta).map_err(net)?;
+                        let vod_audio = meta.has_audio && meta.vod_audio;
+                        if vod_audio {
+                            session.send_expect_vod_audio().map_err(net)?;
+                        }
                         session.send_video(0, avc_seq).map_err(net)?;
                         if meta.has_audio
                             && let Some(aac_seq) = cached_aac_seq.as_ref()
                         {
                             session.send_audio(0, aac_seq).map_err(net)?;
+                            if vod_audio {
+                                // The same encoder settings, so the same header.
+                                session.send_vod_audio(0, aac_seq).map_err(net)?;
+                            }
                         }
                         headers_sent = true;
                     }
@@ -767,6 +797,18 @@ fn stream_loop(
 
                 let tag = pack_flv_aac_frame(&pkt.data);
                 session.send_audio(ts, &tag).map_err(net)?;
+                let kbps = meter.record(tag.len());
+                shared.bitrate_kbps.store(u64::from(kbps), Ordering::Relaxed);
+            }
+            StreamItem::VodAudio(pkt) => {
+                let Some(start) = base_time.filter(|_| headers_sent && meta.has_audio && meta.vod_audio) else { continue };
+                if pkt.time < start {
+                    continue;
+                }
+                let ts = (((pkt.time - start) / (TICKS_PER_SECOND / 1000)) as u32).max(last_vod_ts);
+                last_vod_ts = ts;
+                let tag = pack_flv_aac_frame(&pkt.data);
+                session.send_vod_audio(ts, &tag).map_err(net)?;
                 let kbps = meter.record(tag.len());
                 shared.bitrate_kbps.store(u64::from(kbps), Ordering::Relaxed);
             }
@@ -1213,6 +1255,17 @@ impl RtmpSession {
 
     fn send_audio(&mut self, timestamp_ms: u32, flv_payload: &[u8]) -> io::Result<()> {
         self.send_chunked(CSID_AUDIO, timestamp_ms, MSG_AUDIO, self.stream_id, flv_payload)
+    }
+
+    /// Announces the VOD's audio, right after `onMetaData`.
+    fn send_expect_vod_audio(&mut self) -> io::Result<()> {
+        self.send_chunked(CSID_DATA, 0, MSG_DATA_AMF0, self.stream_id, &expect_vod_audio())
+    }
+
+    /// The VOD's audio (`flv_payload` as `send_audio` takes it), inside a data message: RTMP
+    /// itself has room for one audio track.
+    fn send_vod_audio(&mut self, timestamp_ms: u32, flv_payload: &[u8]) -> io::Result<()> {
+        self.send_chunked(CSID_VOD_AUDIO, timestamp_ms, MSG_DATA_AMF0, self.stream_id, &pack_vod_audio(flv_payload))
     }
 
     fn close(mut self, stream_key: &str) -> io::Result<()> {
@@ -1788,6 +1841,57 @@ pub fn pack_flv_aac_frame(raw_aac: &[u8]) -> Vec<u8> {
     out
 }
 
+// ------------------------------------------------------------------ The VOD's audio (Twitch)
+
+/// The name the VOD's audio is announced and sent under.
+const VOD_STREAM: &str = "stream0";
+
+/// Tells Twitch that a second audio track comes, to keep as the VOD's: the main one is the
+/// program's (PRM) and the other its narration, without the music (PNAR). Twitch's own message,
+/// the one OBS sends for its "Twitch VOD Track".
+fn expect_vod_audio() -> Vec<u8> {
+    let object = |entries: Vec<(&str, Amf0Value)>| Amf0Value::Object(entries.into_iter().map(|(k, v)| (k.to_owned(), v)).collect());
+    let text = |s: &str| Amf0Value::String(s.to_owned());
+    let labels = |kind: &str| object(vec![("contentType", text(kind))]);
+    amf0_encode_command(&[
+        text("@setDataFrame"),
+        text("onExpectAdditionalMedia"),
+        object(vec![
+            ("processingIntents", Amf0Value::StrictArray(vec![text("ArchiveProgramNarrationAudio")])),
+            ("additionalMedia", object(vec![(VOD_STREAM, object(vec![("type", Amf0Value::Number(f64::from(MSG_AUDIO))), ("mediaLabels", labels("PNAR"))]))])),
+            ("defaultMedia", object(vec![("audio", object(vec![("mediaLabels", labels("PRM"))]))])),
+        ]),
+    ])
+}
+
+/// An FLV audio tag's body as the VOD track's data message: `additionalMedia` and an object with
+/// the track's name and the tag, which goes as an AMF3 byte array (AMF0 has none).
+fn pack_vod_audio(flv_payload: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(flv_payload.len() + 48);
+    amf0_encode_value(&Amf0Value::String("additionalMedia".into()), &mut out);
+    out.push(0x03);
+    encode_amf0_str("id", &mut out);
+    amf0_encode_value(&Amf0Value::String(VOD_STREAM.into()), &mut out);
+    encode_amf0_str("media", &mut out);
+    // Switch to AMF3, byte array, its length with the low bit set (the bytes follow, no reference).
+    out.extend_from_slice(&[0x11, 0x0C]);
+    encode_u29(((flv_payload.len() as u32) << 1) | 1, &mut out);
+    out.extend_from_slice(flv_payload);
+    out.extend_from_slice(&[0x00, 0x00, 0x09]);
+    out
+}
+
+/// AMF3's variable length integer of 29 bits: 7 a byte, and 8 in a fourth one.
+fn encode_u29(n: u32, out: &mut Vec<u8>) {
+    let more = |shift: u32| ((n >> shift) as u8 & 0x7F) | 0x80;
+    match n {
+        0..=0x7F => out.push(n as u8),
+        0x80..=0x3FFF => out.extend_from_slice(&[more(7), n as u8 & 0x7F]),
+        0x4000..=0x1F_FFFF => out.extend_from_slice(&[more(14), more(7), n as u8 & 0x7F]),
+        _ => out.extend_from_slice(&[more(22), more(15), more(8), n as u8]),
+    }
+}
+
 // ------------------------------------------------------------------ Tests
 
 #[cfg(test)]
@@ -2050,6 +2154,7 @@ mod tests {
             video_kbps: 4500,
             audio_kbps: 160,
             has_audio: true,
+            vod_audio: false,
         };
         let (client, mut sink) = StreamClient::start(target, meta, false, None);
 
@@ -2110,6 +2215,104 @@ mod tests {
         assert_eq!(recorded[5].payload[0..2], [0x27, 0x01]);
     }
 
+    #[test]
+    fn the_vod_audio_is_announced_as_twitch_expects_it() {
+        let vals = amf0_decode_all(&expect_vod_audio()).unwrap();
+        assert_eq!((vals[0].as_str(), vals[1].as_str(), vals.len()), (Some("@setDataFrame"), Some("onExpectAdditionalMedia"), 3));
+        assert_eq!(vals[2].get("processingIntents"), Some(&Amf0Value::StrictArray(vec![Amf0Value::String("ArchiveProgramNarrationAudio".into())])));
+        let content = |v: &Amf0Value| v.get("mediaLabels").and_then(|l| l.get("contentType")).and_then(Amf0Value::as_str).map(str::to_owned);
+        let stream = vals[2].get("additionalMedia").and_then(|m| m.get("stream0")).unwrap();
+        assert_eq!((stream.get("type").and_then(Amf0Value::as_number), content(stream).as_deref()), (Some(8.0), Some("PNAR")));
+        assert_eq!(content(vals[2].get("defaultMedia").and_then(|m| m.get("audio")).unwrap()).as_deref(), Some("PRM"));
+    }
+
+    /// The FLV audio tag inside a VOD audio message, read back by hand.
+    fn unpack_vod_audio(payload: &[u8]) -> Vec<u8> {
+        let mut head = vec![0x02, 0, 15];
+        head.extend_from_slice(b"additionalMedia");
+        head.extend_from_slice(&[0x03, 0, 2]);
+        head.extend_from_slice(b"id");
+        head.extend_from_slice(&[0x02, 0, 7]);
+        head.extend_from_slice(b"stream0");
+        head.extend_from_slice(&[0, 5]);
+        head.extend_from_slice(b"media");
+        head.extend_from_slice(&[0x11, 0x0C]);
+        let rest = payload.strip_prefix(head.as_slice()).expect("the head Twitch reads");
+        let (mut len, mut at) = (0usize, 0);
+        while rest[at] & 0x80 != 0 {
+            (len, at) = ((len << 7) | usize::from(rest[at] & 0x7F), at + 1);
+        }
+        len = (len << 7) | usize::from(rest[at]);
+        assert_eq!(len & 1, 1, "the bytes themselves, not a reference");
+        let (media, end) = rest[at + 1..].split_at(len >> 1);
+        assert_eq!(end, [0, 0, 9]);
+        media.to_vec()
+    }
+
+    #[test]
+    fn vod_audio_of_any_size_is_read_back_whole() {
+        // Lengths of one, two and three bytes in AMF3.
+        for size in [2usize, 63, 64, 400, 8191, 8192, 20_000] {
+            let tag: Vec<u8> = (0..size).map(|n| n as u8).collect();
+            assert_eq!(unpack_vod_audio(&pack_vod_audio(&tag)), tag, "{size} bytes");
+        }
+        let mut four = Vec::new();
+        encode_u29(0x1FFF_FFFF, &mut four);
+        assert_eq!(four, [0xFF; 4]);
+        four.clear();
+        encode_u29(0x20_0000, &mut four);
+        assert_eq!(four, [0x80, 0xC0, 0x80, 0x00]);
+    }
+
+    /// The data messages (type 18) and the audio ones a server gets from a live with one block on
+    /// each audio track, up to the frame at 100 ms.
+    fn sent_with(vod_audio: bool) -> (Vec<ServerMsg>, Vec<ServerMsg>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = thread::spawn(move || {
+            let (mut sock, mut in_chunk, mut chunks) = accept_publisher(&listener);
+            let (mut data, mut audio) = (Vec::new(), Vec::new());
+            loop {
+                let msg = read_server_msg(&mut sock, &mut in_chunk, &mut chunks).unwrap();
+                match msg.msg_type {
+                    MSG_DATA_AMF0 => data.push(msg),
+                    MSG_AUDIO => audio.push(msg),
+                    MSG_VIDEO if msg.timestamp == 100 => return (data, audio),
+                    _ => {}
+                }
+            }
+        });
+        let target = parse_rtmp_url(&format!("rtmp://127.0.0.1:{port}/app"), "key").unwrap();
+        let (client, mut sink) = StreamClient::start(target, StreamMeta { has_audio: true, vod_audio, ..test_meta() }, false, None);
+        wait_for(&client, |s| *s == StreamConnectionState::Live);
+        let idr = [&[0, 0, 0, 1, 0x67, 0x64, 0, 0x28, 0xAC][..], &[0, 0, 0, 1, 0x68, 0xEE, 0x3C, 0x80], &[0, 0, 0, 1, 0x65, 0x88]].concat();
+        let packet = |data: Vec<u8>, ms: i64, key: bool| Packet { data: data.into(), time: ms * 10_000, duration: 213_333, key };
+        sink.push_audio_codec_data(vec![0x11, 0x90]);
+        sink.push_video(packet(idr, 0, true));
+        sink.push_audio(packet(vec![0xAA; 300], 20, true));
+        sink.push_vod_audio(packet(vec![0xBB; 300], 20, true));
+        sink.push_video(packet(vec![0, 0, 0, 1, 0x41, 0x9A], 100, false));
+        let got = server.join().unwrap();
+        client.stop();
+        got
+    }
+
+    #[test]
+    fn a_stream_with_vod_audio_sends_both_tracks_in_step() {
+        let (data, audio) = sent_with(true);
+        assert_eq!(data.len(), 4, "onMetaData, what to expect, the VOD's header and its sound");
+        assert_eq!(data[1].payload, expect_vod_audio());
+        assert_eq!(unpack_vod_audio(&data[2].payload), [0xAF, 0x00, 0x11, 0x90]);
+        assert_eq!((data[3].timestamp, unpack_vod_audio(&data[3].payload)), (20, pack_flv_aac_frame(&[0xBB; 300])));
+        assert_eq!((audio.len(), audio[1].timestamp, audio[1].payload.clone()), (2, 20, pack_flv_aac_frame(&[0xAA; 300])), "the live sound goes on as always");
+    }
+
+    #[test]
+    fn a_stream_without_vod_audio_is_as_always() {
+        let (data, audio) = sent_with(false);
+        assert_eq!((data.len(), audio.len()), (1, 2), "only onMetaData, and Track 1");
+    }
+
     /// Accepts one publisher on `listener` and answers its handshake, connect, createStream and
     /// publish; returns the socket, live, with its chunk reading state.
     fn accept_publisher(listener: &TcpListener) -> (TcpStream, usize, HashMap<u32, InChunkState>) {
@@ -2163,7 +2366,7 @@ mod tests {
     }
 
     fn test_meta() -> StreamMeta {
-        StreamMeta { width: 1280, height: 720, fps: 30, video_kbps: 2500, audio_kbps: 128, has_audio: false }
+        StreamMeta { width: 1280, height: 720, fps: 30, video_kbps: 2500, audio_kbps: 128, has_audio: false, vod_audio: false }
     }
 
     fn wait_for(client: &StreamClient, what: impl Fn(&StreamConnectionState) -> bool) -> StreamConnectionState {
@@ -2319,7 +2522,7 @@ mod tests {
         let (tx, rx) = mpsc::sync_channel(2);
         let shared = Arc::new(SharedStatus::new());
         shared.keyframe_wanted.store(false, Ordering::Release);
-        let mut sink = StreamSink { tx, shared: shared.clone(), video_codec_sent: false, audio_codec_sent: false, congestion: Congestion::default() };
+        let mut sink = StreamSink { tx, shared: shared.clone(), video_codec_sent: false, audio_codec_sent: false, congestion: Congestion::default(), vod_audio: false };
         let frame = |key| Packet { data: vec![0, 0, 0, 1, 0x41].into(), time: 0, duration: 0, key };
         let mut requests = 0;
         for n in 0..120 {

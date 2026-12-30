@@ -851,12 +851,17 @@ pub const MAX_VOLUME: f32 = 2.0;
 /// Applications whose audio is captured on their own, at most: each is a capture thread.
 pub const MAX_APP_AUDIO: usize = 8;
 
+/// In place of an executable: the game (or window) captured in the scenes, whichever it is. No file
+/// can be called this.
+pub const GAME_AUDIO: &str = "<game>";
+
 /// An application whose audio is captured on its own (Application Audio Capture): its own
 /// channel in the mixer, with its volume, filters, monitoring and tracks.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppAudioConfig {
-    /// The executable, as Windows names its process ("Spotify.exe"); matched without case.
+    /// The executable, as Windows names its process ("Spotify.exe"); matched without case. Or
+    /// `GAME_AUDIO`.
     pub exe: String,
     pub volume: f32,
     pub muted: bool,
@@ -1250,6 +1255,17 @@ impl Config {
         self.app_audios.iter_mut().find(|a| a.exe.eq_ignore_ascii_case(exe))
     }
 
+    /// The channel of `old` captures `new` from now on, with everything else it had; whether it
+    /// changed (another channel may have `new` already).
+    pub fn replace_app_audio(&mut self, old: &str, new: &str) -> bool {
+        if new.trim().is_empty() || self.app_audios.iter().any(|a| a.exe.eq_ignore_ascii_case(new)) {
+            return false;
+        }
+        let Some(app) = self.app_audio_mut(old) else { return false };
+        app.exe = new.to_owned();
+        true
+    }
+
     /// Adds an application to capture on its own; whether it was added (not there yet, and
     /// fewer than `MAX_APP_AUDIO`).
     pub fn add_app_audio(&mut self, exe: String) -> bool {
@@ -1287,6 +1303,13 @@ impl Config {
         (self.system_audio && self.system_channel.monitor != MonitorMode::Off)
             || (self.mic && self.mic_channel.monitor != MonitorMode::Off)
             || self.app_audios.iter().any(|a| a.channel.monitor != MonitorMode::Off)
+    }
+
+    /// Whether streams need the VOD's own audio: something is to be heard only live, and Twitch,
+    /// the one that takes it, is ticked.
+    pub fn wants_vod_audio(&self) -> bool {
+        self.stream.streams_to(Destination::Twitch)
+            && ((self.system_audio && self.system_channel.live_only) || (self.mic && self.mic_channel.live_only) || self.app_audios.iter().any(|a| a.channel.live_only))
     }
 
     /// Settings from before scenes: the source, its region and the webcam become the one scene.

@@ -190,7 +190,7 @@ impl App {
             // Columna derecha en tres tarjetas separadas: Escena fija arriba, Audio acotado abajo
             // con scroll interno, y Fuentes con el resto en el medio.
             let card_gap = 10.0 * k;
-            let scene_h = 148.0 * k;
+            let scene_h = 132.0 * k;
             let audio_h = (right.height() * 0.34).clamp(146.0 * k, 236.0 * k);
             let sources_h = (right.height() - scene_h - audio_h - 2.0 * card_gap).max(110.0 * k);
             let scene_rect = Rect::from_min_size(right.min, vec2(right.width(), scene_h));
@@ -358,13 +358,17 @@ impl App {
         let k = scale(ui);
         self.pc_test_tick(ui.ctx());
         let total = ui.available_width();
-        let left_w = (196.0 * k).min(total * 0.42);
+        // Lo que ocupen los dos destinos, para que ningún nombre pase a otra línea.
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let names: f32 = Destination::ALL.iter().map(|to| text_width(ui, to.name(), font.clone()).ceil() + 30.0 * k).sum();
+        let left_w = (196.0 * k).min(total * 0.42).max(names + 16.0 * k);
         let divider_gap = 12.0 * k;
         let right_w = (total - left_w - divider_gap * 2.0).max(160.0 * k);
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             // Destinos
             let left_rect = ui.allocate_ui_with_layout(vec2(left_w, 56.0 * k), Layout::top_down(Align::Min), |ui| {
+                ui.set_min_width(left_w);
                 ui.spacing_mut().item_spacing.y = 4.0 * k;
                 ui.label(bold(tr!("Destinos", "Destinations")).size(12.5 * k).color(TEXT_SECONDARY));
                 ui.add_enabled_ui(!moment.on, |ui| {

@@ -523,7 +523,7 @@ impl App {
 
     fn audio_page(&mut self, ui: &mut egui::Ui, dialog: &mut SettingsDialog) {
         let c = &mut dialog.draft;
-        setting(ui, tr!("Audio de la PC", "PC audio"), |ui, width| device_combo(ui, "sysdev", width, &mut c.system_audio, &mut c.system_device, &self.system_devices));
+        setting(ui, tr!("Sistema", "System"), |ui, width| device_combo(ui, "sysdev", width, &mut c.system_audio, &mut c.system_device, &self.system_devices));
         setting(ui, tr!("Micrófono", "Microphone"), |ui, width| device_combo(ui, "micdev", width, &mut c.mic, &mut c.mic_device, &self.mic_devices));
         mark(ui, &mut c.mic_denoise, tr!("Quitar el ruido del micrófono", "Remove the microphone's noise"));
         advanced(ui, SettingsPage::Audio, |ui| {
@@ -535,14 +535,10 @@ impl App {
             heading(ui, tr!("Filtros", "Filters"));
             let id = egui::Id::unique("mirilla settings channel");
             let before = ui.data(|d| d.get_temp::<ChannelId>(id)).unwrap_or(ChannelId::Desktop);
-            let chosen = match self.channel_row(ui, &before) {
-                Some(picked) => {
-                    ui.data_mut(|d| d.insert_temp(id, picked.clone()));
-                    picked
-                }
-                None => before,
-            };
+            let Some(chosen) = self.channel_row(ui, &before) else { return };
+            ui.data_mut(|d| d.insert_temp(id, chosen.clone()));
             // Los filtros se aplican mientras se los toca, para escuchar cómo quedan.
+            self.vod_choice(ui, &chosen);
             self.channel_filters(ui, &chosen);
         });
     }

@@ -5,6 +5,24 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 [cambios.md](cambios.md), y las versiones de RustKam, el proyecto del que parte el código, en
 [su historial](docs/historial-rustkam.md).
 
+## [0.1.5] - 2026-12-29
+
+### Cambios
+
+- **La escena se elige de una lista desplegable**, arriba de la transición. Con más de tres o cuatro escenas, las demás quedaban cortadas y no había cómo llegar a ellas. La lista muestra también la tecla de cada una, y la tarjeta ocupa menos alto.
+- **Botones para ordenar las escenas**, al lado de los de renombrar y eliminar. Antes estaba solo en el clic derecho.
+- **Música en vivo que no queda en el VOD de Twitch**: cada audio tiene el botón «Con VOD / Sin VOD». Con «Sin VOD», Spotify (o el que sea) se escucha en el directo y Twitch no lo guarda en el video. En el micrófono está en sus propiedades. La grabación en la PC y YouTube no cambian. Si la música también se cuela por «Sistema», avisa.
+- **El juego como un audio propio**: el «+» de Audio ofrece primero el juego que se captura en Fuentes. Si se cambia de juego en la fuente, el audio lo sigue.
+- **«Sistema» en lugar de «Juego»** para todo lo que suena en la PC, que es lo que siempre captó. Se puede quitar de la lista, igual que el micrófono, y volver a agregar con el «+» sin perder su volumen.
+- **Doble clic en un audio abre sus propiedades**: de dónde sale el sonido (el dispositivo o el programa), para verlo y cambiarlo, y sus filtros. También con el lápiz o el clic derecho.
+- **La tarjeta de Audio quedó igual que las de Escenas y Fuentes**: mismo encabezado, mismos renglones. Ya no muestra el nombre del micrófono.
+- **Con varios programas aparte, «Sistema» deja afuera primero al que no va al VOD.** Windows permite sacar uno solo.
+
+### Arreglos
+
+- **Un programa minimizado o en la bandeja, como Spotify, se puede elegir y se sigue escuchando.** Antes Mirilla lo buscaba por su ventana: al minimizarlo desaparecía de la lista y su sonido pasaba al de la PC.
+- Un programa que se abre después se escucha a los 2 segundos; antes tardaba hasta 5.
+
 ## [0.1.4] - 2026-12-27
 
 ### Cambios
@@ -124,6 +142,7 @@ Primera versión pública de Mirilla. Es para Windows de 64 bits: Windows 10 ver
 - **El chat y las alertas de Twitch no se probaron con una cuenta real.**
 - La ventanita se ve sobre juegos en «ventana sin bordes», no en pantalla completa exclusiva.
 
+[0.1.5]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.5
 [0.1.4]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.4
 [0.1.3]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.3
 [0.1.2]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.2

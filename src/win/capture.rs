@@ -36,6 +36,7 @@ use windows_capture::window::Window;
 use super::compositor::{PreviewRead, Stage};
 use super::duplication::{Arrival, Duplication, OnFrame, Screen, device_for};
 use super::encoder::{Encoder, EncoderSettings, Outputs};
+use super::programs::Programs;
 use crate::camera::CameraFrame;
 use crate::media::Clock;
 use crate::capture::{AudioApp, CanvasSetup, PREVIEW_DEFAULT_WIDTH, PreviewFrame, RecordConfig, SessionOptions, Source, SourceId};
@@ -93,23 +94,36 @@ pub fn window_open(hwnd: isize) -> bool {
     unsafe { IsWindow(Some(HWND(hwnd as *mut _))) }.as_bool()
 }
 
-/// Applications with a visible window (one entry per executable), excluding mirilla.
+/// Programs whose audio can be captured on their own (one entry per executable), excluding
+/// mirilla: first the ones playing or with a player open, with or without a window, then the
+/// other ones with a window (a game that has made no sound yet).
 pub fn list_audio_apps() -> Vec<AudioApp> {
+    let programs = Programs::now();
     let own_pid = std::process::id();
-    let mut apps: Vec<AudioApp> = Vec::new();
+    let mut windows: Vec<AudioApp> = Vec::new();
     for w in Window::enumerate().unwrap_or_default() {
         let (Ok(title), Ok(pid)) = (w.title(), w.process_id()) else { continue };
-        let Some(exe) = process_exe(pid) else { continue };
         if title.trim().is_empty() || pid == own_pid || cloaked(&w) {
             continue;
         }
-        let Some((pid, exe)) = app_process(pid, exe, &children(&w)) else { continue };
-        if apps.iter().any(|a| a.exe.eq_ignore_ascii_case(&exe)) {
-            continue;
+        let Some(exe) = process_exe(pid) else { continue };
+        if let Some((_, exe)) = app_process(pid, exe, &children(&w)) {
+            windows.push(AudioApp { exe, title });
         }
-        apps.push(AudioApp { pid, exe, title });
     }
-    apps.sort_by_key(|a| a.exe.to_lowercase());
+    windows.sort_by_key(|a| a.exe.to_lowercase());
+    let mut apps: Vec<AudioApp> = Vec::new();
+    let sounding = programs.sounding().iter().filter(|&&pid| pid != own_pid).filter_map(|&pid| programs.root(pid)).map(|(_, exe)| {
+        let title = windows.iter().find(|w| w.exe.eq_ignore_ascii_case(exe)).map_or_else(|| exe.to_owned(), |w| w.title.clone());
+        AudioApp { exe: exe.to_owned(), title }
+    });
+    let mut sounding: Vec<AudioApp> = sounding.collect();
+    sounding.sort_by_key(|a| a.exe.to_lowercase());
+    for app in sounding.into_iter().chain(windows) {
+        if !apps.iter().any(|a| a.exe.eq_ignore_ascii_case(&app.exe)) {
+            apps.push(app);
+        }
+    }
     apps
 }
 
@@ -257,6 +271,7 @@ impl Shared {
                 cbr: rec.cbr,
                 keyframe_secs: rec.keyframe_secs,
                 audio_tracks: if rec.audio { rec.audio_tracks.clamp(1, crate::audio::TRACKS) } else { 0 },
+                vod_audio: rec.vod_audio,
                 audio_bitrate: rec.audio_bitrate,
                 video: rec.video.clone(),
             },
@@ -1178,6 +1193,7 @@ mod tests {
             resolution: crate::config::Resolution::Native,
             audio: false,
             audio_tracks: 1,
+            vod_audio: false,
             bitrate_override: None,
             cbr: false,
             keyframe_secs: 2,
