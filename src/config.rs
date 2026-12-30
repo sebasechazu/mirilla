@@ -1138,8 +1138,15 @@ fn portable(exe: &Path) -> Option<PathBuf> {
 
 impl Config {
     pub fn load() -> Self {
-        let Some(path) = path() else { return Self::default() };
+        let Some(path) = path() else { return Self::first_run() };
         Self::load_from(path)
+    }
+
+    /// Una instalación nueva: lo de fábrica que no debe aparecerle a quien actualiza.
+    pub fn first_run() -> Self {
+        let mut config = Self::default();
+        config.system_channel.filters.ducking.enabled = true;
+        config
     }
 
     /// Writes the settings to `target`, for a backup or another copy of Mirilla (as the
@@ -1214,6 +1221,7 @@ impl Config {
                 let _ = fs::rename(path, path.with_extension("json.bad"));
                 Self::default()
             }
+            None if load_error.is_none() => Self::first_run(),
             None => Self::default(),
         };
         config.load_error = load_error;
@@ -1273,6 +1281,8 @@ impl Config {
             return false;
         }
         let mut app = AppAudioConfig::new(exe);
+        // Prendido de fábrica en lo que se agrega; los audios ya guardados quedan como están.
+        app.channel.filters.ducking.enabled = true;
         if self.multi_track_audio {
             app.channel.tracks = TrackMask(TrackMask::APPLICATIONS);
         }
@@ -2316,6 +2326,16 @@ mod tests {
         assert_eq!(c.mic_channel.monitor, MonitorMode::MonitorOnly);
         assert!(!c.multi_track_audio, "one track unless asked");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ducking_comes_on_for_new_audios_and_only_new_installs_get_it_on_the_system() {
+        let mut saved = Config::default();
+        assert!(!saved.system_channel.filters.ducking.enabled, "updating keeps what there was");
+        assert!(saved.add_app_audio("game.exe".into()));
+        assert!(saved.app_audios[0].channel.filters.ducking.enabled);
+        let new = Config::first_run();
+        assert!(new.system_channel.filters.ducking.enabled && !new.mic_channel.filters.ducking.enabled);
     }
 
     #[test]
