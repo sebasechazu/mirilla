@@ -18,7 +18,7 @@ Estados: **decidido** y **por definir**.
 | 30/12/2026 | Cinco escenas que ya vienen con su imagen: Empezamos pronto, Juego, Solo charlando, Ahora vuelvo y Terminamos. [Detalle](#las-cinco-escenas) | Decidido |
 | 30/12/2026 | Cambiar la estética y la imagen de marca de Mirilla a algo retro gamer de 32 bits: ícono nuevo, sin el ojo, y otros colores. Reemplaza lo elegido el 24/12/2026. [Detalle](#la-estética-nueva) | Decidido |
 | 30/12/2026 | La mascota de Mirilla: Bolita, un robotito pixelado con cabeza de cámara. [Detalle](#la-estética-nueva) | Decidido |
-| 30/12/2026 | Los colores de la estética nueva: violeta, fucsia y celeste, los del boceto de Bolita | Por definir |
+| 30/12/2026 | Los colores de la estética nueva: violeta, fucsia y celeste, los del boceto de Bolita. También en las cinco escenas | Decidido |
 | 30/12/2026 | Poder cambiar los colores de la aplicación: de fábrica, los de la estética nueva, y 3 o 4 combinaciones más para elegir. [Detalle](#los-temas-de-color) | Decidido |
 | 30/12/2026 | Cuáles son esas 3 o 4 combinaciones | Por definir |
 | 30/12/2026 | Las imágenes de las cinco escenas. Las primeras muestras quedaron descartadas; se rehacen con la estética nueva, acá o afuera | Por definir |
@@ -49,7 +49,7 @@ Mirado en el código de la 0.1.5, sin programar nada. Lo que dice **propuesta** 
   entre tres bocetos.
 - **Propuesta:** que su luz roja se prenda al grabar, que tenga una pose para cada una de las cinco escenas y que su cara sea el
   ícono de Mirilla.
-- **Por definir:** los colores. El boceto usa violeta, fucsia y celeste, y falta que Sebas los confirme.
+- **Los colores, decididos:** violeta, fucsia y celeste, como en el boceto de Bolita. Los tonos exactos salen del diseño final.
 - **Qué alcanza:** el ícono del programa y de la bandeja, los colores y botones (`src/app/theme.rs`, `src/app/icons.rs`), el
   instalador, el plugin de Stream Deck, el sitio, la maqueta, las capturas, el README y [DESIGN.md](DESIGN.md).
 - **Hasta que se elija:** todo eso queda como está.
@@ -73,8 +73,9 @@ Mirado en el código de la 0.1.5, sin programar nada. Lo que dice **propuesta** 
 - **Propuesta para elegirlo:** una lista «Colores» en Ajustes › General, con una muestra de cada uno y el cambio a la vista.
 - **Propuesta para lo que no cambia:** el rojo de en vivo, los errores y los colores de Twitch y YouTube quedan iguales en todos,
   porque significan algo. El ícono, Bolita y el plugin de Stream Deck tampoco cambian: son imágenes.
-- **Por definir:** si las alertas, el chat en pantalla y las cinco escenas siguen al tema. Los ve el público, y sus colores
-  están aparte (`src/overlay.rs`).
+- **Las cinco escenas:** usan los colores de fábrica. **Propuesta:** que no cambien al elegir otro tema, porque son imágenes.
+- **Por definir:** si las alertas y el chat en pantalla siguen al tema. Los ve el público, y sus colores están aparte
+  (`src/overlay.rs`).
 - **Para probar:** que en cada tema se lea bien el texto, y que las capturas de prueba salgan en todos.
 
 ### El volumen que baja al hablar
@@ -102,6 +103,7 @@ Mirado en el código de la 0.1.5, sin programar nada. Lo que dice **propuesta** 
 | Ahora vuelvo | Imagen, texto | Fondo completo |
 | Terminamos | Imagen, texto | Fondo completo |
 
+- **Los colores y el orden, decididos:** los colores de fábrica de la estética nueva, con las fuentes ya acomodadas.
 - **Las imágenes:** las primeras muestras, con el ojo y los colores de hoy, quedaron descartadas. Se hacen de nuevo con [la
   estética nueva](#la-estética-nueva).
 - **Medidas:** PNG de 2560×1440, y transparente la de Juego. Los lugares de la cámara y del chat, de 16:9 la cámara, se fijan con
