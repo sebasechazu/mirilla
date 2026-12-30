@@ -277,7 +277,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
                   <div class="salida-grupo">
                     <h3><label for="calidad">Calidad</label></h3>
                     <div class="salida-calidad">
-                      <select id="calidad"><option>1080p a 60 fps</option><option>1080p a 30 fps</option><option>720p a 60 fps</option><option>720p a 30 fps</option></select>
+                      <select id="calidad"><option>1080p a 60 fps</option><option>1080p a 30 fps</option><option>720p a 60 fps</option><option>720p a 30 fps</option><option data-valor="1440p a 60 fps">1440p a 60 fps, solo para grabar</option></select>
                       <button type="button" id="probar">Probar mi PC</button>
                     </div>
                   </div>
@@ -1204,7 +1204,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     p.append(vod, nuevo("h3", { textContent: "Filtros", className: "solo-aparte" }), marca(k + "mono", "Mezclar a mono"));
     for (const [id, titulo, numeros] of FILTROS) {
       if (id === "bajar" && canal === "mic") continue;
-      const m = marca(k + id, titulo), b = nuevo("div", { hidden: true, className: "filtro" });
+      const m = marca(k + id, titulo, id === "bajar"), b = nuevo("div", { hidden: id !== "bajar", className: "filtro" });
       b.append(...numeros.map(([n, unidad, ...v], i) => numero2(k + id + i, n, unidad, ...v)));
       m.addEventListener("change", () => { b.hidden = !m.firstChild.checked; });
       p.append(m, b);
@@ -1358,8 +1358,8 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     cumplir.forEach(([id, si]) => { $(id).disabled = !si(); });
   };
   // Calidad de la pantalla grande y la página Video dicen siempre lo mismo. Si lo elegido no es de los
-  // cuatro comunes, Calidad suma una opción más.
-  const comunes = [...$("calidad").options].map(o => o.dataset.valor = o.textContent);
+  // comunes, Calidad suma una opción más.
+  const comunes = [...$("calidad").options].map(o => o.dataset.valor ||= o.textContent);
   const deVideo = () => {
     const r = $("a-resolucion").value, l = LIENZOS[$("a-lienzo").selectedIndex];
     const valor = `${l || (r === "Personalizada" ? $("a-ancho").value + "×" + $("a-alto").value : r)} a ${$("a-fps").value} fps`;

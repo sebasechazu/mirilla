@@ -14,6 +14,10 @@ Estados: **decidido** y **por definir**.
 | 27/12/2026 | Ver que el título quede también en el video guardado de Twitch. Ponerlo desde Mirilla ya se probó y anda bien | Decidido |
 | 29/12/2026 | Mirar en un video guardado de Twitch que la música marcada «Sin VOD» no haya quedado. La tarjeta de Audio nueva ya se probó y anda bien | Decidido |
 | 26/12/2026 | Cambiar el título también en YouTube, cuando la transmisión a YouTube esté configurada | Por definir |
+| 30/12/2026 | Que cada audio que se agregue ya venga con «Bajar cuando hablo» prendido, y que cada uno lo pueda cambiar o apagar. [Detalle](#el-volumen-que-baja-al-hablar) | Decidido |
+| 30/12/2026 | Cinco escenas que ya vienen con su imagen: Empezamos pronto, Juego, Solo charlando, Ahora vuelvo y Terminamos. [Detalle](#las-cinco-escenas) | Decidido |
+| 30/12/2026 | Las imágenes de esas cinco escenas: hay muestras para mirar, y si no gustan se piden afuera | Por definir |
+| 30/12/2026 | Poder elegir 1440p a 60 fps en la pantalla grande, solo para grabar y sin cambiar la calidad del vivo. [Detalle](#grabar-en-2k) | Decidido |
 
 ## Mejoras
 
@@ -28,3 +32,57 @@ Estados: **decidido** y **por definir**.
 | Fecha | Qué | Estado |
 | --- | --- | --- |
 | 26/12/2026 | Publicar el plugin de Stream Deck (`streamdeck-plugin/`) en la tienda de Elgato. Ya se probó con un Stream Deck real | Por definir |
+
+## Detalle de lo pedido el 30/12/2026
+
+Mirado en el código de la 0.1.5, sin programar nada. Lo que dice **propuesta** falta que lo apruebe Sebas.
+
+### El volumen que baja al hablar
+
+- **Hoy:** ya existe, en los filtros de cada audio, y viene apagado (`DuckingConfig` en `src/dsp.rs`). Cuando el micrófono
+  pasa los -32 dB, baja ese audio 10 dB en 20 ms, y lo vuelve a subir 250 ms después de que se calla.
+- **Decidido:** prendido en cada programa o juego que se agregue, con esos mismos números y todo editable. Se cambia en
+  `add_app_audio` (`src/config.rs`).
+- **Propuesta para Sistema:** prendido también, pero solo en una instalación nueva.
+- **Propuesta para lo ya configurado:** no tocarlo. Quien actualiza conserva sus audios como los tiene. Por eso el valor
+  de fábrica va en los audios nuevos y no en `DuckingConfig::default`, que también completa los ajustes viejos.
+- **A tener en cuenta:** con parlantes, el juego puede entrar por el micrófono y bajarse solo. Y al grabar varias pistas,
+  la bajada queda también en la pista de cada audio.
+
+### Las cinco escenas
+
+- **Hoy:** el + de Escenas ofrece una vacía y cuatro modelos sin imagen (`Preset` en `src/scene.rs`). «Terminamos» no está.
+- **Decidido:** Empezamos pronto, Juego, Solo charlando, Ahora vuelvo y Terminamos, cada una con su imagen.
+
+| Escena | De atrás para adelante | La imagen |
+| --- | --- | --- |
+| Empezamos pronto | Imagen, texto | Fondo completo |
+| Juego | Juego, cámara, imagen | Marco transparente, con el hueco de la cámara abajo a la derecha |
+| Solo charlando | Imagen, cámara, chat, texto | Fondo con un lugar para la cámara y otro para el chat |
+| Ahora vuelvo | Imagen, texto | Fondo completo |
+| Terminamos | Imagen, texto | Fondo completo |
+
+- **Medidas:** PNG de 2560×1440, y transparente la de Juego. En las muestras, la cámara de Juego va en 640×360 desde
+  (1856, 1016); la de Solo charlando, en 1664×936 desde (96, 96), y su chat en 584×1248 desde (1880, 96).
+- **Propuesta para el texto:** que no esté dibujado en la imagen y sea una fuente de Texto. Así cada uno escribe lo suyo
+  y sale en español o en inglés.
+- **Propuesta para guardarlas:** adentro de `mirilla.exe`, porque también se usa suelto, y copiarlas a la carpeta de datos al
+  agregar la escena. La fuente Imagen lee un archivo por su ruta. Las cinco muestras pesan menos de 1 MB juntas.
+- **Propuesta para cuándo aparecen:** en una instalación nueva ya están las cinco. Quien ya tiene escenas las agrega con el +.
+- **Por definir:** qué hacer con el lienzo vertical, donde una imagen de 16:9 no entra.
+
+### Grabar en 2K
+
+- **Hoy:** se puede en Ajustes › Video, con 1440p y 60. La lista Calidad de la pantalla grande no lo ofrece (`COMMON` en
+  `src/app/main_ui.rs`). La resolución y los fps son los mismos para grabar y para transmitir.
+- **Decidido:** 1440p a 60 a la vista en la pantalla grande, solo para grabar. El vivo no cambia de calidad.
+- **Propuesta:** una opción más en la lista Calidad, «1440p a 60 fps, solo para grabar». Si se transmite con esa opción
+  elegida, el vivo sale con la última calidad que se usó para transmitir.
+- **Al transmitir y grabar a la vez:** el video se arma una sola vez, así que la grabación sale con la calidad del vivo. Hacer
+  las dos distintas pide armar dos videos, y eso va contra las PC modestas.
+- **Si ya se está grabando en 2K y se empieza a transmitir:** tiene que cortar en otro archivo, como hoy cuando los
+  ajustes no sirven. Esa revisión (`stream_conflict` en `src/app.rs`) no mira la resolución: hay que sumarla.
+- **Para que sea 2K de verdad:** la pantalla o el juego tienen que estar en 2560×1440. Si son más chicos, 1440p no los
+  agranda. Con la resolución Nativa, una pantalla de 2K ya se graba en 2K.
+- **Tamaño del archivo:** calculado con las calidades de hoy, unos 10 GB por hora en Alta, la de fábrica, y 19 GB en Máxima.
+- **Falta probar:** que una placa integrada llegue a 1440p a 60 sin perder cuadros.
