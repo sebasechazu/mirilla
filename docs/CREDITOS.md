@@ -16,3 +16,13 @@ datos de ejemplo: no son de una transmisión real. Los mensajes y los números s
 Mirilla.
 
 La licencia MIT del resto del repositorio no se aplica a esas tres imágenes.
+
+`images/bolita-*.png` e `images/escenas/` son dibujos propios de Mirilla.
+
+# La letra de los títulos de la maqueta
+
+`fuentes/jersey-15.woff2` es Jersey 15, de los autores del proyecto Soft Type.
+
+- Origen: https://github.com/scfried/soft-type-jersey
+- Licencia: SIL Open Font License 1.1. El texto está en `licencias/OFL-Jersey-15.txt`.
+- Sin cambios: es el archivo para la web del paquete `@fontsource/jersey-15`.

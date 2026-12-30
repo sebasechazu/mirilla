@@ -19,9 +19,8 @@ Estados: **decidido** y **por definir**.
 | 30/12/2026 | Cambiar la estética y la imagen de marca de Mirilla a algo retro gamer de 32 bits: ícono nuevo, sin el ojo, y otros colores. Reemplaza lo elegido el 24/12/2026. [Detalle](#la-estética-nueva) | Decidido |
 | 30/12/2026 | La mascota de Mirilla: Bolita, un robotito pixelado con cabeza de cámara. [Detalle](#la-estética-nueva) | Decidido |
 | 30/12/2026 | Los colores de la estética nueva: violeta, fucsia y celeste, los del boceto de Bolita. También en las cinco escenas | Decidido |
-| 30/12/2026 | Poder cambiar los colores de la aplicación: de fábrica, los de la estética nueva, y 3 o 4 combinaciones más para elegir. [Detalle](#los-temas-de-color) | Decidido |
-| 30/12/2026 | Cuáles son esas 3 o 4 combinaciones | Por definir |
-| 30/12/2026 | Las imágenes de las cinco escenas. Las primeras muestras quedaron descartadas; se rehacen con la estética nueva, acá o afuera | Por definir |
+| 30/12/2026 | Poder cambiar los colores de la aplicación: de fábrica, los de Bolita, y cuatro temas más: Arcade, Portátil, Atardecer y Consola clara. [Detalle](#los-temas-de-color) | Decidido |
+| 30/12/2026 | Las imágenes de las cinco escenas: las de Bolita, ya terminadas. En Juego se asoma apenas detrás de la cámara, para que se vea limpio | Decidido |
 | 30/12/2026 | Poder elegir 1440p a 60 fps en la pantalla grande, solo para grabar y sin cambiar la calidad del vivo. [Detalle](#grabar-en-2k) | Decidido |
 
 ## Mejoras
@@ -47,18 +46,31 @@ Mirado en el código de la 0.1.5, sin programar nada. Lo que dice **propuesta** 
 - **Decidido:** retro gamer de 32 bits, sin el ojo y con otros colores.
 - **La mascota, decidida:** Bolita, un robotito pixelado, redondo, con cabeza de cámara y la tapa del lente de boina. Se eligió
   entre tres bocetos.
-- **Propuesta:** que su luz roja se prenda al grabar, que tenga una pose para cada una de las cinco escenas y que su cara sea el
-  ícono de Mirilla.
-- **Los colores, decididos:** violeta, fucsia y celeste, como en el boceto de Bolita. Los tonos exactos salen del diseño final.
+- **El ícono:** la cara de Bolita, con la luz roja prendida al grabar o transmitir y apagada el resto del tiempo.
+- **Propuesta para la letra:** los títulos en píxeles, con Jersey 15 (licencia OFL, 16 KB). Todo lo demás sigue en
+  Segoe UI. Hoy el programa no incluye ninguna letra: habría que sumarla, con su licencia.
+- **Los colores, decididos:** violeta, fucsia y celeste, como en el boceto de Bolita. Los tonos exactos
+  están en la maqueta.
 - **Qué alcanza:** el ícono del programa y de la bandeja, los colores y botones (`src/app/theme.rs`, `src/app/icons.rs`), el
   instalador, el plugin de Stream Deck, el sitio, la maqueta, las capturas, el README y [DESIGN.md](DESIGN.md).
-- **Hasta que se elija:** todo eso queda como está.
+- **Ya está en la maqueta.** El programa, el sitio, el README y DESIGN.md cambian cuando se programe.
 
 ### Los temas de color
 
-- **Decidido:** la aplicación viene con los colores de la estética nueva y ofrece 3 o 4 combinaciones más para quien quiera
-  cambiarla.
-- **Por definir:** cuáles son.
+- **Decidido:** cinco temas, que se eligen en Ajustes › General y se ven al instante.
+
+| Tema | Cómo es | Fondo | Lo elegido | Adorno |
+| --- | --- | --- | --- | --- |
+| Bolita, el de fábrica | Violeta, celeste y fucsia | `#140D33` | `#7BE3F8` | `#E8359A` |
+| Arcade | Negro, verde lima y naranja | `#060705` | `#B6F23A` | `#FF8C1A` |
+| Portátil | Verdes suaves, como una pantallita vieja | `#14231A` | `#B9DFA0` | `#4F8A5B` |
+| Atardecer | Azul noche, naranja y rosa | `#101535` | `#FFB066` | `#FF6FA5` |
+| Consola clara | Gris claro, violeta y rojo oscuro | `#E4E4EA` | `#5A3DB0` | `#A3384A` |
+
+- **El rojo de «en vivo»:** `#D9142F`, el mismo en los cinco, solo para transmitir, grabar y terminar. El punto rojo lleva un borde del color
+  del texto, para que se note sobre cualquier fondo.
+- **Contraste, calculado:** en los cinco, todo texto llega a 4,5 a 1 o más contra su fondo.
+- **La paleta completa** de cada uno, 34 colores, está al principio de `docs/maqueta.html`.
 - **Hoy:** hay un solo juego de 35 colores, fijo al compilar (`src/app/theme.rs`). Las pantallas los usan por su nombre en unos
   260 lugares, casi todos en `src/app`, así que no hay que rehacerlas.
 - **Qué haría falta:**
@@ -68,14 +80,14 @@ Mirado en el código de la 0.1.5, sin programar nada. Lo que dice **propuesta** 
     que separar las dos cosas.
   - Avisarle a la ventanita que se redibuje, porque lo hace solo si cambia algo.
   - Pasar a la paleta los colores sueltos: el fondo detrás de los Ajustes (`src/app/settings_ui.rs`).
+  - Consola clara es un tema claro, y hoy el programa fuerza el oscuro de `egui`: hay que revisar también sombras y foco.
 - **Se puede sin reiniciar:** sí, por lo que se lee en el código. Falta comprobarlo al programarlo. No hace falta redibujar más
   que al cambiar de tema, así que no debería gastar más.
-- **Propuesta para elegirlo:** una lista «Colores» en Ajustes › General, con una muestra de cada uno y el cambio a la vista.
-- **Propuesta para lo que no cambia:** el rojo de en vivo, los errores y los colores de Twitch y YouTube quedan iguales en todos,
-  porque significan algo. El ícono, Bolita y el plugin de Stream Deck tampoco cambian: son imágenes.
-- **Las cinco escenas:** usan los colores de fábrica. **Propuesta:** que no cambien al elegir otro tema, porque son imágenes.
-- **Por definir:** si las alertas y el chat en pantalla siguen al tema. Los ve el público, y sus colores están aparte
-  (`src/overlay.rs`).
+- **Lo que no cambia con el tema:** el rojo de en vivo, el ícono, Bolita y el plugin de Stream Deck. Los errores, los avisos y los
+  nombres de Twitch y YouTube solo se oscurecen en Consola clara, para que se lean.
+- **Las cinco escenas:** usan los colores de fábrica. No cambian al elegir otro tema.
+- **Por definir:** si las alertas y el chat en pantalla siguen al tema. En la maqueta quedan con los colores de Bolita, como las
+  escenas. En el programa sus colores están aparte (`src/overlay.rs`).
 - **Para probar:** que en cada tema se lea bien el texto, y que las capturas de prueba salgan en todos.
 
 ### El volumen que baja al hablar
@@ -104,10 +116,19 @@ Mirado en el código de la 0.1.5, sin programar nada. Lo que dice **propuesta** 
 | Terminamos | Imagen, texto | Fondo completo |
 
 - **Los colores y el orden, decididos:** los colores de fábrica de la estética nueva, con las fuentes ya acomodadas.
-- **Las imágenes:** las primeras muestras, con el ojo y los colores de hoy, quedaron descartadas. Se hacen de nuevo con [la
-  estética nueva](#la-estética-nueva).
-- **Medidas:** PNG de 2560×1440, y transparente la de Juego. Los lugares de la cámara y del chat, de 16:9 la cámara, se fijan con
-  el diseño nuevo.
+- **Las imágenes, decididas:** Bolita saluda con una claqueta en Empezamos pronto, se asoma detrás de la cámara en Juego, charla
+  con un vaso en la mano en Solo charlando, sale corriendo en Ahora vuelvo y se duerme en Terminamos.
+- **Medidas:** PNG de 2560×1440, y transparente la de Juego, que va arriba del juego y de la cámara. En las demás, las fuentes van
+  arriba de la imagen.
+
+| Lugar | En 2560×1440: desde, y medida | En 1920×1080: desde, y medida |
+| --- | --- | --- |
+| Juego, la cámara | (1840, 1016), 640×360 | (1380, 762), 480×270 |
+| Solo charlando, la cámara | (96, 96), 1408×792 | (72, 72), 1056×594 |
+| Solo charlando, el chat | (1632, 96), 832×1248 | (1224, 72), 624×936 |
+
+- **El dibujo es de 320×180 puntos** agrandado ocho veces: guardado así pesa mucho menos y no pierde nada. En la maqueta, las
+  cinco juntas pesan 51 KB.
 - **Propuesta para el texto:** que no esté dibujado en la imagen y sea una fuente de Texto. Así cada uno escribe lo suyo
   y sale en español o en inglés.
 - **Propuesta para guardarlas:** adentro de `mirilla.exe`, porque también se usa suelto, y copiarlas a la carpeta de datos al
