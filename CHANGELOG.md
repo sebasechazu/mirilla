@@ -5,6 +5,21 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 [cambios.md](cambios.md), y las versiones de RustKam, el proyecto del que parte el código, en
 [su historial](docs/historial-rustkam.md).
 
+## [0.2.0] - 2026-12-30
+
+### Cambios
+
+- **Mirilla cambia de cara**: la mascota es Bolita, un robotito pixelado con cabeza de cámara. Es el ícono del programa, de la bandeja y de la barra de tareas, y prende su luz roja al grabar o transmitir. Los títulos van en letra de píxeles.
+- **Cinco temas de color** en Ajustes › General, que se ven al toque: Bolita (el nuevo de entrada), Arcade, Portátil, Atardecer y Consola clara. Las alertas y el chat en pantalla usan siempre los colores de Bolita.
+- **Cinco escenas que ya vienen hechas**: Empezamos pronto, Juego, Solo charlando, Ahora vuelvo y Terminamos, con su imagen y sus textos para cambiar. Una instalación nueva las trae; si ya usabas Mirilla, se agregan con el «+» de Escenas.
+- **El mismo título para Twitch y YouTube.** Para YouTube hay que conectar la cuenta de nuevo, porque el permiso ahora incluye cambiar el título (antes era solo de lectura). Sin una transmisión en vivo ni una programada, el título se pone cuando empiece.
+- **1440p a 60 fps solo para grabar**, en la lista Calidad. Si transmitís con esa opción puesta, el vivo sale con la última calidad que usaste para transmitir.
+- **«Bajar cuando hablo» viene prendido** en cada programa o juego que agregues, y en «Sistema» en una instalación nueva. Lo que ya tenías no cambia.
+- **Twitch se transmite cifrado (RTMPS)**, también si tenías guardada la dirección de fábrica.
+- El plugin de Stream Deck usa los colores nuevos y Bolita.
+
+El programa y el instalador pesan unos pocos cientos de KB más, por la letra y las imágenes. Cada imagen de escena ocupa unos 14 MB de memoria mientras se usa. Grabar en 2K gasta más placa y disco: unos 10 GB por hora en calidad Alta.
+
 ## [0.1.5] - 2026-12-29
 
 ### Cambios

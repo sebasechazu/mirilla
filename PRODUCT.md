@@ -31,11 +31,18 @@ El diseño de la ventanita está cerrado: es el de la [maqueta](https://sebasech
 
 ## Identidad
 
-- **Ícono:** [un ojo con la pupila roja de REC](docs/images/mirilla-icono.svg).
-- **Colores:** verde azulado oscuro `#0f3b40`, amarillo `#ffd35c` y rojo `#e5484d` para lo que se graba o está en vivo.
+- **Estética:** retro gamer de 32 bits (decidida el 30/12/2026).
+- **La mascota:** Bolita, un robotito pixelado, redondo, con cabeza de cámara y la tapa del lente de boina.
+- **Ícono:** la cara de Bolita, con la luz roja prendida al grabar o transmitir y apagada el resto del tiempo.
+- **Colores:** cinco temas, que se eligen en Ajustes › General y se ven al instante: Bolita (violeta, celeste y fucsia, el
+  de fábrica), Arcade, Portátil, Atardecer y Consola clara. El rojo de grabar y transmitir es `#d9142f` en todos. Las
+  escenas, las alertas y el chat en pantalla usan siempre los de Bolita.
+- **Letra:** los títulos en píxeles, con Jersey 15; el resto, Segoe UI.
 - **Nombres:** el ejecutable, el instalador y la carpeta de datos se llaman Mirilla, separados de los de RustKam.
 
 El programa se dibuja como la maqueta. Cómo está hecho, y cómo compararlos, en [DESIGN.md](DESIGN.md).
+
+El plugin de Stream Deck (`streamdeck-plugin/`) no se publica en la tienda de Elgato: quien lo quiera lo baja del repositorio.
 
 ## El chat
 
@@ -46,7 +53,7 @@ queda excluido de la grabación y de la transmisión, y sumar la fuente nativa *
 
 ### Cómo se conecta
 
-**Implementado:** Twitch (OAuth Device Code + EventSub WebSocket) y YouTube (OAuth 2.0 de escritorio por loopback + PKCE S256, `youtube.readonly`, con ID propio en **Ajustes › Transmisión › Avanzado** para no compartir cuota global entre todos los usuarios). Ambos llegan al mismo chat en la ventanita y a la fuente **Chat en pantalla**.
+**Implementado:** Twitch (OAuth Device Code + EventSub WebSocket) y YouTube (OAuth 2.0 de escritorio por loopback + PKCE S256, `youtube.force-ssl` para leer el chat y cambiar el título, con ID propio en **Ajustes › Transmisión › Avanzado** para no compartir cuota global entre todos los usuarios). Ambos llegan al mismo chat en la ventanita y a la fuente **Chat en pantalla**.
 
 Lo que sigue se leyó en la documentación oficial el 24/12/2026. No se probó nada.
 
@@ -69,10 +76,14 @@ Lo que sigue se leyó en la documentación oficial el 24/12/2026. No se probó n
 - Se puede conectar también en vivo. La página de Twitch sí la ve el público si se transmite la pantalla entera, y
   Mirilla lo avisa.
 
-#### El título y la categoría de Twitch
+#### El título y la categoría
 
 En la pantalla grande, uno al lado del otro, antes de empezar y también en vivo. Usan el mismo permiso: quien ya elegía la
-categoría no tiene que volver a conectar la cuenta. En YouTube, más adelante. Sebas lo probó en su canal el 27/12/2026 y anduvo bien.
+categoría no tiene que volver a conectar la cuenta. Sebas lo probó en su canal el 27/12/2026 y anduvo bien.
+
+El título es uno solo para Twitch y YouTube (la categoría es solo de Twitch). En YouTube va a la transmisión en vivo o, sin
+ella, a la única programada; si no hay ninguna, espera a que empiece. Admite 100 letras. Quien tenía la cuenta conectada
+con el permiso de solo lectura tiene que conectarla de nuevo.
 
 - El título se guarda con Enter o al salir del campo, nunca con cada letra, y Escape deja el que estaba. Al lado dice si se
   guardó; si no, queda lo escrito, el motivo y **Reintentar**. Empezar a transmitir con un título a medio guardar lo guarda.
@@ -138,6 +149,22 @@ Mostrar en la ventanita la página de chat de cada plataforma no gasta cupo ni l
 
 El código heredado ya permite agregar, quitar y ordenar las dos cosas (`src/app/scene_ui.rs`).
 
+### Las cinco escenas que vienen hechas
+
+| Escena | De atrás para adelante | La imagen |
+| --- | --- | --- |
+| Empezamos pronto | Imagen, texto | Fondo completo |
+| Juego | Juego, cámara, imagen | Marco transparente, con el hueco de la cámara abajo a la derecha |
+| Solo charlando | Imagen, cámara, chat, texto | Fondo con un lugar para la cámara y otro para el chat |
+| Ahora vuelvo | Imagen, texto | Fondo completo |
+| Terminamos | Imagen, texto | Fondo completo |
+
+- Una instalación nueva trae las cinco. Quien ya tenía escenas las agrega con el +.
+- El texto no está dibujado en la imagen: es una fuente de Texto, que cada uno cambia.
+- Las imágenes van adentro de `mirilla.exe` y se copian a la carpeta de datos, en `escenas`.
+- En el lienzo vertical la imagen va entera y centrada, en una franja sobre fondo violeta, y no se puede arrastrar. En
+  Juego no se usa el marco.
+
 ### Las alertas
 
 **Decidido:** Mirilla dibuja sus propias alertas, y las fuentes de navegador se sacan del todo. Arrancan por Twitch; las
@@ -171,7 +198,7 @@ la maqueta.
 
 | Página | A la vista | Avanzado |
 | --- | --- | --- |
-| General | Idioma, bandeja, notificaciones, preguntar antes de empezar o terminar, grabar también al transmitir, seguir grabando al cortar, buscar versiones nuevas al abrir | – |
+| General | Colores, idioma, bandeja, notificaciones, preguntar antes de empezar o terminar, grabar también al transmitir, seguir grabando al cortar, buscar versiones nuevas al abrir | – |
 | Transmisión | Twitch y YouTube con su clave, codificador, reconexión | Bitrate de video y de audio, control de tasa, keyframes, retraso |
 | Grabación | Codificador, carpeta, calidad, formato, repetición instantánea | Códec, placa de video, bitrate propio, nombre del archivo, dividir el archivo |
 | Audio | Sistema, micrófono, quitar el ruido | Por dónde escucharse, varias pistas, filtros de cada canal |
@@ -189,6 +216,12 @@ Procesador se ve ahí el aviso de que gasta más.
 ### Lo que se queda del código heredado
 
 - **Resoluciones y fps:** todas las de hoy. Las fijas solo achican; para agrandar está la personalizada.
+- **Grabar en 2K:** la lista Calidad de la pantalla grande ofrece «1440p a 60 fps, solo para grabar». El video se arma una
+  sola vez: si se transmite con esa opción, el vivo y la grabación salen con la última calidad usada para transmitir. Si ya
+  se graba en 2K y se empieza a transmitir, la grabación sigue en otro archivo. Con una pantalla más chica que 2560×1440
+  no se agranda.
+- **Bajar cuando hablo:** viene prendido en cada programa o juego que se agrega, y en «Sistema» solo en una instalación
+  nueva (-32 dB del micrófono, baja 10 dB). Con parlantes, el juego puede entrar por el micrófono y bajarse solo.
 - **Los audios:** Sistema (todo lo que suena en la PC), micrófono, y hasta 8 programas contando el juego, cada uno con su
   volumen. Detalle en «La tarjeta de Audio».
 - **Qué no queda en el VOD de Twitch:** cada audio tiene «Con VOD / Sin VOD» en su renglón; el micrófono, en sus propiedades.
@@ -437,7 +470,7 @@ Leído en el código heredado el 24/12/2026. Cuánto se gana no está medido: ha
 - **Codificador:** en automático prueba primero la placa y, si ninguna arranca, sigue con el procesador
   (`src/win/mf.rs`). Hoy la barra de estado muestra el nombre corto del que se usa, que no alcanza como aviso.
 - **Calidad:** hoy el programa sugiere bajar la resolución o los fps recién cuando ya perdió cuadros (`src/app.rs`).
-- **Prioridad:** no se encontró que el código pida prioridad para sus hilos ni para la placa.
+- **Prioridad:** está la opción «Prioridad alta al grabar o transmitir», apagada de fábrica.
 - **Desenfoque de movimiento:** viene apagado (`MotionBlur` en `src/scene.rs`), así que sacarlo ahorra solo a quien lo
   prendería. El dibujo está en `src/win/compositor.rs`.
 - **Conexión:** con la conexión saturada se descartan cuadros hasta el próximo cuadro clave, y nada baja la calidad sola

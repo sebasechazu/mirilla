@@ -17,7 +17,7 @@ Mirilla.
 
 La licencia MIT del resto del repositorio no se aplica a esas tres imágenes.
 
-`images/bolita-*.png` e `images/escenas/` son dibujos propios de Mirilla.
+`images/bolita-*.png`, `images/escenas/`, `../assets/icon*.png` y `../assets/escenas/` son dibujos propios de Mirilla.
 
 # La letra de los títulos de la maqueta
 
@@ -26,3 +26,6 @@ La licencia MIT del resto del repositorio no se aplica a esas tres imágenes.
 - Origen: https://github.com/scfried/soft-type-jersey
 - Licencia: SIL Open Font License 1.1. El texto está en `licencias/OFL-Jersey-15.txt`.
 - Sin cambios: es el archivo para la web del paquete `@fontsource/jersey-15`.
+
+`../assets/fonts/Jersey15-Regular.ttf` es la misma letra, la que va adentro del programa. Viene de
+https://github.com/google/fonts/tree/main/ofl/jersey15, sin cambios y con la misma licencia.
