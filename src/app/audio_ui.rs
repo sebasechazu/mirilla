@@ -1064,6 +1064,9 @@ mod tests {
         assert!(!config.add_app_audio("ninth.exe".into()));
         assert!(!config.add_app_audio("APP0.EXE".into()));
         assert_eq!(config.app_audios.len(), MAX_APP_AUDIO);
-        assert!(config.app_audios.iter().all(|a| *a == AppAudioConfig { exe: a.exe.clone(), ..AppAudioConfig::default() }));
+        // Lo único que no es de fábrica: «Bajar cuando hablo», prendido.
+        let mut added = AppAudioConfig::default();
+        added.channel.filters.ducking.enabled = true;
+        assert!(config.app_audios.iter().all(|a| *a == AppAudioConfig { exe: a.exe.clone(), ..added.clone() }));
     }
 }
