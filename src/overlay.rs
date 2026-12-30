@@ -394,7 +394,7 @@ fn rounded_box_coverage((px, py): (f32, f32), (w, h): (f32, f32), r: f32) -> f32
 fn load_bundled_fonts() {
     static LOADED: std::sync::Once = std::sync::Once::new();
     LOADED.call_once(|| {
-        let font: &[u8] = include_bytes!("../assets/fonts/Jersey15-Regular.ttf");
+        let font: &[u8] = crate::art::TITLE_FONT_FILE;
         let mut count = 0u32;
         // SAFETY: GDI copia los bytes; la letra vive hasta que el programa termina.
         unsafe {

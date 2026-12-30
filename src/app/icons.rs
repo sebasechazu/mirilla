@@ -6,7 +6,7 @@
 
 use std::f32::consts::{PI, TAU};
 
-use eframe::egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, pos2, vec2};
+use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions, Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, pos2, vec2};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Icon {
@@ -325,21 +325,14 @@ pub(super) fn paint_heart(painter: &Painter, c: Pos2, k: f32, color: Color32) {
     painter.add(Shape::convex_polygon(vec![p(-7.3, -0.8), p(-3.0, -4.0), p(3.0, -4.0), p(7.3, -0.8), p(0.0, 7.6)], color, Stroke::NONE));
 }
 
-/// El ícono de Mirilla del encabezado: el mismo dibujo que `docs/images/mirilla-icono.svg`.
-pub(super) fn paint_logo(painter: &Painter, rect: Rect) {
-    let k = rect.width() / 256.0;
-    let p = |x: f32, y: f32| rect.min + vec2(x, y) * k;
-    painter.rect_filled(rect, 56.0 * k, super::theme::colors().field);
-    let half = |y: f32| {
-        (0..=20).map(move |i| {
-            let t = i as f32 / 20.0;
-            let u = 1.0 - t;
-            (u * u * 28.0 + 2.0 * u * t * 128.0 + t * t * 228.0, u * u * 128.0 + 2.0 * u * t * y + t * t * 128.0)
-        })
-    };
-    let eye: Vec<Pos2> = half(26.0).chain(half(230.0).collect::<Vec<_>>().into_iter().rev().skip(1)).map(|(x, y)| p(x, y)).collect();
-    let pen = Pen { painter, at: pos2(0.0, 0.0), k: 1.0, stroke: Stroke::new(20.0 * k, super::theme::colors().accent) };
-    pen.path(eye, true);
-    painter.circle_filled(p(128.0, 128.0), 34.0 * k, super::theme::LIVE);
-    painter.circle_filled(p(140.0, 116.0), 9.0 * k, super::theme::colors().text);
+/// La cara de Bolita del encabezado, con la luz roja prendida si `lit`.
+pub(super) fn paint_logo(painter: &Painter, rect: Rect, lit: bool) {
+    let (name, rgba) = if lit { ("bolita prendida", crate::LIVE_ICON_RGBA) } else { ("bolita apagada", crate::ICON_RGBA) };
+    let (ctx, id) = (painter.ctx(), egui::Id::unique(name));
+    let texture = ctx.data(|d| d.get_temp::<TextureHandle>(id)).unwrap_or_else(|| {
+        let texture = ctx.load_texture(name, ColorImage::from_rgba_unmultiplied([64, 64], rgba), TextureOptions::LINEAR);
+        ctx.data_mut(|d| d.insert_temp(id, texture.clone()));
+        texture
+    });
+    painter.image(texture.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
 }

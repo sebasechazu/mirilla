@@ -607,7 +607,7 @@ impl App {
             app.check_for_updates(&cc.egui_ctx, false);
         }
         let commands = app.tray_commands.clone();
-        match Tray::new(&cc.egui_ctx, crate::TRAY_ICON_RGBA, 32, move |c| commands.lock().unwrap().push(c)) {
+        match Tray::new(&cc.egui_ctx, [crate::TRAY_ICON_RGBA, crate::LIVE_TRAY_ICON_RGBA], 32, move |c| commands.lock().unwrap().push(c)) {
             Ok(tray) => app.tray = Some(tray),
             Err(e) => app.set_status(tr!("Icono de la bandeja no disponible: {}", "Tray icon unavailable: {}", e), None, true),
         }
@@ -2034,6 +2034,14 @@ impl App {
         };
         if let Some(tray) = &mut self.tray {
             tray.update(state);
+        }
+        // La luz de Bolita, también en la barra de tareas.
+        let lit = state.recording || state.streaming;
+        let id = egui::Id::unique("mirilla window icon lit");
+        if ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or(id, false), lit)) != lit {
+            let rgba = if lit { crate::LIVE_ICON_RGBA } else { crate::ICON_RGBA };
+            let icon = egui::IconData { rgba: rgba.to_vec(), width: 64, height: 64 };
+            ctx.send_viewport_cmd(egui::ViewportCommand::Icon(Some(icon.into())));
         }
 
         if let RecState::Saving(rx) = &self.rec {

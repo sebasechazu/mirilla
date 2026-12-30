@@ -84,7 +84,7 @@ pub(super) fn title_row<R>(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0 * k), Layout::left_to_right(Align::Center), |ui| {
         ui.set_min_height(34.0 * k);
         ui.spacing_mut().item_spacing.x = 4.0 * k;
-        ui.label(bold(title).size(15.5 * k).color(colors().text_secondary));
+        ui.label(title_text(title, 17.0 * k));
         ui.add_space(4.0 * k);
         add(ui)
     })
@@ -231,8 +231,14 @@ impl App {
         let ui = &mut child;
         ui.spacing_mut().item_spacing.x = 8.0 * k;
         let (logo, _) = ui.allocate_exact_size(Vec2::splat(30.0 * k), Sense::hover());
-        paint_logo(ui.painter(), crisp(logo));
-        ui.label(bold("Mirilla").size(20.0 * k));
+        paint_logo(ui.painter(), crisp(logo), self.is_recording() || self.is_streaming());
+        // El nombre, con la sombra de la marca.
+        let name = ui.painter().layout_no_wrap("Mirilla".to_owned(), title_font(22.0 * k), colors().title);
+        let (place, label) = ui.allocate_exact_size(name.size() + Vec2::splat(2.0 * k), Sense::hover());
+        label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "Mirilla"));
+        let shadow = ui.painter().layout_no_wrap("Mirilla".to_owned(), title_font(22.0 * k), colors().brand);
+        ui.painter().galley(place.min + Vec2::splat(2.0 * k), shadow, colors().brand);
+        ui.painter().galley(place.min, name, colors().title);
         if moment.on {
             ui.add_space(8.0 * k);
             let ink = if moment.healthy { Color32::WHITE } else { colors().ink };

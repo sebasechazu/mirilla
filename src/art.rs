@@ -14,6 +14,8 @@ use crate::scene::{LayerKind, Scene, TextItem, TextSource, Transform};
 
 /// La letra de los títulos, incluida en el programa (`overlay` la carga).
 pub const TITLE_FONT: &str = "Jersey 15";
+/// La letra de píxeles de los títulos, adentro del programa.
+pub const TITLE_FONT_FILE: &[u8] = include_bytes!("../assets/fonts/Jersey15-Regular.ttf");
 
 const SCALE: u32 = 8;
 /// Las medidas de las posiciones de abajo.

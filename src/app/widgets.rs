@@ -112,8 +112,8 @@ pub(super) fn tool_window(ctx: &egui::Context, id: &str, title: &str, width: f32
             ui.set_width(width);
             let (bar, _) = ui.allocate_exact_size(vec2(width, 58.0 * k), Sense::hover());
             let close = Rect::from_center_size(pos2(bar.right() - 32.0 * k, bar.center().y), egui::Vec2::splat(44.0 * k));
-            let name = line(ui.painter(), title, bold_font(20.0 * k), colors().text, width - 84.0 * k);
-            ui.painter().galley(pos2(bar.left() + 18.0 * k, bar.center().y - name.size().y / 2.0), name, colors().text);
+            let name = line(ui.painter(), title, title_font(20.0 * k), colors().title, width - 84.0 * k);
+            ui.painter().galley(pos2(bar.left() + 18.0 * k, bar.center().y - name.size().y / 2.0), name, colors().title);
             ui.painter().hline(bar.x_range(), bar.bottom().round() - 0.5, Stroke::new(1.0, colors().line));
             open = !ui.scope_builder(egui::UiBuilder::new().max_rect(close), |ui| icon_button(ui, Icon::Close, false, true, tr!("Cerrar", "Close")).clicked()).inner;
             egui::ScrollArea::vertical().max_height(ctx.content_rect().height() * 0.78).show(ui, |ui| {

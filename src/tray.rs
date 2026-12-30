@@ -48,7 +48,7 @@ enum IconKind {
     Idle,
     Replay,
     Recording,
-    /// Streaming (recording or not): the colour icon with a red bar along its bottom.
+    /// Streaming (recording or not): the lit icon with a red bar along its bottom.
     Live,
 }
 
@@ -100,7 +100,8 @@ impl Tray {
     /// Creates the icon; menu clicks and left clicks on the icon go to `on_command`.
     pub fn new(
         ctx: &egui::Context,
-        rgba: &[u8],
+        // The icon with the red light off and on.
+        [off, on]: [&[u8]; 2],
         size: u32,
         on_command: impl Fn(TrayCommand) + Send + Sync + 'static,
     ) -> Result<Self, String> {
@@ -112,10 +113,10 @@ impl Tray {
         menu.append_items(&[&stream, &separators[0], &record, &pause, &separators[1], &replay, &save_replay, &screenshot, &separators[2], &show, &exit])
             .map_err(|e| e.to_string())?;
 
-        let recording_icon = Icon::from_rgba(rec_badge(rgba, size), size, size).map_err(|e| e.to_string())?;
-        let replay_icon = Icon::from_rgba(translucent(rgba), size, size).map_err(|e| e.to_string())?;
-        let idle_icon = Icon::from_rgba(desaturate(rgba), size, size).map_err(|e| e.to_string())?;
-        let live_icon = Icon::from_rgba(live_badge(rgba, size), size, size).map_err(|e| e.to_string())?;
+        let recording_icon = Icon::from_rgba(on.to_vec(), size, size).map_err(|e| e.to_string())?;
+        let replay_icon = Icon::from_rgba(translucent(off), size, size).map_err(|e| e.to_string())?;
+        let idle_icon = Icon::from_rgba(off.to_vec(), size, size).map_err(|e| e.to_string())?;
+        let live_icon = Icon::from_rgba(live_badge(on, size), size, size).map_err(|e| e.to_string())?;
         let icon = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
             .with_menu_on_left_click(false)
@@ -178,18 +179,6 @@ impl Tray {
     }
 }
 
-/// Grey version of the icon for when nothing is being recorded.
-fn desaturate(rgba: &[u8]) -> Vec<u8> {
-    rgba.as_chunks::<4>()
-        .0
-        .iter()
-        .flat_map(|&[r, g, b, a]| {
-            let l = ((r as u32 * 3 + g as u32 * 6 + b as u32) / 10) as u8;
-            [l, l, l, a]
-        })
-        .collect()
-}
-
 /// Semi-transparent colour version of the icon for when only the replay buffer is running.
 fn translucent(rgba: &[u8]) -> Vec<u8> {
     rgba.as_chunks::<4>()
@@ -199,9 +188,8 @@ fn translucent(rgba: &[u8]) -> Vec<u8> {
         .collect()
 }
 
-/// The red of the LIVE and REC indicators, and the dark edge that keeps them apart from the
-/// icon's own red lens at 16 px.
-const BADGE_RED: [u8; 4] = [0xE3, 0x2B, 0x3A, 0xFF];
+/// The red of the LIVE bar, and the dark edge that keeps it apart from the icon.
+const BADGE_RED: [u8; 4] = [0xD9, 0x14, 0x2F, 0xFF];
 const BADGE_EDGE: [u8; 4] = [0x13, 0x14, 0x1A, 0xFF];
 
 /// Draws over `rgba` (`size`×`size`) whatever `shape` gives for a point in 0..1 coordinates,
@@ -241,24 +229,6 @@ fn paint(rgba: &mut [u8], size: u32, shape: impl Fn(f32, f32) -> Option<[u8; 4]>
             px[3] = (alpha * 255.0).round() as u8;
         }
     }
-}
-
-/// The colour icon with a red dot in its lower right corner, for while recording.
-fn rec_badge(rgba: &[u8], size: u32) -> Vec<u8> {
-    let mut out = rgba.to_vec();
-    // Radius a quarter of the icon and an edge of 1/16: whole pixels at 16 and 32 px.
-    let (centre, radius, edge) = (0.75, 0.25, 1.0 / 16.0);
-    paint(&mut out, size, |x, y| {
-        let d = ((x - centre).powi(2) + (y - centre).powi(2)).sqrt();
-        if d <= radius - edge {
-            Some(BADGE_RED)
-        } else if d <= radius {
-            Some(BADGE_EDGE)
-        } else {
-            None
-        }
-    });
-    out
 }
 
 /// The colour icon with a red bar along its bottom, for while streaming (recording or not): told
@@ -325,17 +295,10 @@ mod tests {
     }
 
     #[test]
-    fn rec_and_live_keep_the_colours_and_add_red_marks_told_apart() {
+    fn live_keeps_the_icon_and_adds_a_red_bar() {
         for size in [16, 32] {
             let rgba: Vec<u8> = (0..size * size).flat_map(|_| [10, 200, 30, 255]).collect();
-            let (rec, live) = (rec_badge(&rgba, size), live_badge(&rgba, size));
-            for icon in [&rec, &live] {
-                assert_eq!(pixel(icon, size, 0, 0), [10, 200, 30, 255], "the top left is the icon itself ({size} px)");
-            }
-            // REC: a solid red dot in the lower right, nothing in the lower left.
-            assert_eq!(pixel(&rec, size, size * 3 / 4, size * 3 / 4), BADGE_RED, "{size} px");
-            assert_eq!(pixel(&rec, size, 1, size - 2), [10, 200, 30, 255], "{size} px");
-            // LIVE: a red bar across the whole bottom.
+            let live = live_badge(&rgba, size);
             assert_eq!(pixel(&live, size, size / 4, size * 7 / 8), BADGE_RED, "{size} px");
             assert_eq!(pixel(&live, size, size * 3 / 4, size * 7 / 8), BADGE_RED, "{size} px");
             assert_eq!(pixel(&live, size, size / 2, size / 2), [10, 200, 30, 255], "{size} px");
@@ -349,11 +312,6 @@ mod tests {
         let live = live_badge(&clear, size);
         assert_eq!(pixel(&live, size, size / 2, size / 4)[3], 0, "above the bar stays transparent");
         assert_eq!(pixel(&live, size, size / 2, size - 3), BADGE_RED);
-    }
-
-    #[test]
-    fn idle_icon_is_grey_with_the_same_alpha() {
-        assert_eq!(desaturate(&[255, 0, 0, 200, 10, 10, 10, 0]), [76, 76, 76, 200, 10, 10, 10, 0]);
     }
 
     #[test]

@@ -254,7 +254,7 @@ impl App {
         let side = (rect.left() + 180.0 * k).round();
         painter.hline(rect.x_range(), top + 0.5, Stroke::new(1.0, colors().line));
         painter.vline(side + 0.5, top..=rect.bottom(), Stroke::new(1.0, colors().line));
-        painter.text(pos2(rect.left() + 18.0 * k, (rect.top() + top) / 2.0), egui::Align2::LEFT_CENTER, tr!("Ajustes", "Settings"), bold_font(20.0 * k), colors().text);
+        painter.text(pos2(rect.left() + 18.0 * k, (rect.top() + top) / 2.0), egui::Align2::LEFT_CENTER, tr!("Ajustes", "Settings"), title_font(20.0 * k), colors().title);
         let corner = Rect::from_center_size(pos2(rect.right() - 32.0 * k, (rect.top() + top) / 2.0), Vec2::splat(44.0 * k));
         let close = ui.scope_builder(egui::UiBuilder::new().max_rect(corner), |ui| icon_button(ui, Icon::Close, false, true, tr!("Cerrar", "Close")).clicked()).inner;
 

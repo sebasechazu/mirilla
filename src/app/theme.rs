@@ -68,7 +68,6 @@ pub(super) struct Palette {
     /// El segundo color de la marca: la sombra de los títulos. (`--marca`)
     pub(super) brand: Color32,
     /// Los títulos con la letra de píxeles. (`--titulo`)
-    #[expect(dead_code, reason = "lo usan los títulos con la letra de píxeles")]
     pub(super) title: Color32,
     /// (`--tinta`)
     pub(super) text: Color32,
@@ -361,6 +360,20 @@ pub(super) fn bold_family() -> FontFamily {
     FontFamily::Name("negrita".into())
 }
 
+/// La letra de píxeles de los títulos.
+fn title_family() -> FontFamily {
+    FontFamily::Name("titulo".into())
+}
+
+/// Jersey se ve más chica que Segoe al mismo tamaño: `size` es el de la letra común.
+pub(super) fn title_font(size: f32) -> FontId {
+    FontId::new(size * 1.35, title_family())
+}
+
+pub(super) fn title_text(text: impl Into<String>, size: f32) -> RichText {
+    RichText::new(text).font(title_font(size)).color(colors().title)
+}
+
 /// Un archivo de la carpeta de letras de Windows.
 fn windows_font(name: &str) -> Option<Vec<u8>> {
     let windows = std::env::var_os("SystemRoot").map_or_else(|| r"C:\Windows".into(), std::path::PathBuf::from);
@@ -396,6 +409,7 @@ fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     let mut common = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
     let mut bold = common.clone();
+    let mut title = common.clone();
     if let Some([regular, strong]) = segoe() {
         for (name, data, family) in [("Segoe UI", regular, &mut common), ("Segoe UI Bold", strong, &mut bold)] {
             fonts.font_data.insert(name.to_owned(), data.clone());
@@ -403,6 +417,13 @@ fn fonts() -> FontDefinitions {
         }
     }
     fonts.families.insert(FontFamily::Proportional, common);
+    // Sin Segoe, los signos que no tiene Jersey salen de las letras de egui.
+    if let Some([_, _]) = segoe() {
+        title.insert(0, "Segoe UI Bold".to_owned());
+    }
+    fonts.font_data.insert(crate::art::TITLE_FONT.to_owned(), Arc::new(FontData::from_static(crate::art::TITLE_FONT_FILE)));
+    title.insert(0, crate::art::TITLE_FONT.to_owned());
+    fonts.families.insert(title_family(), title);
     fonts.families.insert(bold_family(), bold);
     fonts
 }
