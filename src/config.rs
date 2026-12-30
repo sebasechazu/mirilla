@@ -358,7 +358,7 @@ impl StreamService {
 
     pub fn default_server(self) -> Option<&'static str> {
         match self {
-            Self::Twitch => Some("rtmp://live.twitch.tv/app"),
+            Self::Twitch => Some("rtmps://live.twitch.tv/app"),
             Self::YouTubeRtmps => Some("rtmps://a.rtmps.youtube.com/live2"),
             Self::YouTubeRtmp => Some("rtmp://a.rtmp.youtube.com/live2"),
         }
@@ -668,6 +668,7 @@ impl StreamConfig {
     /// Hand-edited settings brought within range: the delay, and extra targets few enough, with
     /// ids unique and not the main one's.
     fn within_range(&mut self) {
+        self.encrypt_twitch();
         self.delay_secs = self.delay_secs.clamp(*DELAY_RANGE.start(), *DELAY_RANGE.end());
         self.extra_targets.truncate(MAX_EXTRA_TARGETS);
         let mut seen = Vec::new();
@@ -679,6 +680,21 @@ impl StreamConfig {
                 seen.push(fresh);
             } else {
                 seen.push(id);
+            }
+        }
+    }
+
+    /// Quien tiene guardada la dirección de Twitch que venía de fábrica, sin cifrar, pasa a la
+    /// cifrada. Una dirección puesta a mano queda como está.
+    fn encrypt_twitch(&mut self) {
+        let servers = std::iter::once(&mut self.server)
+            .chain(self.profiles.values_mut().map(|p| &mut p.server))
+            .chain(self.extra_targets.iter_mut().map(|t| &mut t.server));
+        for server in servers {
+            if server.trim().trim_end_matches('/') == "rtmp://live.twitch.tv/app"
+                && let Some(encrypted) = StreamService::Twitch.default_server()
+            {
+                *server = encrypted.to_owned();
             }
         }
     }
@@ -2010,7 +2026,7 @@ mod tests {
     fn with_keys() -> Config {
         let mut config = Config::default();
         config.stream.service = StreamService::Twitch;
-        config.stream.server = "rtmp://live.twitch.tv/app".into();
+        config.stream.server = "rtmps://live.twitch.tv/app".into();
         config.stream.key = "live_123_secret".into();
         config.stream.profiles.insert("youtube_rtmps".into(), SavedStreamTarget { server: "rtmps://a.rtmps.youtube.com/live2".into(), key: "yt-key-456".into() });
         config
@@ -2027,7 +2043,7 @@ mod tests {
         assert_eq!(loaded.stream.key, "live_123_secret");
         assert_eq!(loaded.stream.profiles["youtube_rtmps"].key, "yt-key-456");
         assert!(!loaded.secrets_lost && !loaded.secrets_in_plain_text);
-        assert!(text.contains("rtmp://live.twitch.tv/app"), "servers stay readable");
+        assert!(text.contains("rtmps://live.twitch.tv/app"), "servers stay readable");
         if cfg!(windows) {
             assert!(!text.contains("live_123_secret") && !text.contains("yt-key-456"), "{text}");
             assert_eq!(text.matches("\"dpapi:").count(), 2, "{text}");
@@ -2089,7 +2105,7 @@ mod tests {
         assert!(!text.contains("live_123_secret") && !text.contains("yt-key-456") && !text.contains("dpapi:"), "{text}");
         assert_eq!(exported.stream.key, "");
         assert_eq!(exported.stream.profiles["youtube_rtmps"].key, "");
-        assert_eq!(exported.stream.server, "rtmp://live.twitch.tv/app", "the server is exported");
+        assert_eq!(exported.stream.server, "rtmps://live.twitch.tv/app", "the server is exported");
         assert_eq!(exported.stream.profiles["youtube_rtmps"].server, "rtmps://a.rtmps.youtube.com/live2");
         assert_eq!(config.stream.key, "live_123_secret", "the copy in use keeps its key");
         assert_eq!(own.stream.key, "live_123_secret");
@@ -2412,10 +2428,17 @@ mod tests {
     }
 
     #[test]
+    fn the_saved_twitch_address_of_before_is_encrypted_and_a_typed_one_stays() {
+        let c = Config::parse(r#"{"stream": {"server": "rtmp://live.twitch.tv/app/", "extra_targets": [{"id": 1, "server": "rtmp://mi.servidor/app"}]}}"#).unwrap().within_range();
+        assert_eq!(c.stream.server, "rtmps://live.twitch.tv/app");
+        assert_eq!(c.stream.extra_targets[0].server, "rtmp://mi.servidor/app");
+    }
+
+    #[test]
     fn stream_service_switch_keeps_per_service_credentials() {
         let mut s = StreamConfig::default();
         s.switch_service(StreamService::Twitch);
-        assert_eq!(s.server, "rtmp://live.twitch.tv/app");
+        assert_eq!(s.server, "rtmps://live.twitch.tv/app");
         assert_eq!(s.key, "");
         s.key = "live_twitch_123".into();
 
@@ -2426,7 +2449,7 @@ mod tests {
 
         // Switching back restores Twitch key without losing YouTube key.
         s.switch_service(StreamService::Twitch);
-        assert_eq!(s.server, "rtmp://live.twitch.tv/app");
+        assert_eq!(s.server, "rtmps://live.twitch.tv/app");
         assert_eq!(s.key, "live_twitch_123");
 
         let json = serde_json::to_string(&s).unwrap();
