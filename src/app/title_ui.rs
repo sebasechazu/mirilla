@@ -1,5 +1,5 @@
-//! El título del stream en la pantalla grande, al lado de la categoría. Se manda a Twitch con Enter o
-//! al salir del campo, nunca con cada tecla, y Escape deja el que tiene el canal.
+//! El título del stream en la pantalla grande, al lado de la categoría. Se manda a Twitch y a
+//! YouTube con Enter o al salir del campo, nunca con cada tecla, y Escape deja el que tiene el canal.
 //!
 //! Lo que tiene el canal está en `TwitchState::title`; acá, lo que se escribe y en qué quedó.
 
@@ -32,6 +32,40 @@ impl TitleTrouble {
             Self::Changed(now) if now.is_empty() => tr!("Mientras tanto, el título se borró en Twitch.", "Meanwhile, the title was cleared on Twitch.").to_owned(),
             Self::Changed(now) => tr!("Mientras tanto, el título cambió en Twitch: «{}».", "Meanwhile, the title changed on Twitch: “{}”.", now),
         }
+    }
+}
+
+/// El mismo título, camino a YouTube. Allá solo se puede poner con una transmisión en vivo o
+/// programada: hasta entonces espera.
+#[derive(Default)]
+pub(super) struct YouTubeTitle {
+    pub(super) job: Option<crate::youtube::YouTubeWorker>,
+    /// El que falta poner, y si hay que mandarlo ya.
+    wanted: Option<String>,
+    send_now: bool,
+    /// El último escrito acá: lo que muestra el campo sin Twitch.
+    known: String,
+    /// Qué pasó con él, y si es un problema.
+    note: Option<(String, bool)>,
+}
+
+impl YouTubeTitle {
+    /// Anota `title` para ponerlo; no, si YouTube no lo toma.
+    fn want(&mut self, title: &str) {
+        title.clone_into(&mut self.known);
+        let length = title.chars().count();
+        if length > crate::youtube::MAX_TITLE {
+            self.wanted = None;
+            self.note = Some((tr!("En YouTube no cambió: acepta hasta {} letras y sobran {}.", "Not changed on YouTube: it takes up to {} characters, and this has {} more.", crate::youtube::MAX_TITLE, length - crate::youtube::MAX_TITLE), true));
+        } else if !title.is_empty() {
+            (self.wanted, self.send_now) = (Some(title.to_owned()), true);
+            self.note = None;
+        }
+    }
+
+    /// Ahora hay transmisión: se manda el que esperaba.
+    pub(super) fn retry(&mut self) {
+        self.send_now = self.wanted.is_some();
     }
 }
 
@@ -143,6 +177,14 @@ impl TitleField {
 impl App {
     /// Manda el título que esté esperando, si no hay otro pedido en curso.
     pub(super) fn send_title(&mut self, ctx: &egui::Context) {
+        // Sin Twitch, el título es solo para YouTube.
+        if !self.twitch_takes_title() {
+            if let Some(ChannelAsk::SetTitle { to, .. }) = self.title.next_ask() {
+                self.title.saved(&to);
+                self.queue_youtube_title(&to);
+            }
+            return;
+        }
         if self.twitch_channel.is_none()
             && let Some(ask) = self.title.next_ask()
         {
@@ -154,15 +196,76 @@ impl App {
     pub(super) fn leave_title(&mut self, ctx: &egui::Context) {
         self.title.stale = true;
         if self.title.touched
-            && let Some(known) = &self.twitch_state.title
+            && let Some(known) = self.known_title()
         {
-            self.title.commit(known);
+            self.title.commit(&known);
             if let Some(trouble) = &self.title.trouble {
                 let text = trouble.text();
                 self.set_status(tr!("El título no se guardó. {}", "The title was not saved. {}", text), None, true);
             }
             ctx.request_repaint();
         }
+    }
+
+    fn twitch_takes_title(&self) -> bool {
+        self.config.twitch.has_credentials() && self.config.twitch.can_set_category
+    }
+
+    pub(super) fn youtube_takes_title(&self) -> bool {
+        self.config.youtube.has_credentials() && self.config.youtube.can_set_title
+    }
+
+    /// El título que hay puesto: el del canal de Twitch o, sin él, el último escrito para YouTube.
+    fn known_title(&self) -> Option<String> {
+        if self.twitch_takes_title() { self.twitch_state.title.clone() } else { Some(self.youtube_title.known.clone()) }
+    }
+
+    /// Pone `title` también en YouTube, si hay una cuenta que pueda.
+    pub(super) fn queue_youtube_title(&mut self, title: &str) {
+        if self.youtube_takes_title() {
+            self.youtube_title.want(title);
+        }
+    }
+
+    /// Manda el que esté esperando, si no hay otro en camino.
+    pub(super) fn start_youtube_title(&mut self, ctx: &egui::Context) {
+        if self.youtube_title.send_now
+            && self.youtube_title.job.is_none()
+            && self.youtube_takes_title()
+            && !cfg!(test)
+            && let Some(title) = self.youtube_title.wanted.clone()
+        {
+            self.youtube_title.send_now = false;
+            self.youtube_title.job = Some(crate::youtube::YouTubeWorker::set_title(self.config.youtube.clone(), title, Some(ctx.clone())));
+        }
+    }
+
+    pub(super) fn youtube_title_saved(&mut self, title: &str) {
+        self.youtube_title.job = None;
+        if self.youtube_title.wanted.as_deref() == Some(title) {
+            self.youtube_title.wanted = None;
+            self.youtube_title.note = Some((tr!("Título puesto en YouTube.", "Title set on YouTube.").to_owned(), false));
+        }
+    }
+
+    pub(super) fn youtube_title_waits(&mut self) {
+        self.youtube_title.job = None;
+        self.youtube_title.note = Some((tr!("En YouTube se pone cuando empiece la transmisión.", "It will be set on YouTube when the stream starts.").to_owned(), false));
+    }
+
+    pub(super) fn youtube_title_failed(&mut self, why: &str) {
+        (self.youtube_title.job, self.youtube_title.wanted) = (None, None);
+        let text = tr!("En YouTube no se guardó el título ({}).", "The title was not saved on YouTube ({}).", why);
+        self.diag.log(text.clone());
+        self.youtube_title.note = Some((text, true));
+    }
+
+    /// Lo que pasó con el título en YouTube. Sin nada que decir no ocupa lugar.
+    pub(super) fn youtube_title_note(&mut self, ui: &mut egui::Ui) {
+        let Some((text, trouble)) = self.youtube_title.note.clone() else { return };
+        let k = scale(ui);
+        ui.add_space(4.0 * k);
+        ui.label(RichText::new(text).size(13.0 * k).color(if trouble { RED } else { TEXT_SECONDARY }));
     }
 
     /// No se guardó: se dice en el campo y, si no está a la vista, donde van los errores.
@@ -188,7 +291,7 @@ impl App {
     pub(super) fn title_part(&mut self, ui: &mut egui::Ui, size: Vec2) {
         let id = ui.scope_id().with("stream title");
         let focused = ui.memory(|m| m.has_focus(id));
-        let Some(known) = self.twitch_state.title.clone() else {
+        let Some(known) = self.known_title() else {
             // Sin saber cuál tiene, no se puede cambiar sin riesgo de pisarlo.
             heading(ui, size.x, tr!("Título del stream", "Stream title"), "", TEXT_SECONDARY);
             let failed = self.twitch_state.category_error.is_some();
@@ -257,7 +360,7 @@ impl App {
                 }
             }
         });
-        let known = self.twitch_state.title.clone().unwrap_or_default();
+        let known = self.known_title().unwrap_or_default();
         match again {
             Some(true) => self.title.commit(&known),
             Some(false) => self.title.discard(&known),

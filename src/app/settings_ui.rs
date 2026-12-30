@@ -404,7 +404,7 @@ impl App {
         }
     }
 
-    /// El chat de YouTube, leído con OAuth de escritorio (`youtube.readonly`).
+    /// El chat y el título de YouTube, con OAuth de escritorio.
     fn youtube_rows(&mut self, ui: &mut egui::Ui, c: &mut Config) {
         use crate::youtube::YouTubeSignIn;
         let k = scale(ui);
@@ -436,8 +436,8 @@ impl App {
             aside(
                 ui,
                 tr!(
-                    "Se abrió Google en tu navegador. Aceptá el permiso de solo lectura y volvé a Mirilla.",
-                    "Google opened in your browser. Accept the read-only permission and return to Mirilla."
+                    "Se abrió Google en tu navegador. Aceptá el permiso y volvé a Mirilla.",
+                    "Google opened in your browser. Accept the permission and return to Mirilla."
                 ),
                 false,
             );
@@ -469,8 +469,8 @@ impl App {
             aside(
                 ui,
                 tr!(
-                    "Se abre Google en tu navegador con permiso de solo lectura. Mirilla no escribe en el chat.",
-                    "Google opens in your browser with read-only access. Mirilla does not write in chat."
+                    "Se abre Google en tu navegador. Mirilla lee el chat y cambia el título de la transmisión; no escribe en el chat.",
+                    "Google opens in your browser. Mirilla reads the chat and changes the stream title; it does not write in chat."
                 ),
                 false,
             );

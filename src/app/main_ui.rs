@@ -540,6 +540,15 @@ impl App {
         let (total, gap, height) = (ui.available_width(), 12.0 * k, 36.0 * k);
         let twitch = &self.config.twitch;
         if !twitch.has_credentials() || !twitch.can_set_category {
+            // El título se puede poner igual en YouTube.
+            if self.youtube_takes_title() {
+                ui.allocate_ui_with_layout(vec2(total, 20.0 * k + height), Layout::top_down(Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0 * k;
+                    self.title_part(ui, vec2(total, height));
+                });
+                self.youtube_title_note(ui);
+                return;
+            }
             let text = if twitch.has_credentials() { tr!("Conectá Twitch de nuevo para cambiarlos", "Connect Twitch again to change them") } else { tr!("Conectá tu cuenta de Twitch para ponerlos", "Connect your Twitch account to set them") };
             ui.spacing_mut().item_spacing.y = 4.0 * k;
             heading(ui, total, tr!("Título y categoría", "Title and category"), "", TEXT_SECONDARY);
@@ -565,6 +574,13 @@ impl App {
             part(ui, right, &mut |ui, size| self.category_part(ui, size));
         });
         self.title_trouble(ui);
+        self.youtube_title_note(ui);
+        if self.config.youtube.has_credentials() && !self.config.youtube.can_set_title {
+            let again = tr!("Conectá YouTube de nuevo para cambiar también su título", "Connect YouTube again to change its title too");
+            if ui.link(RichText::new(again).size(13.0 * k)).clicked() {
+                self.open_settings_page(settings_ui::SettingsPage::Stream);
+            }
+        }
     }
 
     /// La categoría que tiene el canal, en un botón que abre la ventana para elegir otra.

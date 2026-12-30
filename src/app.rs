@@ -432,6 +432,7 @@ pub struct App {
     youtube_state: crate::youtube::YouTubeState,
     youtube_worker: Option<crate::youtube::YouTubeWorker>,
     youtube_sign_in: Option<crate::youtube::YouTubeWorker>,
+    youtube_title: title_ui::YouTubeTitle,
     /// Local named-pipe control server for Stream Deck (only when `config.stream_deck` is enabled).
     control: Option<crate::control::ControlServer>,
     adaptive: Option<crate::perf::AdaptiveBitrate>,
@@ -559,6 +560,7 @@ impl App {
             youtube_state: crate::youtube::YouTubeState::default(),
             youtube_worker: None,
             youtube_sign_in: None,
+            youtube_title: Default::default(),
             control: None,
             adaptive: None,
             last_stream_drops: 0,
@@ -2718,6 +2720,7 @@ impl App {
                 }
                 TwitchEvent::TitleSaved(title) => {
                     self.title.saved(&title);
+                    self.queue_youtube_title(&title);
                     self.twitch_state.title = Some(title);
                     answered = true;
                 }
@@ -2779,7 +2782,7 @@ impl App {
 
     fn poll_youtube(&mut self) {
         use crate::youtube::{YouTubeEvent, YouTubeSignIn};
-        let events: Vec<YouTubeEvent> = [&self.youtube_worker, &self.youtube_sign_in]
+        let events: Vec<YouTubeEvent> = [&self.youtube_worker, &self.youtube_sign_in, &self.youtube_title.job]
             .into_iter()
             .flatten()
             .flat_map(|w| w.rx.try_iter())
@@ -2789,6 +2792,8 @@ impl App {
                 YouTubeEvent::Connected => {
                     self.youtube_state.connected = true;
                     self.diag.log("Chat de YouTube conectado");
+                    // Ya hay transmisión: el título que esperaba.
+                    self.youtube_title.retry();
                 }
                 YouTubeEvent::Reconnecting(why) => {
                     self.youtube_state.connected = false;
@@ -2815,10 +2820,14 @@ impl App {
                     self.diag.log("YouTube cerró la sesión");
                     self.set_status(text, None, true);
                 }
+                YouTubeEvent::TitleSaved(title) => self.youtube_title_saved(&title),
+                YouTubeEvent::TitleWaiting => self.youtube_title_waits(),
+                YouTubeEvent::TitleError(why) => self.youtube_title_failed(&why),
                 YouTubeEvent::AuthReady { channel_title, channel_id, access_token, refresh_token } => {
                     self.change_youtube(|y| {
                         y.channel_title.clone_from(&channel_title);
                         y.channel_id.clone_from(&channel_id);
+                        y.can_set_title = true;
                         y.access_token.clone_from(&access_token);
                         if !refresh_token.is_empty() {
                             y.refresh_token.clone_from(&refresh_token);
@@ -2859,6 +2868,7 @@ impl App {
 
     fn disconnect_youtube(&mut self) {
         self.cancel_youtube();
+        self.youtube_title = Default::default();
         self.youtube_worker = None;
         self.youtube_state.connected = false;
         self.change_youtube(crate::youtube::YouTubeConfig::sign_out);
@@ -3514,6 +3524,7 @@ impl eframe::App for App {
         self.poll_twitch();
         self.send_title(ctx);
         self.poll_youtube();
+        self.start_youtube_title(ctx);
         self.poll_control(ctx);
         self.audio_upkeep();
         self.save_changed_settings();
@@ -4051,6 +4062,7 @@ mod tests {
             youtube_state: crate::youtube::YouTubeState::default(),
             youtube_worker: None,
             youtube_sign_in: None,
+            youtube_title: Default::default(),
             control: None,
             adaptive: None,
             last_stream_drops: 0,
