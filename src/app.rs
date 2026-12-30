@@ -1304,7 +1304,16 @@ impl App {
         let output = self.output_size(session);
         // Started before something was to be left out of the VOD: its audio cannot be added now.
         let no_vod_audio = mixer.is_some() && self.config.wants_vod_audio() && !encoding.vod_audio;
-        stream_conflict(encoding, output, &self.config.stream).or_else(|| no_vod_audio.then(|| StreamConflict { no_vod_audio, ..StreamConflict::of(encoding, output) }))
+        // Una grabación en 2K corta en otro archivo antes de transmitir: el vivo va con otra
+        // calidad. Se mira antes que lo demás, que da por buena a una sesión de transmisión.
+        let too_big = self.config.records_2k_only() && !encoding.stream_settings && {
+            let (resolution, fps) = self.config.session_quality(true);
+            resolution.apply(output) != output || fps != encoding.fps
+        };
+        too_big
+            .then(|| StreamConflict::of(encoding, output))
+            .or_else(|| stream_conflict(encoding, output, &self.config.stream))
+            .or_else(|| no_vod_audio.then(|| StreamConflict { no_vod_audio, ..StreamConflict::of(encoding, output) }))
     }
 
     /// Something was told to stay out of the VOD while live, and this stream has no audio apart
@@ -1428,6 +1437,9 @@ impl App {
         }
         if !self.start_session(ctx, true) {
             return;
+        }
+        if !self.config.records_2k_only() {
+            self.config.stream_quality = Some((self.config.resolution, self.config.fps));
         }
         let Some(meta) = self.stream_meta(self.config.stream.service) else { return };
         let delay = self.config.stream.delay();
@@ -1632,9 +1644,10 @@ impl App {
         // The stream's encoder settings for a stream, and for recordings if asked: a stream can
         // then join the session at any time.
         let stream_settings = for_stream;
+        let (resolution, fps) = self.config.session_quality(for_stream);
         let record = RecordConfig {
             quality: self.config.quality,
-            resolution: self.config.resolution,
+            resolution,
             audio: !inputs.is_empty(),
             audio_tracks: tracks.len().max(1),
             vod_audio: !inputs.is_empty() && self.config.wants_vod_audio(),
@@ -1653,11 +1666,11 @@ impl App {
         if record.vod_audio {
             tracks.push(audio::VOD_TRACK);
         }
-        let encoding = EncodingProfile::new(&record, self.config.fps, stream_settings);
+        let encoding = EncodingProfile::new(&record, fps, stream_settings);
         let composition = self.build_composition();
         let opts = SessionOptions {
             source,
-            fps: self.config.fps,
+            fps,
             cursor: self.config.cursor,
             preview_fps: self.config.preview_fps,
             record: Some(record),

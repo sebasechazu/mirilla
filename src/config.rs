@@ -939,6 +939,11 @@ pub struct Config {
     pub output_dir: PathBuf,
     pub fps: u32,
     pub resolution: Resolution,
+    /// «1440p a 60 fps, solo para grabar», elegida en la pantalla grande: el vivo sale con
+    /// `stream_quality`. Cuenta mientras la resolución y los fps sigan siendo esos.
+    pub record_only_2k: bool,
+    /// La última calidad con la que se transmitió.
+    pub stream_quality: Option<(Resolution, u32)>,
     /// The codec of recordings and the replay buffer (a stream is always H.264).
     pub video_codec: VideoCodec,
     /// Which encoder makes the video.
@@ -1071,6 +1076,8 @@ impl Default for Config {
             output_dir: dirs::video_dir().or_else(dirs::home_dir).unwrap_or_else(|| PathBuf::from(".")),
             fps: 60,
             resolution: Resolution::Native,
+            record_only_2k: false,
+            stream_quality: None,
             video_codec: VideoCodec::H264,
             video_encoder: EncoderPreference::Auto,
             gpu_adapter: None,
@@ -1328,6 +1335,32 @@ impl Config {
         }
     }
 
+    /// La calidad que solo sirve para grabar en 2K.
+    pub const RECORDING_2K: (Resolution, u32) = (Resolution::P1440, 60);
+
+    pub fn records_2k_only(&self) -> bool {
+        self.record_only_2k && (self.resolution, self.fps) == Self::RECORDING_2K
+    }
+
+    /// La resolución y los fps con los que arranca una sesión: los elegidos o, al transmitir con
+    /// la calidad de solo grabar, los de la última transmisión.
+    pub fn session_quality(&self, for_stream: bool) -> (Resolution, u32) {
+        if for_stream && self.records_2k_only() {
+            self.stream_quality.unwrap_or((Resolution::P1080, 60))
+        } else {
+            (self.resolution, self.fps)
+        }
+    }
+
+    /// Elige grabar en 2K, recordando con qué calidad se venía transmitiendo.
+    pub fn choose_2k_recording(&mut self) {
+        if !self.records_2k_only() {
+            self.stream_quality = self.stream_quality.or(Some((self.resolution, self.fps)));
+        }
+        (self.resolution, self.fps) = Self::RECORDING_2K;
+        self.record_only_2k = true;
+    }
+
     /// Whether some enabled channel is heard on the monitor.
     pub fn monitoring(&self) -> bool {
         (self.system_audio && self.system_channel.monitor != MonitorMode::Off)
@@ -1385,6 +1418,7 @@ impl Config {
         self.stream.within_range();
         self.fps = self.fps.clamp(1, 240);
         self.resolution = self.resolution.clamped();
+        self.stream_quality = self.stream_quality.map(|(resolution, fps)| (resolution.clamped(), fps.clamp(1, 240)));
         self.split_mode = self.split_mode.clamped();
         if self.filename_template.chars().count() > 200 {
             self.filename_template = self.filename_template.chars().take(200).collect();
@@ -2346,6 +2380,17 @@ mod tests {
         assert_eq!(c.mic_channel.monitor, MonitorMode::MonitorOnly);
         assert!(!c.multi_track_audio, "one track unless asked");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recording_in_2k_leaves_the_stream_at_its_last_quality() {
+        let mut c = Config { resolution: Resolution::P720, fps: 30, ..Config::default() };
+        c.choose_2k_recording();
+        assert_eq!(c.session_quality(false), Config::RECORDING_2K);
+        assert_eq!(c.session_quality(true), (Resolution::P720, 30));
+        // Elegida otra calidad, el vivo sale como siempre.
+        c.resolution = Resolution::P1080;
+        assert_eq!(c.session_quality(true), (Resolution::P1080, 60));
     }
 
     #[test]

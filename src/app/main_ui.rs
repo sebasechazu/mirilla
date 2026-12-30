@@ -850,11 +850,14 @@ impl App {
             text
         };
         let now = (self.config.resolution, self.config.fps);
+        let recording_2k = self.config.records_2k_only() && !self.config.canvas.is_vertical();
+        let only_2k = tr!("1440p a 60 fps, solo para grabar", "1440p at 60 fps, recording only");
         let shown = match (self.config.canvas.size(), now.0) {
+            _ if recording_2k => only_2k.to_owned(),
             (Some((w, h)), _) | (None, Resolution::Custom(w, h)) => tr!("{} a {} fps", "{} at {} fps", format!("{w}×{h}"), now.1),
             _ => name(now),
         };
-        let mut chosen = None;
+        let (mut chosen, mut chosen_2k) = (None, false);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0 * k;
             let test = if matches!(self.pc_test, PcTest::Running(_)) { tr!("Probando…", "Testing…") } else { tr!("Probar mi PC", "Test my PC") };
@@ -862,8 +865,11 @@ impl App {
             let list = (width - button - if moment.on { 0.0 } else { 8.0 * k }).max(110.0 * k);
             ui.add_enabled_ui(!moment.on, |ui| {
                 select(ui, "quality list", list, &shown, |ui| {
+                    if ui.selectable_label(recording_2k, only_2k).on_hover_text(tr!("Si transmitís con esta calidad elegida, el vivo sale con la última que usaste para transmitir.", "If you stream with this quality picked, the live goes out with the last one you streamed with.")).clicked() {
+                        chosen_2k = true;
+                    }
                     for option in COMMON {
-                        if ui.selectable_label(option == now && !self.config.canvas.is_vertical(), name(option)).clicked() {
+                        if ui.selectable_label(option == now && !recording_2k && !self.config.canvas.is_vertical(), name(option)).clicked() {
                             chosen = Some(option);
                         }
                     }
@@ -876,6 +882,13 @@ impl App {
                 self.pc_test = PcTest::Running(Instant::now());
             }
         });
+        if chosen_2k {
+            // Primero lo que se venía usando, antes de que `set_quality` lo pise.
+            self.config.choose_2k_recording();
+            let remembered = self.config.stream_quality;
+            self.set_quality(ui.ctx(), Config::RECORDING_2K.0, Config::RECORDING_2K.1);
+            (self.config.record_only_2k, self.config.stream_quality) = (true, remembered);
+        }
         if let Some((resolution, fps)) = chosen {
             self.set_quality(ui.ctx(), resolution, fps);
         }
@@ -883,6 +896,7 @@ impl App {
 
     fn set_quality(&mut self, ctx: &egui::Context, resolution: Resolution, fps: u32) {
         (self.config.resolution, self.config.fps) = (resolution, fps);
+        self.config.record_only_2k = false;
         if self.config.canvas.is_vertical() {
             self.config.canvas = crate::scene::CanvasMode::default();
             let (mode, layout) = (self.config.canvas, self.config.vertical_layout);
