@@ -239,13 +239,13 @@ fn run_sign_in(client_id: &str, client_secret: &str, link: &Link) -> Result<(), 
                 let request = String::from_utf8_lossy(&buf[..n]);
                 match parse_callback(&request, &state) {
                     Ok(code) => {
-                        let html = "<!doctype html><meta charset=utf-8><body style='font-family:sans-serif;background:#0f3b40;color:#f4f8f5;padding:32px'><h2>Listo</h2><p>Podés cerrar esta pestaña y volver a Mirilla.</p></body>";
+                        let html = "<!doctype html><meta charset=utf-8><body style='font-family:sans-serif;background:#140d33;color:#f4ffff;padding:32px'><h2>Listo</h2><p>Podés cerrar esta pestaña y volver a Mirilla.</p></body>";
                         let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}", html.len());
                         let _ = stream.write_all(resp.as_bytes());
                         break code;
                     }
                     Err(err) => {
-                        let html = "<!doctype html><meta charset=utf-8><body style='font-family:sans-serif;background:#0f3b40;color:#f4f8f5;padding:32px'><h2>No se pudo conectar</h2><p>Podés cerrar esta pestaña y volver a Mirilla.</p></body>";
+                        let html = "<!doctype html><meta charset=utf-8><body style='font-family:sans-serif;background:#140d33;color:#f4ffff;padding:32px'><h2>No se pudo conectar</h2><p>Podés cerrar esta pestaña y volver a Mirilla.</p></body>";
                         let resp = format!("HTTP/1.1 400 Bad Request\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}", html.len());
                         let _ = stream.write_all(resp.as_bytes());
                         return Err(err);

@@ -908,9 +908,36 @@ pub struct WindowPlace {
     pub maximized: bool,
 }
 
+/// Los colores de la ventana de Mirilla. Los de cada uno están en `app::theme`, en este orden.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum ColorTheme {
+    #[default]
+    Bolita,
+    Arcade,
+    Portable,
+    Sunset,
+    LightConsole,
+}
+
+impl ColorTheme {
+    pub const ALL: [Self; 5] = [Self::Bolita, Self::Arcade, Self::Portable, Self::Sunset, Self::LightConsole];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Bolita => "Bolita",
+            Self::Arcade => "Arcade",
+            Self::Portable => tr!("Portátil", "Handheld"),
+            Self::Sunset => tr!("Atardecer", "Sunset"),
+            Self::LightConsole => tr!("Consola clara", "Light console"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    /// Los colores elegidos en Ajustes.
+    pub theme: ColorTheme,
     /// `None` follows the Windows display language.
     pub language: Option<Language>,
     /// Minimizing hides the window; the tray icon brings it back.
@@ -1061,6 +1088,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            theme: ColorTheme::default(),
             language: None,
             minimize_to_tray: false,
             notifications: false,

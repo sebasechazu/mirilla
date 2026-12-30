@@ -105,7 +105,7 @@ pub(super) fn encoder_row_for_codec(ui: &mut egui::Ui, c: &mut Config, id: &str,
             ui.selectable_value(&mut c.video_encoder, EncoderPreference::Auto, auto);
             match catalog {
                 None => {
-                    ui.label(RichText::new(tr!("Buscando codificadores…", "Looking for encoders…")).color(TEXT_SECONDARY));
+                    ui.label(RichText::new(tr!("Buscando codificadores…", "Looking for encoders…")).color(colors().text_secondary));
                 }
                 Some(catalog) => {
                     for encoder in catalog.encoders(codec, c.gpu_adapter).iter().filter(|e| e.hardware) {

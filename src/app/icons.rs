@@ -133,7 +133,7 @@ pub(super) fn paint_icon(painter: &Painter, icon: Icon, c: Pos2, k: f32, color: 
                     pen.arc(0.0, -2.0, 13.0, PI, 0.0);
                     pen.open(&[(0.0, 11.0), (0.0, 16.0)]);
                     if icon == MicOff {
-                        let slash = Pen { painter, at: c, k, stroke: Stroke::new(3.0 * k, super::theme::ACCENT) };
+                        let slash = Pen { painter, at: c, k, stroke: Stroke::new(3.0 * k, super::theme::colors().accent) };
                         slash.open(&[(-15.0, 17.0), (15.0, -17.0)]);
                     }
                 }
@@ -329,7 +329,7 @@ pub(super) fn paint_heart(painter: &Painter, c: Pos2, k: f32, color: Color32) {
 pub(super) fn paint_logo(painter: &Painter, rect: Rect) {
     let k = rect.width() / 256.0;
     let p = |x: f32, y: f32| rect.min + vec2(x, y) * k;
-    painter.rect_filled(rect, 56.0 * k, super::theme::FIELD);
+    painter.rect_filled(rect, 56.0 * k, super::theme::colors().field);
     let half = |y: f32| {
         (0..=20).map(move |i| {
             let t = i as f32 / 20.0;
@@ -338,8 +338,8 @@ pub(super) fn paint_logo(painter: &Painter, rect: Rect) {
         })
     };
     let eye: Vec<Pos2> = half(26.0).chain(half(230.0).collect::<Vec<_>>().into_iter().rev().skip(1)).map(|(x, y)| p(x, y)).collect();
-    let pen = Pen { painter, at: pos2(0.0, 0.0), k: 1.0, stroke: Stroke::new(20.0 * k, super::theme::ACCENT) };
+    let pen = Pen { painter, at: pos2(0.0, 0.0), k: 1.0, stroke: Stroke::new(20.0 * k, super::theme::colors().accent) };
     pen.path(eye, true);
     painter.circle_filled(p(128.0, 128.0), 34.0 * k, super::theme::LIVE);
-    painter.circle_filled(p(140.0, 116.0), 9.0 * k, super::theme::TEXT);
+    painter.circle_filled(p(140.0, 116.0), 9.0 * k, super::theme::colors().text);
 }

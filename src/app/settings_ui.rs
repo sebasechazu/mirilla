@@ -9,6 +9,7 @@ use super::audio_ui::ChannelId;
 use super::icons::Icon;
 use super::output_ui;
 use super::theme::*;
+use crate::config::ColorTheme;
 use super::widgets::{check, combo, icon_button, number, select, text_field};
 use super::{Action, App, hotkey_actions};
 use crate::audio::Device;
@@ -89,14 +90,42 @@ pub(super) fn setting<R>(ui: &mut egui::Ui, name: &str, add: impl FnOnce(&mut eg
         ui.set_min_height(52.0 * k);
         ui.spacing_mut().item_spacing.x = 8.0 * k;
         let width = (208.0 * k).min(ui.available_width() * 0.42);
-        let galley = ui.painter().layout(name.to_owned(), egui::TextStyle::Body.resolve(ui.style()), TEXT, width);
+        let galley = ui.painter().layout(name.to_owned(), egui::TextStyle::Body.resolve(ui.style()), colors().text, width);
         let (rect, _) = ui.allocate_exact_size(vec2(width, galley.size().y.max(44.0 * k)), Sense::hover());
-        ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, TEXT);
+        ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, colors().text);
         ui.add_space(4.0 * k);
         let rest = ui.available_width();
         add(ui, rest)
     })
     .inner
+}
+
+/// Un botón por tema, con sus colores a la vista. Devuelve el que se toca.
+fn theme_picker(ui: &mut egui::Ui, chosen: ColorTheme) -> Option<ColorTheme> {
+    let k = scale(ui);
+    let mut picked = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(8.0, 8.0) * k;
+        for theme in ColorTheme::ALL {
+            let (rect, response) = ui.allocate_exact_size(vec2(190.0, 44.0) * k, Sense::click());
+            let (fill, stripes, text) = swatches(theme);
+            let on = theme == chosen;
+            let edge = if on { Stroke::new(3.0 * k, colors().accent) } else { Stroke::new(1.0, colors().border) };
+            ui.painter().rect(rect, 2.0 * k, fill, edge, egui::StrokeKind::Inside);
+            for (i, color) in stripes.into_iter().enumerate() {
+                let at = pos2(rect.left() + (10.0 + 8.0 * i as f32) * k, rect.center().y - 11.0 * k);
+                ui.painter().rect_filled(Rect::from_min_size(at, vec2(8.0, 22.0) * k), 0.0, color);
+            }
+            let font = if on { bold_font(15.0 * k) } else { FontId::proportional(15.0 * k) };
+            ui.painter().text(pos2(rect.left() + 44.0 * k, rect.center().y), egui::Align2::LEFT_CENTER, theme.name(), font, text);
+            paint_focus(ui, &response, 2.0 * k);
+            response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, theme.name()));
+            if response.clicked() {
+                picked = Some(theme);
+            }
+        }
+    });
+    picked
 }
 
 /// Un renglón con una casilla sola.
@@ -125,7 +154,7 @@ pub(super) fn unit(ui: &mut egui::Ui, text: &str) {
 /// Algo para tener en cuenta de lo que se eligió arriba.
 pub(super) fn aside(ui: &mut egui::Ui, text: &str, warning: bool) {
     let k = scale(ui);
-    let color = if warning { ACCENT } else { TEXT_SECONDARY };
+    let color = if warning { colors().warn } else { colors().text_secondary };
     ui.add(egui::Label::new(RichText::new(text).size(15.0 * k).color(color)).wrap());
     ui.add_space(8.0 * k);
 }
@@ -135,7 +164,7 @@ fn advanced<R>(ui: &mut egui::Ui, page: SettingsPage, add: impl FnOnce(&mut egui
     let k = scale(ui);
     ui.add_space(14.0 * k);
     let y = ui.cursor().min.y.round() + 0.5;
-    ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, LINE));
+    ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, colors().line));
     let id = advanced_id(page);
     let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 51.0 * k), Sense::click());
@@ -150,9 +179,9 @@ fn advanced<R>(ui: &mut egui::Ui, page: SettingsPage, add: impl FnOnce(&mut egui
     } else {
         vec![c + vec2(-s * 0.6, -s), c + vec2(s, 0.0), c + vec2(-s * 0.6, s)]
     };
-    ui.painter().add(egui::Shape::convex_polygon(points, TEXT, Stroke::NONE));
-    let galley = ui.painter().layout_no_wrap(tr!("Avanzado", "Advanced").to_owned(), bold_font(17.0 * k), TEXT);
-    ui.painter().galley(pos2(rect.left() + 18.0 * k, rect.center().y - galley.size().y / 2.0), galley, TEXT);
+    ui.painter().add(egui::Shape::convex_polygon(points, colors().text, Stroke::NONE));
+    let galley = ui.painter().layout_no_wrap(tr!("Avanzado", "Advanced").to_owned(), bold_font(17.0 * k), colors().text);
+    ui.painter().galley(pos2(rect.left() + 18.0 * k, rect.center().y - galley.size().y / 2.0), galley, colors().text);
     paint_focus(ui, &response, 4.0);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("Avanzado", "Advanced")));
     if open {
@@ -195,7 +224,7 @@ impl App {
         let mut close = false;
         let response = egui::Modal::new(egui::Id::unique("settings"))
             .frame(dialog_frame(0))
-            .backdrop_color(egui::Color32::from_rgba_unmultiplied(6, 26, 29, 204))
+            .backdrop_color(colors().backdrop)
             .show(ctx, |ui| {
                 dress(ui, k);
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -223,9 +252,9 @@ impl App {
         let painter = ui.painter().clone();
         let top = (rect.top() + 65.0 * k).round();
         let side = (rect.left() + 180.0 * k).round();
-        painter.hline(rect.x_range(), top + 0.5, Stroke::new(1.0, LINE));
-        painter.vline(side + 0.5, top..=rect.bottom(), Stroke::new(1.0, LINE));
-        painter.text(pos2(rect.left() + 18.0 * k, (rect.top() + top) / 2.0), egui::Align2::LEFT_CENTER, tr!("Ajustes", "Settings"), bold_font(20.0 * k), TEXT);
+        painter.hline(rect.x_range(), top + 0.5, Stroke::new(1.0, colors().line));
+        painter.vline(side + 0.5, top..=rect.bottom(), Stroke::new(1.0, colors().line));
+        painter.text(pos2(rect.left() + 18.0 * k, (rect.top() + top) / 2.0), egui::Align2::LEFT_CENTER, tr!("Ajustes", "Settings"), bold_font(20.0 * k), colors().text);
         let corner = Rect::from_center_size(pos2(rect.right() - 32.0 * k, (rect.top() + top) / 2.0), Vec2::splat(44.0 * k));
         let close = ui.scope_builder(egui::UiBuilder::new().max_rect(corner), |ui| icon_button(ui, Icon::Close, false, true, tr!("Cerrar", "Close")).clicked()).inner;
 
@@ -236,13 +265,13 @@ impl App {
             let response = ui.interact(row, ui.scope_id().with(page as usize), Sense::click());
             let on = dialog.page == page;
             if on {
-                painter.rect(row, 10.0 * k, RAISED, Stroke::new(1.0, ACCENT), egui::StrokeKind::Inside);
+                painter.rect(row, 10.0 * k, colors().raised, Stroke::new(1.0, colors().accent), egui::StrokeKind::Inside);
             } else if response.hovered() {
-                painter.rect_filled(row, 10.0 * k, RAISED);
+                painter.rect_filled(row, 10.0 * k, colors().raised);
             }
             paint_focus(ui, &response, 10.0 * k);
             let font = if on { bold_font(16.0 * k) } else { FontId::proportional(16.0 * k) };
-            painter.text(pos2(row.left() + 15.0 * k, row.center().y), egui::Align2::LEFT_CENTER, page.name(), font, TEXT);
+            painter.text(pos2(row.left() + 15.0 * k, row.center().y), egui::Align2::LEFT_CENTER, page.name(), font, colors().text);
             response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, page.name()));
             if response.clicked() {
                 // A hotkey wait only makes sense on its own page.
@@ -275,6 +304,14 @@ impl App {
 
     fn general_page(&mut self, ui: &mut egui::Ui, dialog: &mut SettingsDialog) {
         let c = &mut dialog.draft;
+        heading(ui, tr!("Colores", "Colors"));
+        if let Some(theme) = theme_picker(ui, c.theme) {
+            // Se ve al toque, sin esperar a que se cierren los Ajustes.
+            (c.theme, self.config.theme) = (theme, theme);
+            set_theme(ui.ctx(), theme);
+            let _ = self.config.save();
+        }
+        ui.add_space(scale(ui) * 10.0);
         setting(ui, tr!("Idioma", "Language"), |ui, width| {
             let options: Vec<_> = std::iter::once(None).chain(Language::ALL.map(Some)).collect();
             let name = |l: Option<Language>| l.map_or(tr!("Automático", "Automatic"), Language::name).to_owned();
@@ -324,7 +361,7 @@ impl App {
                 let text = tr!("Conectado como {}", "Connected as {}", who);
                 ui.scope(|ui| {
                     ui.set_max_width(room);
-                    ui.add(egui::Label::new(RichText::new(text).color(GREEN)).truncate());
+                    ui.add(egui::Label::new(RichText::new(text).color(colors().green)).truncate());
                 });
                 small_button(ui, leave).clicked()
             });
@@ -347,7 +384,7 @@ impl App {
         let state = self.twitch_state.sign_in.clone();
         if let SignIn::Waiting { code, page } = &state {
             let cancel = setting(ui, title, |ui, _| {
-                ui.add(egui::Label::new(bold(code).size(26.0 * k).color(ACCENT)).extend());
+                ui.add(egui::Label::new(bold(code).size(26.0 * k).color(colors().accent)).extend());
                 ui.add_space(4.0 * k);
                 // Queda dicho que se copió, hasta que venga otro código.
                 let id = egui::Id::unique(("mirilla twitch code", code.as_str()));
@@ -417,7 +454,7 @@ impl App {
                 let text = tr!("Conectado como {}", "Connected as {}", who);
                 ui.scope(|ui| {
                     ui.set_max_width(room);
-                    ui.add(egui::Label::new(RichText::new(text).color(GREEN)).truncate());
+                    ui.add(egui::Label::new(RichText::new(text).color(colors().green)).truncate());
                 });
                 small_button(ui, leave).clicked()
             });
@@ -430,7 +467,7 @@ impl App {
         let state = self.youtube_state.sign_in.clone();
         if state == YouTubeSignIn::Waiting {
             let cancel = setting(ui, title, |ui, _| {
-                ui.label(RichText::new(tr!("Esperando al navegador…", "Waiting for browser…")).color(ACCENT));
+                ui.label(RichText::new(tr!("Esperando al navegador…", "Waiting for browser…")).color(colors().accent));
                 small_button(ui, tr!("Cancelar", "Cancel")).clicked()
             });
             aside(
@@ -840,10 +877,10 @@ fn hotkey_field(ui: &mut egui::Ui, name: &str, row: usize, slot: &mut Option<Str
             if slot.is_some() && !waiting && super::widgets::icon_button_sized(ui, Icon::Close, false, true, tr!("Quitar", "Clear"), 1.0).clicked() {
                 *slot = None;
             }
-            let color = if slot.is_some() || waiting { TEXT } else { TEXT.gamma_multiply(0.55) };
+            let color = if slot.is_some() || waiting { colors().text } else { colors().text.gamma_multiply(0.55) };
             let mut button = Button::new(RichText::new(&text).color(color)).min_size(vec2(0.0, 44.0 * k));
             if waiting {
-                button = button.fill(RAISED).stroke(Stroke::new(1.0, ACCENT));
+                button = button.fill(colors().raised).stroke(Stroke::new(1.0, colors().accent));
             }
             let response = ui.add(button);
             if response.clicked() {
@@ -860,9 +897,9 @@ fn hotkey_field(ui: &mut egui::Ui, name: &str, row: usize, slot: &mut Option<Str
                 response.on_hover_text(tr!("Clic derecho para agregar otra combinación", "Right-click to add another combination"));
             }
             let room = ui.available_width();
-            let galley = line(ui.painter(), name, egui::TextStyle::Body.resolve(ui.style()), TEXT, room - 12.0 * k);
+            let galley = line(ui.painter(), name, egui::TextStyle::Body.resolve(ui.style()), colors().text, room - 12.0 * k);
             let (rect, _) = ui.allocate_exact_size(vec2(room, 44.0 * k), Sense::hover());
-            ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, TEXT);
+            ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, colors().text);
         });
     });
     if waiting {

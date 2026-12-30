@@ -475,11 +475,11 @@ impl App {
         crate::platform::encoder::list_hardware_encoders_early();
         // Fonts downloaded or imported for text layers, private to this process, before any text
         // is drawn.
-        apply_theme(&cc.egui_ctx);
         if let Some(window) = crate::platform::sys::window_handle(cc) {
-            let rgb = |c: Color32| [c.r(), c.g(), c.b()];
-            crate::platform::sys::color_title_bar(window, rgb(FIELD), rgb(TEXT));
+            theme::title_bar_of(window);
         }
+        theme::set_theme(&cc.egui_ctx, config.theme);
+        apply_theme(&cc.egui_ctx);
         i18n::set(config.language.unwrap_or_else(Language::system));
         let actions = Arc::new(Mutex::new(Vec::new()));
         let bound_actions: Arc<Mutex<Vec<Action>>> = Arc::default();
@@ -2598,7 +2598,7 @@ impl App {
         let mut clear_clicked = false;
         let open = widgets::tool_window(ctx, "diagnostics", tr!("Diagnóstico", "Diagnostics"), 580.0, |ui| {
             let text = tr!("No lleva claves ni rutas tuyas: lo podés compartir para buscar un problema.", "It holds no keys or paths of yours: you can share it to look into a problem.");
-            ui.add(egui::Label::new(RichText::new(text).small().color(TEXT_SECONDARY)).wrap());
+            ui.add(egui::Label::new(RichText::new(text).small().color(colors().text_secondary)).wrap());
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 copy_clicked = toned_button(ui, Tone::Primary, tr!("Copiar", "Copy"), Vec2::ZERO).clicked();
@@ -3256,7 +3256,7 @@ impl App {
         let radius = 6.0 * k;
         painter.rect_filled(rect, radius, Color32::BLACK);
         let say = |text: &str| {
-            painter.text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(16.0 * k), TEXT_SECONDARY);
+            painter.text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(16.0 * k), colors().text_secondary);
         };
         if !self.config.preview && !self.picking_region && self.selected.is_some() {
             if response.clicked() {
@@ -3365,7 +3365,7 @@ impl App {
             ui.add(egui::Label::new(bold(question).size(19.0 * k)).wrap());
             if let Some(why) = &why {
                 ui.add_space(8.0 * k);
-                ui.add(egui::Label::new(RichText::new(why).size(15.0 * k).color(TEXT_SECONDARY)).wrap());
+                ui.add(egui::Label::new(RichText::new(why).size(15.0 * k).color(colors().text_secondary)).wrap());
             }
             ui.add_space(16.0 * k);
             ui.horizontal(|ui| {
@@ -3420,24 +3420,24 @@ impl App {
                 match &self.updating {
                     Updating::Failed(e) => {
                         ui.add_space(6.0);
-                        ui.label(RichText::new(e).color(RED));
+                        ui.label(RichText::new(e).color(colors().red));
                     }
                     Updating::WaitingForIdle(_) if busy => {
                         ui.add_space(6.0);
                         ui.label(
-                            RichText::new(tr!("Terminá la grabación y la repetición primero.", "Stop the recording and the replay buffer first.")).color(RED),
+                            RichText::new(tr!("Terminá la grabación y la repetición primero.", "Stop the recording and the replay buffer first.")).color(colors().red),
                         );
                     }
                     Updating::WaitingForIdle(_) => {
                         ui.add_space(6.0);
                         ui.label(
                             RichText::new(tr!("La actualización ya se descargó y está lista para instalar.", "The update is downloaded and ready to install."))
-                                .color(TEXT_SECONDARY),
+                                .color(colors().text_secondary),
                         );
                     }
                     _ if installer.is_some() => {
                         ui.add_space(6.0);
-                        ui.label(RichText::new(tr!("Mirilla se cierra, se actualiza y se vuelve a abrir.", "Mirilla closes, updates and opens again.")).color(TEXT_SECONDARY));
+                        ui.label(RichText::new(tr!("Mirilla se cierra, se actualiza y se vuelve a abrir.", "Mirilla closes, updates and opens again.")).color(colors().text_secondary));
                     }
                     _ => {}
                 }
@@ -3828,7 +3828,7 @@ fn outline_region(painter: &egui::Painter, canvas: Rect, inner: Rect) {
             painter.rect_filled(part, 0.0, shade);
         }
     }
-    painter.rect_stroke(inner, 0.0, Stroke::new(1.5, ACCENT), egui::StrokeKind::Inside);
+    painter.rect_stroke(inner, 0.0, Stroke::new(1.5, colors().accent), egui::StrokeKind::Inside);
 }
 
 /// How often an idle preview captures: a little more often than it shows pictures (up to

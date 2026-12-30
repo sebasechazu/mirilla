@@ -533,7 +533,7 @@ impl App {
             for (i, scene) in scenes.iter().enumerate() {
                 let mut option = Button::selectable(i == active, scene.name.as_str());
                 if let Some(keys) = hotkeys.scene(i) {
-                    option = option.right_text(RichText::new(keys).small().color(TEXT_SECONDARY));
+                    option = option.right_text(RichText::new(keys).small().color(colors().text_secondary));
                 }
                 let option = ui.add(option);
                 if opening && i == active {
@@ -672,8 +672,8 @@ impl App {
         let items: Vec<SceneItem> = self.config.scene().items.iter().rev().cloned().collect();
         let list_h = (max_height - 42.0 * k).max(60.0 * k);
         egui::Frame::new()
-            .fill(LIST_BG)
-            .stroke(Stroke::new(1.0, LIST_BORDER))
+            .fill(colors().list_bg)
+            .stroke(Stroke::new(1.0, colors().list_border))
             .corner_radius(whole(10.0 * k))
             .inner_margin(egui::Margin::same(0))
             .show(ui, |ui| {
@@ -762,26 +762,27 @@ impl App {
                 let check_area = 34.0 * k;
                 let (rect, row) = ui.allocate_exact_size(vec2((ui.available_width() - check_area - 6.0 * k).max(60.0 * k), row_h), Sense::click());
                 if selected {
-                    ui.painter().rect_filled(row_rect, 0.0, LIST_SELECTED);
-                    ui.painter().rect_filled(Rect::from_min_size(row_rect.min, vec2(3.0 * k, row_rect.height())), 0.0, ACCENT);
+                    ui.painter().rect_filled(row_rect, 0.0, colors().list_selected);
+                    ui.painter().rect_filled(Rect::from_min_size(row_rect.min, vec2(3.0 * k, row_rect.height())), 0.0, colors().accent);
                 } else if row.hovered() {
-                    ui.painter().rect_filled(row_rect, 0.0, LIST_HOVER);
+                    ui.painter().rect_filled(row_rect, 0.0, colors().list_hover);
                 }
                 if divider {
                     let y = row_rect.bottom().round() - 0.5;
-                    ui.painter().hline(row_rect.x_range(), y, Stroke::new(1.0, LIST_DIVIDER));
+                    ui.painter().hline(row_rect.x_range(), y, Stroke::new(1.0, colors().list_divider));
                 }
                 paint_focus(ui, &row, 4.0 * k);
                 let alpha = if item.visible { 1.0 } else { 0.52 };
-                let icon_color = if selected { ACCENT } else { TEXT_SECONDARY }.gamma_multiply(alpha);
+                let icon_color = if selected { colors().accent } else { colors().text_secondary }.gamma_multiply(alpha);
                 paint_icon(ui.painter(), Self::source_icon(&item.kind), pos2(rect.left() + 18.0 * k, rect.center().y), 0.72 * k, icon_color);
-                let color = if error.is_some() { RED } else { TEXT.gamma_multiply(alpha) };
+                // Sobre lo elegido el rojo de siempre se lee poco en algún tema.
+                let color = if error.is_some() { if selected { colors().error_ink } else { colors().red } } else { colors().text.gamma_multiply(alpha) };
                 let font = if selected { bold_font(15.0 * k) } else { FontId::proportional(15.0 * k) };
                 let lock = if item.locked { 24.0 * k } else { 0.0 };
                 let name = line(ui.painter(), &Self::source_name(item), font, color, (rect.width() - 36.0 * k - lock).max(20.0 * k));
                 ui.painter().galley(pos2(rect.left() + 34.0 * k, rect.center().y - name.size().y / 2.0), name, color);
                 if item.locked {
-                    paint_icon(ui.painter(), Icon::Lock, pos2(rect.right() - 14.0 * k, rect.center().y), 0.68 * k, TEXT_SECONDARY);
+                    paint_icon(ui.painter(), Icon::Lock, pos2(rect.right() - 14.0 * k, rect.center().y), 0.68 * k, colors().text_secondary);
                 }
                 let mut visible = item.visible;
                 let tip = if visible { tr!("Ocultar", "Hide") } else { tr!("Mostrar", "Show") };
@@ -897,7 +898,7 @@ impl App {
             });
             submenu(ui, tr!("Cámara", "Camera"), |ui| {
                 if self.cameras.is_empty() {
-                    ui.label(RichText::new(tr!("No se encontró ninguna cámara", "No camera found")).color(TEXT_SECONDARY));
+                    ui.label(RichText::new(tr!("No se encontró ninguna cámara", "No camera found")).color(colors().text_secondary));
                 }
                 for device in &self.cameras {
                     if ui.button(&device.name).clicked() {
@@ -1114,7 +1115,7 @@ impl App {
         let title = format!("{}: {short}", tr!("Propiedades", "Properties"));
         let open = tool_window(ctx, "layer properties", &title, 620.0, |ui| {
             ui.spacing_mut().item_spacing.x = 12.0 * scale(ui);
-            ui.add(egui::Label::new(RichText::new(Self::source_text(&item)).small().color(TEXT_SECONDARY)).truncate());
+            ui.add(egui::Label::new(RichText::new(Self::source_text(&item)).small().color(colors().text_secondary)).truncate());
             ui.add_space(4.0);
             field_look(ui, |ui| {
                 egui::Grid::new("layer").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
@@ -1202,7 +1203,7 @@ impl App {
                             ui.label(RichText::new(tr!(
                                 "Muestra seguidores, suscripciones, bits y raids de Twitch directamente en el video, sin fuentes de navegador.",
                                 "Displays Twitch follows, subscriptions, bits and raids directly on stream without browser sources."
-                            )).small().color(TEXT_SECONDARY));
+                            )).small().color(colors().text_secondary));
                             ui.end_row();
                         }
                         LayerKind::Chat => {
@@ -1210,7 +1211,7 @@ impl App {
                             ui.label(RichText::new(tr!(
                                 "Muestra los últimos mensajes del chat directamente en el video, sin fuentes de navegador.",
                                 "Displays recent chat messages directly on stream without browser sources."
-                            )).small().color(TEXT_SECONDARY));
+                            )).small().color(colors().text_secondary));
                             ui.end_row();
                         }
                     }
@@ -1232,7 +1233,7 @@ impl App {
                 });
                 if let Some(e) = &error {
                     ui.add_space(4.0);
-                    ui.colored_label(RED, tr!("No se pudo cargar: {}", "Could not load: {}", e));
+                    ui.colored_label(colors().red, tr!("No se pudo cargar: {}", "Could not load: {}", e));
                 }
             });
         });
@@ -1333,7 +1334,7 @@ impl App {
             && let Some(l) = under(p)
             && Some(l.0) != self.scene_ui.selected
         {
-            painter.rect_stroke(l.2, 0.0, Stroke::new(1.0, ACCENT.gamma_multiply(0.6)), egui::StrokeKind::Inside);
+            painter.rect_stroke(l.2, 0.0, Stroke::new(1.0, colors().accent.gamma_multiply(0.6)), egui::StrokeKind::Inside);
         }
         let selected = self.scene_ui.selected.and_then(|id| layers.iter().find(|l| l.0 == id).copied());
         let scene = self.config.scene();
@@ -1342,7 +1343,7 @@ impl App {
             // El borde cortado de la maqueta: 8 de ancho, 26 y 14 de largo, en un cuadro de 1920.
             let unit = canvas.width() / 1920.0;
             let corners = [rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom(), rect.left_top()];
-            painter.extend(egui::Shape::dashed_line(&corners, Stroke::new((8.0 * unit).max(1.5), ACCENT), 26.0 * unit, 14.0 * unit));
+            painter.extend(egui::Shape::dashed_line(&corners, Stroke::new((8.0 * unit).max(1.5), colors().accent), 26.0 * unit, 14.0 * unit));
         }
         let grabbable_kind = grabbable.and_then(|(id, _, _)| scene.find(id).map(|i| &i.kind));
         let handles: Vec<Handle> = match grabbable_kind {
@@ -1354,7 +1355,7 @@ impl App {
             for &h in &handles {
                 let square = Rect::from_center_size(h.pos(rect), vec2(Handle::DRAWN, Handle::DRAWN));
                 painter.rect_filled(square, 1.0, Color32::WHITE);
-                painter.rect_stroke(square, 1.0, Stroke::new(1.0, ACCENT), egui::StrokeKind::Inside);
+                painter.rect_stroke(square, 1.0, Stroke::new(1.0, colors().accent), egui::StrokeKind::Inside);
             }
         }
         let hovered_handle = response.hover_pos().and_then(|p| {
@@ -1501,11 +1502,11 @@ pub(super) fn dashed_button(ui: &mut egui::Ui, text: &str, height: f32) -> egui:
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
     let rect = crisp(rect).shrink(1.0);
     if response.hovered() {
-        ui.painter().rect_filled(rect, 12.0 * k, RAISED);
+        ui.painter().rect_filled(rect, 12.0 * k, colors().raised);
     }
     let corners = [rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom(), rect.left_top()];
-    ui.painter().extend(egui::Shape::dashed_line(&corners, Stroke::new(2.0, BORDER), 6.0, 4.0));
-    ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(16.0 * k), TEXT_SECONDARY);
+    ui.painter().extend(egui::Shape::dashed_line(&corners, Stroke::new(2.0, colors().border), 6.0, 4.0));
+    ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(16.0 * k), colors().text_secondary);
     paint_focus(ui, &response, 12.0 * k);
     response
 }
@@ -1525,7 +1526,7 @@ fn quantity(ui: &mut egui::Ui, value: &mut f32, range: std::ops::RangeInclusive<
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0 * scale(ui);
         let response = decimals(ui, value, range, speed, places, 84.0);
-        ui.label(RichText::new(unit).color(TEXT_SECONDARY));
+        ui.label(RichText::new(unit).color(colors().text_secondary));
         response
     })
     .inner

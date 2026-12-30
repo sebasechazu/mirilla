@@ -70,8 +70,8 @@ pub(super) fn labelled<R>(ui: &mut egui::Ui, name: &str, add: impl FnOnce(&mut e
         ui.spacing_mut().item_spacing.x = 8.0 * k;
         ui.set_min_height(38.0 * k);
         let (rect, _) = ui.allocate_exact_size(vec2(78.0 * k, 34.0 * k), Sense::hover());
-        let galley = line(ui.painter(), name, FontId::proportional(14.5 * k), TEXT_SECONDARY, rect.width());
-        ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, TEXT_SECONDARY);
+        let galley = line(ui.painter(), name, FontId::proportional(14.5 * k), colors().text_secondary, rect.width());
+        ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, colors().text_secondary);
         let rest = ui.available_width();
         add(ui, rest)
     })
@@ -84,7 +84,7 @@ pub(super) fn title_row<R>(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0 * k), Layout::left_to_right(Align::Center), |ui| {
         ui.set_min_height(34.0 * k);
         ui.spacing_mut().item_spacing.x = 4.0 * k;
-        ui.label(bold(title).size(15.5 * k).color(TEXT_SECONDARY));
+        ui.label(bold(title).size(15.5 * k).color(colors().text_secondary));
         ui.add_space(4.0 * k);
         add(ui)
     })
@@ -95,8 +95,8 @@ pub(super) fn title_row<R>(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut
 pub(super) fn panel_card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let k = scale(ui);
     egui::Frame::new()
-        .fill(PANEL_CARD)
-        .stroke(Stroke::new(1.0, PANEL_BORDER))
+        .fill(colors().panel_card)
+        .stroke(Stroke::new(1.0, colors().panel_border))
         .corner_radius(whole(12.0 * k))
         .inner_margin(egui::Margin::symmetric(whole(12.0 * k) as i8, whole(8.0 * k) as i8))
         .show(ui, |ui| {
@@ -154,12 +154,12 @@ impl App {
     }
 
     pub(super) fn main_screen(&mut self, ui: &mut egui::Ui) {
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(FIELD)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(colors().back)).show(ui, |ui| {
             let full = ui.max_rect();
             let k = main_scale(full.size());
             dress(ui, k);
             let card = crisp(full.shrink(8.0 * k));
-            ui.painter().rect(card, 14.0 * k, CARD, Stroke::new(2.0, ACCENT), egui::StrokeKind::Inside);
+            ui.painter().rect(card, 14.0 * k, colors().card, Stroke::new(2.0, colors().frame), egui::StrokeKind::Inside);
             let inner = card.shrink2(vec2(18.0 * k, 14.0 * k));
             let moment = self.moment();
             let header = Rect::from_min_size(inner.min, vec2(inner.width(), 40.0 * k));
@@ -235,10 +235,10 @@ impl App {
         ui.label(bold("Mirilla").size(20.0 * k));
         if moment.on {
             ui.add_space(8.0 * k);
-            let ink = if moment.healthy { Color32::WHITE } else { INK };
+            let ink = if moment.healthy { Color32::WHITE } else { colors().ink };
             let galley = ui.painter().layout_no_wrap(moment.label.clone(), bold_font(17.0 * k), ink);
             let (pill, _) = ui.allocate_exact_size(galley.size() + vec2(24.0, 8.0) * k, Sense::hover());
-            ui.painter().rect_filled(pill, 8.0 * k, if moment.healthy { LIVE } else { ACCENT });
+            ui.painter().rect_filled(pill, 8.0 * k, if moment.healthy { LIVE } else { colors().warn });
             ui.painter().galley(pill.center() - galley.size() / 2.0, galley, ink);
         }
         self.notices_pill(ui, moment);
@@ -254,11 +254,11 @@ impl App {
             ui.add_space(4.0 * k);
             // Windows la esconde de la captura solo mientras hay algo saliendo.
             let (text, color) = if !self.overlay.capture_hidden_ok {
-                (tr!("Windows no pudo ocultarla", "Windows could not hide it"), RED)
+                (tr!("Windows no pudo ocultarla", "Windows could not hide it"), colors().red)
             } else if moment.on {
-                (tr!("Solo la ves vos", "Only you can see it"), ACCENT)
+                (tr!("Solo la ves vos", "Only you can see it"), colors().accent)
             } else {
-                (tr!("Se oculta al grabar o transmitir", "Hidden while recording or streaming"), TEXT_SECONDARY)
+                (tr!("Se oculta al grabar o transmitir", "Hidden while recording or streaming"), colors().text_secondary)
             };
             ui.label(RichText::new(text).size(15.0 * k).color(color)).on_hover_text(tr!(
                 "Mientras grabás o transmitís, esta ventana y la ventanita no salen en el video.",
@@ -280,7 +280,7 @@ impl App {
         let keys = |keys: &Option<String>| keys.clone().unwrap_or_default();
         let hotkeys = self.config.hotkeys.clone();
         let mut item = |ui: &mut egui::Ui, text: &str, keys: String, does: Action| {
-            if ui.add(Button::new(text).shortcut_text(RichText::new(keys).small().color(TEXT_SECONDARY))).clicked() {
+            if ui.add(Button::new(text).shortcut_text(RichText::new(keys).small().color(colors().text_secondary))).clicked() {
                 action = Some(does);
                 ui.close();
             }
@@ -346,7 +346,7 @@ impl App {
                 }
                 ui.add_space(8.0 * k);
                 let y = ui.cursor().min.y.round() + 0.5;
-                ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, PANEL_LINE));
+                ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, colors().panel_line));
                 ui.add_space(8.0 * k);
             }
             self.start_buttons(ui, moment);
@@ -370,7 +370,7 @@ impl App {
             let left_rect = ui.allocate_ui_with_layout(vec2(left_w, 56.0 * k), Layout::top_down(Align::Min), |ui| {
                 ui.set_min_width(left_w);
                 ui.spacing_mut().item_spacing.y = 4.0 * k;
-                ui.label(bold(tr!("Destinos", "Destinations")).size(12.5 * k).color(TEXT_SECONDARY));
+                ui.label(bold(tr!("Destinos", "Destinations")).size(12.5 * k).color(colors().text_secondary));
                 ui.add_enabled_ui(!moment.on, |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 14.0 * k;
@@ -385,12 +385,12 @@ impl App {
             }).response.rect;
             ui.add_space(divider_gap);
             let x = ui.cursor().min.x.round() + 0.5;
-            ui.painter().vline(x, left_rect.top()..=left_rect.bottom(), Stroke::new(1.0, PANEL_LINE));
+            ui.painter().vline(x, left_rect.top()..=left_rect.bottom(), Stroke::new(1.0, colors().panel_line));
             ui.add_space(divider_gap);
             // Calidad + Probar mi PC
             ui.allocate_ui_with_layout(vec2(right_w, 56.0 * k), Layout::top_down(Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.y = 4.0 * k;
-                ui.label(bold(tr!("Calidad", "Quality")).size(12.5 * k).color(TEXT_SECONDARY));
+                ui.label(bold(tr!("Calidad", "Quality")).size(12.5 * k).color(colors().text_secondary));
                 self.quality_controls(ui, moment, right_w);
             });
         });
@@ -398,13 +398,13 @@ impl App {
             ui.add_space(6.0 * k);
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0 * k), Sense::hover());
             let done = (since.elapsed().as_secs_f32() / TEST_FOR.as_secs_f32()).min(0.95);
-            ui.painter().rect_filled(rect, 3.0 * k, RAISED);
-            ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(rect.width() * done, rect.height())), 3.0 * k, ACCENT);
+            ui.painter().rect_filled(rect, 3.0 * k, colors().raised);
+            ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(rect.width() * done, rect.height())), 3.0 * k, colors().accent);
         } else if !moment.on
             && let Some((text, short)) = self.pc_test_result(ui.ctx())
         {
             ui.add_space(4.0 * k);
-            ui.add(egui::Label::new(RichText::new(text).size(13.0 * k).color(if short { ACCENT } else { TEXT_SECONDARY })).wrap());
+            ui.add(egui::Label::new(RichText::new(text).size(13.0 * k).color(if short { colors().accent } else { colors().text_secondary })).wrap());
         }
     }
 
@@ -434,9 +434,9 @@ impl App {
         ui.add_space(8.0 * k);
         let font = bold_font(13.0 * k);
         let (bg, hover_bg, border, ink) = if errors > 0 {
-            (PILL_ERR_BG, PILL_ERR_HOVER, LIVE.gamma_multiply(0.7), PILL_ERR_TEXT)
+            (colors().pill_err_bg, colors().pill_err_hover, LIVE.gamma_multiply(0.7), colors().error_ink)
         } else {
-            (PILL_WARN_BG, PILL_WARN_HOVER, ACCENT.gamma_multiply(0.55), ACCENT)
+            (colors().pill_warn_bg, colors().pill_warn_hover, colors().warn.gamma_multiply(0.55), colors().warn)
         };
         let galley = ui.painter().layout_no_wrap(summary.clone(), font, ink);
         let size = vec2(galley.size().x + 36.0 * k, 30.0 * k);
@@ -459,7 +459,7 @@ impl App {
                 dress(ui, k * 0.86);
                 ui.spacing_mut().item_spacing.y = 6.0 * k;
                 ui.horizontal(|ui| {
-                    ui.label(bold(tr!("Avisos y errores", "Notices and errors")).size(13.0 * k).color(TEXT_SECONDARY));
+                    ui.label(bold(tr!("Avisos y errores", "Notices and errors")).size(13.0 * k).color(colors().text_secondary));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui.add(Button::new(RichText::new(tr!("Descartar todo", "Dismiss all")).size(12.0 * k)).min_size(vec2(0.0, 26.0 * k))).clicked() {
                             clear_all = true;
@@ -468,15 +468,15 @@ impl App {
                     });
                 });
                 let y = ui.cursor().min.y.round() + 0.5;
-                ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, PANEL_LINE));
+                ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, colors().panel_line));
                 egui::ScrollArea::vertical().max_height(260.0 * k).show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 6.0 * k;
                     for item in &notices {
-                        let accent = if item.error { LIVE } else { ACCENT };
+                        let accent = if item.error { LIVE } else { colors().warn };
                         let tag = if item.error { tr!("Error", "Error") } else { tr!("Aviso", "Notice") };
-                        let tag_color = if item.error { RED } else { ACCENT };
+                        let tag_color = if item.error { colors().red } else { colors().warn };
                         let frame_resp = egui::Frame::new()
-                            .fill(LIST_BG)
+                            .fill(colors().list_bg)
                             .corner_radius(whole(8.0 * k))
                             .inner_margin(egui::Margin { left: whole(13.0 * k) as i8, right: whole(8.0 * k) as i8, top: whole(7.0 * k) as i8, bottom: whole(7.0 * k) as i8 })
                             .show(ui, |ui| {
@@ -486,7 +486,7 @@ impl App {
                                     ui.allocate_ui_with_layout(vec2(text_w, 0.0), Layout::top_down(Align::Min), |ui| {
                                         ui.spacing_mut().item_spacing.y = 2.0 * k;
                                         ui.label(bold(tag).size(11.0 * k).color(tag_color));
-                                        ui.add(egui::Label::new(RichText::new(&item.text).size(13.0 * k).color(TEXT)).wrap());
+                                        ui.add(egui::Label::new(RichText::new(&item.text).size(13.0 * k).color(colors().text)).wrap());
                                     });
                                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                                         if super::widgets::icon_button_sized(ui, Icon::Close, false, true, tr!("Descartar", "Dismiss"), 0.58).clicked() {
@@ -551,7 +551,7 @@ impl App {
             }
             let text = if twitch.has_credentials() { tr!("Conectá Twitch de nuevo para cambiarlos", "Connect Twitch again to change them") } else { tr!("Conectá tu cuenta de Twitch para ponerlos", "Connect your Twitch account to set them") };
             ui.spacing_mut().item_spacing.y = 4.0 * k;
-            heading(ui, total, tr!("Título y categoría", "Title and category"), "", TEXT_SECONDARY);
+            heading(ui, total, tr!("Título y categoría", "Title and category"), "", colors().text_secondary);
             if ui.add_sized(vec2(total, height), Button::new(RichText::new(text).size(14.5 * k)).truncate()).clicked() {
                 self.open_settings_page(settings_ui::SettingsPage::Stream);
             }
@@ -591,7 +591,7 @@ impl App {
             Some(category) if !category.name.is_empty() => category.name.as_str(),
             _ => tr!("Sin categoría", "No category"),
         };
-        heading(ui, size.x, tr!("Categoría", "Category"), "", TEXT_SECONDARY);
+        heading(ui, size.x, tr!("Categoría", "Category"), "", colors().text_secondary);
         if ui.add_sized(size, Button::new(RichText::new(name).size(14.5 * k)).truncate()).clicked() {
             self.twitch_state.found.clear();
             self.twitch_state.category_error = None;
@@ -616,7 +616,7 @@ impl App {
             }
             if let Some(error) = &state.category_error {
                 ui.add_space(4.0 * k);
-                ui.add(egui::Label::new(RichText::new(error).color(RED)).wrap());
+                ui.add(egui::Label::new(RichText::new(error).color(colors().red)).wrap());
             }
             ui.add_space(8.0 * k);
             for category in &state.found {
@@ -655,20 +655,20 @@ impl App {
         let font = FontId::proportional(15.0 * k);
         let mut right = rect.right();
         if moment.on {
-            let galley = ui.painter().layout_no_wrap(self.figures(), font.clone(), TEXT_SECONDARY);
+            let galley = ui.painter().layout_no_wrap(self.figures(), font.clone(), colors().text_secondary);
             right -= galley.size().x;
             let at = Rect::from_min_size(pos2(right, rect.top()), galley.size());
             let figures = ui.interact(at, ui.scope_id().with("figures"), Sense::click()).on_hover_text(tr!("Clic para ver las estadísticas", "Click for the stats"));
             if figures.clicked() {
                 self.stream_ui.stats_open = true;
             }
-            ui.painter().galley(at.min, galley, TEXT_SECONDARY);
+            ui.painter().galley(at.min, galley, colors().text_secondary);
             right -= 16.0 * k;
         }
         let width = right - rect.left();
         if moment.flushing {
-            let galley = line(ui.painter(), &self.flush_text(), font, ACCENT, width);
-            ui.painter().galley(rect.min, galley, ACCENT);
+            let galley = line(ui.painter(), &self.flush_text(), font, colors().accent, width);
+            ui.painter().galley(rect.min, galley, colors().accent);
             return;
         }
         // Los errores van a la píldora del encabezado; acá solo quedan los avisos informativos
@@ -688,8 +688,8 @@ impl App {
             now - since < NOTICE_FOR
         });
         let (text, color) = match status {
-            Some(status) => (status.text.clone(), TEXT_SECONDARY),
-            None => (self.source_help(), TEXT_SECONDARY),
+            Some(status) => (status.text.clone(), colors().text_secondary),
+            None => (self.source_help(), colors().text_secondary),
         };
         let galley = line(ui.painter(), &text, font, color, width);
         let area = Rect::from_min_size(rect.min, galley.size());
@@ -817,8 +817,8 @@ impl App {
             } else {
                 // Apagado, pero se lee: dice qué falta.
                 let (rect, response) = ui.allocate_exact_size(wide, Sense::hover());
-                ui.painter().rect_filled(rect, 10.0 * k, RAISED);
-                ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, bold_font(16.5 * k), TEXT_SECONDARY);
+                ui.painter().rect_filled(rect, 10.0 * k, colors().raised);
+                ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, bold_font(16.5 * k), colors().text_secondary);
                 response
             };
             if start.on_hover_text(hint(&keys.stream, &keys.second.stream)).clicked() && ready {

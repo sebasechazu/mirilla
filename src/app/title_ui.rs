@@ -265,7 +265,7 @@ impl App {
         let Some((text, trouble)) = self.youtube_title.note.clone() else { return };
         let k = scale(ui);
         ui.add_space(4.0 * k);
-        ui.label(RichText::new(text).size(13.0 * k).color(if trouble { RED } else { TEXT_SECONDARY }));
+        ui.label(RichText::new(text).size(13.0 * k).color(if trouble { colors().red } else { colors().text_secondary }));
     }
 
     /// No se guardó: se dice en el campo y, si no está a la vista, donde van los errores.
@@ -293,7 +293,7 @@ impl App {
         let focused = ui.memory(|m| m.has_focus(id));
         let Some(known) = self.known_title() else {
             // Sin saber cuál tiene, no se puede cambiar sin riesgo de pisarlo.
-            heading(ui, size.x, tr!("Título del stream", "Stream title"), "", TEXT_SECONDARY);
+            heading(ui, size.x, tr!("Título del stream", "Stream title"), "", colors().text_secondary);
             let failed = self.twitch_state.category_error.is_some();
             let text = if failed { tr!("No se pudo leer. Tocá para reintentar", "Could not read it. Click to try again") } else { tr!("Buscando…", "Searching…") };
             if ui.add_enabled_ui(failed, |ui| ui.add_sized(size, Button::new(text).truncate())).inner.clicked() {
@@ -307,14 +307,14 @@ impl App {
         }
         let count = clean_title(&self.title.text).chars().count();
         let (status, color) = if self.title.busy() {
-            (tr!("Guardando…", "Saving…").to_owned(), TEXT_SECONDARY)
+            (tr!("Guardando…", "Saving…").to_owned(), colors().text_secondary)
         } else if count > MAX_TITLE {
-            (format!("{count}/{MAX_TITLE}"), RED)
+            (format!("{count}/{MAX_TITLE}"), colors().red)
         } else if focused {
-            (tr!("Enter guarda · {}/{}", "Enter saves · {}/{}", count, MAX_TITLE), TEXT_SECONDARY)
+            (tr!("Enter guarda · {}/{}", "Enter saves · {}/{}", count, MAX_TITLE), colors().text_secondary)
         } else if let Some(left) = self.title.saved_at.and_then(|at| SAVED_FOR.checked_sub(at.elapsed())).filter(|_| self.title.base.is_none() && self.title.trouble.is_none()) {
             ui.ctx().request_repaint_after(left);
-            (tr!("Guardado", "Saved").to_owned(), GREEN)
+            (tr!("Guardado", "Saved").to_owned(), colors().green)
         } else {
             Default::default()
         };
@@ -345,9 +345,9 @@ impl App {
         ui.add_space(4.0 * k);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0 * k;
-            ui.label(RichText::new(trouble.text()).size(13.0 * k).color(RED));
+            ui.label(RichText::new(trouble.text()).size(13.0 * k).color(colors().red));
             let mut link = |ui: &mut egui::Ui, text: &str, retry: bool| {
-                if ui.link(bold(text).size(13.0 * k).color(ACCENT)).clicked() {
+                if ui.link(bold(text).size(13.0 * k).color(colors().accent)).clicked() {
                     again = Some(retry);
                 }
             };
@@ -374,9 +374,9 @@ impl App {
 pub(super) fn heading(ui: &mut egui::Ui, width: f32, name: &str, status: &str, color: Color32) -> egui::Id {
     let k = scale(ui);
     let (rect, response) = ui.allocate_exact_size(vec2(width, 16.0 * k), Sense::hover());
-    let name_galley = line(ui.painter(), name, bold_font(12.5 * k), TEXT_SECONDARY, width);
+    let name_galley = line(ui.painter(), name, bold_font(12.5 * k), colors().text_secondary, width);
     let room = (width - name_galley.size().x - 8.0 * k).max(0.0);
-    ui.painter().galley(pos2(rect.left(), rect.center().y - name_galley.size().y / 2.0), name_galley, TEXT_SECONDARY);
+    ui.painter().galley(pos2(rect.left(), rect.center().y - name_galley.size().y / 2.0), name_galley, colors().text_secondary);
     if !status.is_empty() {
         let galley = line(ui.painter(), status, FontId::proportional(12.5 * k), color, room);
         ui.painter().galley(pos2(rect.right() - galley.size().x, rect.center().y - galley.size().y / 2.0), galley, color);
