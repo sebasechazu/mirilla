@@ -5,7 +5,7 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 [cambios.md](cambios.md), y las versiones de RustKam, el proyecto del que parte el código, en
 [su historial](docs/historial-rustkam.md).
 
-## Sin publicar
+## [0.1.5] - 2026-12-29
 
 ### Cambios
 
@@ -18,7 +18,7 @@ Acá se anotan los cambios de Mirilla que se notan al usarla. El formato sigue
 - **La tarjeta de Audio quedó igual que las de Escenas y Fuentes**: mismo encabezado, mismos renglones. Ya no muestra el nombre del micrófono.
 - **Con varios programas aparte, «Sistema» deja afuera primero al que no va al VOD.** Windows permite sacar uno solo.
 
-### Correcciones
+### Arreglos
 
 - **Un programa minimizado o en la bandeja, como Spotify, se puede elegir y se sigue escuchando.** Antes Mirilla lo buscaba por su ventana: al minimizarlo desaparecía de la lista y su sonido pasaba al de la PC.
 - Un programa que se abre después se escucha a los 2 segundos; antes tardaba hasta 5.
@@ -142,6 +142,7 @@ Primera versión pública de Mirilla. Es para Windows de 64 bits: Windows 10 ver
 - **El chat y las alertas de Twitch no se probaron con una cuenta real.**
 - La ventanita se ve sobre juegos en «ventana sin bordes», no en pantalla completa exclusiva.
 
+[0.1.5]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.5
 [0.1.4]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.4
 [0.1.3]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.3
 [0.1.2]: https://github.com/sebasechazu/mirilla/releases/tag/v0.1.2
