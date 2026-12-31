@@ -389,6 +389,20 @@ fn rounded_box_coverage((px, py): (f32, f32), (w, h): (f32, f32), r: f32) -> f32
     (0.5 - d).clamp(0.0, 1.0)
 }
 
+/// Deja a mano de GDI, solo para este programa, la letra que trae Mirilla.
+#[cfg(windows)]
+fn load_bundled_fonts() {
+    static LOADED: std::sync::Once = std::sync::Once::new();
+    LOADED.call_once(|| {
+        let font: &[u8] = crate::art::TITLE_FONT_FILE;
+        let mut count = 0u32;
+        // SAFETY: GDI copia los bytes; la letra vive hasta que el programa termina.
+        unsafe {
+            let _ = windows::Win32::Graphics::Gdi::AddFontMemResourceEx(font.as_ptr().cast(), font.len() as u32, None, &raw mut count);
+        }
+    });
+}
+
 /// Draws `text` as a picture with the `look` (Windows: GDI, with the look's font: a system font
 /// or one this process loaded; GDI picks its nearest one for a name it does not know).
 #[cfg(windows)]
@@ -407,6 +421,7 @@ pub fn draw_text(text: &str, look: &TextLook) -> Result<Bitmap, String> {
         crate::scene::TextAlign::Center => DT_CENTER,
         crate::scene::TextAlign::Right => DT_RIGHT,
     };
+    load_bundled_fonts();
     let margin = (look.outline.ceil() as i32) + if look.shadow { (look.size / 18.0).max(1.0).round() as i32 + 2 } else { 1 };
     unsafe {
         let dc = CreateCompatibleDC(None);
@@ -528,11 +543,11 @@ impl OverlayCache {
                     font_family: face_name(""),
                     bold: true,
                     italic: false,
-                    color: [244, 248, 245, 255],
+                    color: [244, 255, 255, 255],
                     outline: (1.5 * k).clamp(0.0, 6.0),
-                    outline_color: [9, 35, 38, 255],
+                    outline_color: [13, 7, 38, 255],
                     shadow: true,
-                    background: Some([15, 59, 64, 238]),
+                    background: Some([36, 19, 82, 238]),
                     padding: (18.0 * k).clamp(6.0, 80.0),
                     align: crate::scene::TextAlign::Center,
                 };
@@ -550,11 +565,11 @@ impl OverlayCache {
                     font_family: face_name(""),
                     bold: false,
                     italic: false,
-                    color: [244, 248, 245, 255],
+                    color: [244, 255, 255, 255],
                     outline: (1.2 * k).clamp(0.0, 4.0),
-                    outline_color: [9, 35, 38, 255],
+                    outline_color: [13, 7, 38, 255],
                     shadow: true,
-                    background: Some([10, 43, 47, 212]),
+                    background: Some([20, 13, 51, 212]),
                     padding: (16.0 * k).clamp(6.0, 72.0),
                     align: crate::scene::TextAlign::Left,
                 };
@@ -905,7 +920,7 @@ mod tests {
         }
         let italic = cache.bitmap(&item, 720, None, &[]).unwrap();
         assert_ne!(italic.id, consolas.id);
-        let missing = SceneItem { id: 10, kind: LayerKind::Image(crate::scene::ImageItem { path: "no such file.png".into() }), ..item.clone() };
+        let missing = SceneItem { id: 10, kind: LayerKind::Image(crate::scene::ImageItem { path: "no such file.png".into(), art: None }), ..item.clone() };
         assert!(cache.bitmap(&missing, 720, None, &[]).is_none());
         assert!(cache.error(10).is_some());
         let chat = SceneItem { id: 11, kind: LayerKind::Chat, ..item };

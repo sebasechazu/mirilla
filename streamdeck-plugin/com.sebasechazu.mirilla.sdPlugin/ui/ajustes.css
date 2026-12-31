@@ -32,11 +32,11 @@ p {
   background: #5fcf9b;
 }
 #conexion.mal {
-  box-shadow: inset 0 0 0 1px #ffd35c;
-  color: #f4f8f5;
+  box-shadow: inset 0 0 0 1px #7be3f8;
+  color: #f4ffff;
 }
 #conexion.mal::before {
-  background: #ffd35c;
+  background: #7be3f8;
 }
 .fila {
   display: flex;
@@ -59,11 +59,11 @@ select {
   border: 0;
   border-radius: 4px;
   background: #3d3d3d;
-  color: #f4f8f5;
+  color: #f4ffff;
   font: inherit;
 }
 select:focus-visible {
-  outline: 2px solid #ffd35c;
+  outline: 2px solid #7be3f8;
 }
 select:disabled {
   opacity: 0.6;

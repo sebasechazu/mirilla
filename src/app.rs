@@ -432,6 +432,7 @@ pub struct App {
     youtube_state: crate::youtube::YouTubeState,
     youtube_worker: Option<crate::youtube::YouTubeWorker>,
     youtube_sign_in: Option<crate::youtube::YouTubeWorker>,
+    youtube_title: title_ui::YouTubeTitle,
     /// Local named-pipe control server for Stream Deck (only when `config.stream_deck` is enabled).
     control: Option<crate::control::ControlServer>,
     adaptive: Option<crate::perf::AdaptiveBitrate>,
@@ -474,11 +475,11 @@ impl App {
         crate::platform::encoder::list_hardware_encoders_early();
         // Fonts downloaded or imported for text layers, private to this process, before any text
         // is drawn.
-        apply_theme(&cc.egui_ctx);
         if let Some(window) = crate::platform::sys::window_handle(cc) {
-            let rgb = |c: Color32| [c.r(), c.g(), c.b()];
-            crate::platform::sys::color_title_bar(window, rgb(FIELD), rgb(TEXT));
+            theme::title_bar_of(window);
         }
+        theme::set_theme(&cc.egui_ctx, config.theme);
+        apply_theme(&cc.egui_ctx);
         i18n::set(config.language.unwrap_or_else(Language::system));
         let actions = Arc::new(Mutex::new(Vec::new()));
         let bound_actions: Arc<Mutex<Vec<Action>>> = Arc::default();
@@ -559,6 +560,7 @@ impl App {
             youtube_state: crate::youtube::YouTubeState::default(),
             youtube_worker: None,
             youtube_sign_in: None,
+            youtube_title: Default::default(),
             control: None,
             adaptive: None,
             last_stream_drops: 0,
@@ -605,7 +607,7 @@ impl App {
             app.check_for_updates(&cc.egui_ctx, false);
         }
         let commands = app.tray_commands.clone();
-        match Tray::new(&cc.egui_ctx, crate::TRAY_ICON_RGBA, 32, move |c| commands.lock().unwrap().push(c)) {
+        match Tray::new(&cc.egui_ctx, [crate::TRAY_ICON_RGBA, crate::LIVE_TRAY_ICON_RGBA], 32, move |c| commands.lock().unwrap().push(c)) {
             Ok(tray) => app.tray = Some(tray),
             Err(e) => app.set_status(tr!("Icono de la bandeja no disponible: {}", "Tray icon unavailable: {}", e), None, true),
         }
@@ -628,6 +630,7 @@ impl App {
         // The first scene may have been named before the language was known.
         crate::scene::localize_default_names(&mut app.config.scenes);
         app.load_scene_into_legacy();
+        crate::art::ensure_files(&mut app.config.scenes);
         app.pick_saved_source();
         app.restart_preview(&cc.egui_ctx);
         app.restart_camera(&cc.egui_ctx);
@@ -765,7 +768,11 @@ impl App {
             // (`follow_saved_window`) instead of taking another source.
             None if self.waited_window().is_some() => self.selected = None,
             // A scene without a screen (a "Be right back" one) captures none.
-            None if self.config.source_label.is_none() && !self.config.scenes_migrated && !self.config.scene().items.is_empty() => self.selected = None,
+            // La de juego hecha espera una pantalla: la recibe como una escena vacía.
+            None if self.config.source_label.is_none()
+                && !self.config.scenes_migrated
+                && !self.config.scene().items.is_empty()
+                && self.config.scene().art() != Some(crate::art::SceneArt::Gameplay) => self.selected = None,
             None => {
                 self.selected = self.sources.first().map(|s| s.id);
                 // A region belongs to the source it was drawn on.
@@ -1299,7 +1306,16 @@ impl App {
         let output = self.output_size(session);
         // Started before something was to be left out of the VOD: its audio cannot be added now.
         let no_vod_audio = mixer.is_some() && self.config.wants_vod_audio() && !encoding.vod_audio;
-        stream_conflict(encoding, output, &self.config.stream).or_else(|| no_vod_audio.then(|| StreamConflict { no_vod_audio, ..StreamConflict::of(encoding, output) }))
+        // Una grabación en 2K corta en otro archivo antes de transmitir: el vivo va con otra
+        // calidad. Se mira antes que lo demás, que da por buena a una sesión de transmisión.
+        let too_big = self.config.records_2k_only() && !encoding.stream_settings && {
+            let (resolution, fps) = self.config.session_quality(true);
+            resolution.apply(output) != output || fps != encoding.fps
+        };
+        too_big
+            .then(|| StreamConflict::of(encoding, output))
+            .or_else(|| stream_conflict(encoding, output, &self.config.stream))
+            .or_else(|| no_vod_audio.then(|| StreamConflict { no_vod_audio, ..StreamConflict::of(encoding, output) }))
     }
 
     /// Something was told to stay out of the VOD while live, and this stream has no audio apart
@@ -1423,6 +1439,9 @@ impl App {
         }
         if !self.start_session(ctx, true) {
             return;
+        }
+        if !self.config.records_2k_only() {
+            self.config.stream_quality = Some((self.config.resolution, self.config.fps));
         }
         let Some(meta) = self.stream_meta(self.config.stream.service) else { return };
         let delay = self.config.stream.delay();
@@ -1627,9 +1646,10 @@ impl App {
         // The stream's encoder settings for a stream, and for recordings if asked: a stream can
         // then join the session at any time.
         let stream_settings = for_stream;
+        let (resolution, fps) = self.config.session_quality(for_stream);
         let record = RecordConfig {
             quality: self.config.quality,
-            resolution: self.config.resolution,
+            resolution,
             audio: !inputs.is_empty(),
             audio_tracks: tracks.len().max(1),
             vod_audio: !inputs.is_empty() && self.config.wants_vod_audio(),
@@ -1648,11 +1668,11 @@ impl App {
         if record.vod_audio {
             tracks.push(audio::VOD_TRACK);
         }
-        let encoding = EncodingProfile::new(&record, self.config.fps, stream_settings);
+        let encoding = EncodingProfile::new(&record, fps, stream_settings);
         let composition = self.build_composition();
         let opts = SessionOptions {
             source,
-            fps: self.config.fps,
+            fps,
             cursor: self.config.cursor,
             preview_fps: self.config.preview_fps,
             record: Some(record),
@@ -2014,6 +2034,14 @@ impl App {
         };
         if let Some(tray) = &mut self.tray {
             tray.update(state);
+        }
+        // La luz de Bolita, también en la barra de tareas.
+        let lit = state.recording || state.streaming;
+        let id = egui::Id::unique("mirilla window icon lit");
+        if ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or(id, false), lit)) != lit {
+            let rgba = if lit { crate::LIVE_ICON_RGBA } else { crate::ICON_RGBA };
+            let icon = egui::IconData { rgba: rgba.to_vec(), width: 64, height: 64 };
+            ctx.send_viewport_cmd(egui::ViewportCommand::Icon(Some(icon.into())));
         }
 
         if let RecState::Saving(rx) = &self.rec {
@@ -2578,7 +2606,7 @@ impl App {
         let mut clear_clicked = false;
         let open = widgets::tool_window(ctx, "diagnostics", tr!("Diagnóstico", "Diagnostics"), 580.0, |ui| {
             let text = tr!("No lleva claves ni rutas tuyas: lo podés compartir para buscar un problema.", "It holds no keys or paths of yours: you can share it to look into a problem.");
-            ui.add(egui::Label::new(RichText::new(text).small().color(TEXT_SECONDARY)).wrap());
+            ui.add(egui::Label::new(RichText::new(text).small().color(colors().text_secondary)).wrap());
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 copy_clicked = toned_button(ui, Tone::Primary, tr!("Copiar", "Copy"), Vec2::ZERO).clicked();
@@ -2700,6 +2728,7 @@ impl App {
                 }
                 TwitchEvent::TitleSaved(title) => {
                     self.title.saved(&title);
+                    self.queue_youtube_title(&title);
                     self.twitch_state.title = Some(title);
                     answered = true;
                 }
@@ -2761,7 +2790,7 @@ impl App {
 
     fn poll_youtube(&mut self) {
         use crate::youtube::{YouTubeEvent, YouTubeSignIn};
-        let events: Vec<YouTubeEvent> = [&self.youtube_worker, &self.youtube_sign_in]
+        let events: Vec<YouTubeEvent> = [&self.youtube_worker, &self.youtube_sign_in, &self.youtube_title.job]
             .into_iter()
             .flatten()
             .flat_map(|w| w.rx.try_iter())
@@ -2771,6 +2800,8 @@ impl App {
                 YouTubeEvent::Connected => {
                     self.youtube_state.connected = true;
                     self.diag.log("Chat de YouTube conectado");
+                    // Ya hay transmisión: el título que esperaba.
+                    self.youtube_title.retry();
                 }
                 YouTubeEvent::Reconnecting(why) => {
                     self.youtube_state.connected = false;
@@ -2797,10 +2828,14 @@ impl App {
                     self.diag.log("YouTube cerró la sesión");
                     self.set_status(text, None, true);
                 }
+                YouTubeEvent::TitleSaved(title) => self.youtube_title_saved(&title),
+                YouTubeEvent::TitleWaiting => self.youtube_title_waits(),
+                YouTubeEvent::TitleError(why) => self.youtube_title_failed(&why),
                 YouTubeEvent::AuthReady { channel_title, channel_id, access_token, refresh_token } => {
                     self.change_youtube(|y| {
                         y.channel_title.clone_from(&channel_title);
                         y.channel_id.clone_from(&channel_id);
+                        y.can_set_title = true;
                         y.access_token.clone_from(&access_token);
                         if !refresh_token.is_empty() {
                             y.refresh_token.clone_from(&refresh_token);
@@ -2841,6 +2876,7 @@ impl App {
 
     fn disconnect_youtube(&mut self) {
         self.cancel_youtube();
+        self.youtube_title = Default::default();
         self.youtube_worker = None;
         self.youtube_state.connected = false;
         self.change_youtube(crate::youtube::YouTubeConfig::sign_out);
@@ -3228,7 +3264,7 @@ impl App {
         let radius = 6.0 * k;
         painter.rect_filled(rect, radius, Color32::BLACK);
         let say = |text: &str| {
-            painter.text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(16.0 * k), TEXT_SECONDARY);
+            painter.text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(16.0 * k), colors().text_secondary);
         };
         if !self.config.preview && !self.picking_region && self.selected.is_some() {
             if response.clicked() {
@@ -3337,7 +3373,7 @@ impl App {
             ui.add(egui::Label::new(bold(question).size(19.0 * k)).wrap());
             if let Some(why) = &why {
                 ui.add_space(8.0 * k);
-                ui.add(egui::Label::new(RichText::new(why).size(15.0 * k).color(TEXT_SECONDARY)).wrap());
+                ui.add(egui::Label::new(RichText::new(why).size(15.0 * k).color(colors().text_secondary)).wrap());
             }
             ui.add_space(16.0 * k);
             ui.horizontal(|ui| {
@@ -3392,24 +3428,24 @@ impl App {
                 match &self.updating {
                     Updating::Failed(e) => {
                         ui.add_space(6.0);
-                        ui.label(RichText::new(e).color(RED));
+                        ui.label(RichText::new(e).color(colors().red));
                     }
                     Updating::WaitingForIdle(_) if busy => {
                         ui.add_space(6.0);
                         ui.label(
-                            RichText::new(tr!("Terminá la grabación y la repetición primero.", "Stop the recording and the replay buffer first.")).color(RED),
+                            RichText::new(tr!("Terminá la grabación y la repetición primero.", "Stop the recording and the replay buffer first.")).color(colors().red),
                         );
                     }
                     Updating::WaitingForIdle(_) => {
                         ui.add_space(6.0);
                         ui.label(
                             RichText::new(tr!("La actualización ya se descargó y está lista para instalar.", "The update is downloaded and ready to install."))
-                                .color(TEXT_SECONDARY),
+                                .color(colors().text_secondary),
                         );
                     }
                     _ if installer.is_some() => {
                         ui.add_space(6.0);
-                        ui.label(RichText::new(tr!("Mirilla se cierra, se actualiza y se vuelve a abrir.", "Mirilla closes, updates and opens again.")).color(TEXT_SECONDARY));
+                        ui.label(RichText::new(tr!("Mirilla se cierra, se actualiza y se vuelve a abrir.", "Mirilla closes, updates and opens again.")).color(colors().text_secondary));
                     }
                     _ => {}
                 }
@@ -3496,6 +3532,7 @@ impl eframe::App for App {
         self.poll_twitch();
         self.send_title(ctx);
         self.poll_youtube();
+        self.start_youtube_title(ctx);
         self.poll_control(ctx);
         self.audio_upkeep();
         self.save_changed_settings();
@@ -3799,7 +3836,7 @@ fn outline_region(painter: &egui::Painter, canvas: Rect, inner: Rect) {
             painter.rect_filled(part, 0.0, shade);
         }
     }
-    painter.rect_stroke(inner, 0.0, Stroke::new(1.5, ACCENT), egui::StrokeKind::Inside);
+    painter.rect_stroke(inner, 0.0, Stroke::new(1.5, colors().accent), egui::StrokeKind::Inside);
 }
 
 /// How often an idle preview captures: a little more often than it shows pictures (up to
@@ -4033,6 +4070,7 @@ mod tests {
             youtube_state: crate::youtube::YouTubeState::default(),
             youtube_worker: None,
             youtube_sign_in: None,
+            youtube_title: Default::default(),
             control: None,
             adaptive: None,
             last_stream_drops: 0,

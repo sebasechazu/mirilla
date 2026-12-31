@@ -354,7 +354,7 @@ impl App {
                 picked = Some(Add::System);
             }
             if !room {
-                ui.label(RichText::new(tr!("No entran más programas", "No room for more programs")).color(TEXT_SECONDARY));
+                ui.label(RichText::new(tr!("No entran más programas", "No room for more programs")).color(colors().text_secondary));
                 return picked;
             }
             if game.is_some() || !c.mic || !c.system_audio {
@@ -393,7 +393,7 @@ impl App {
         let is_current = |exe: &str| current.is_some_and(|current| current.eq_ignore_ascii_case(exe));
         let apps: Vec<_> = self.audio_apps.iter().filter(|app| is_current(&app.exe) || !taken(&app.exe)).collect();
         if apps.is_empty() {
-            ui.label(RichText::new(tr!("No hay otro programa abierto", "No other program is open")).color(TEXT_SECONDARY));
+            ui.label(RichText::new(tr!("No hay otro programa abierto", "No other program is open")).color(colors().text_secondary));
         }
         let listed = egui::ScrollArea::vertical().max_height(300.0 * scale(ui)).show(ui, |ui| {
             let mut listed = None;
@@ -494,7 +494,7 @@ impl App {
         let dt = self.meter_last.elapsed().as_secs_f32().clamp(0.0, 0.1);
         self.meter_last = Instant::now();
         self.meters.resize(rows.len(), ChannelMeter::default());
-        egui::Frame::new().fill(LIST_BG).stroke(Stroke::new(1.0, LIST_BORDER)).corner_radius(whole(10.0 * k)).inner_margin(egui::Margin::same(0)).show(ui, |ui| {
+        egui::Frame::new().fill(colors().list_bg).stroke(Stroke::new(1.0, colors().list_border)).corner_radius(whole(10.0 * k)).inner_margin(egui::Margin::same(0)).show(ui, |ui| {
             ui.set_min_size(vec2(ui.available_width(), list_h));
             ui.set_max_height(list_h);
             egui::ScrollArea::vertical().id_salt("audio list").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
@@ -550,19 +550,19 @@ impl App {
 
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), LIST_ROW * k), Sense::click());
         if selected {
-            ui.painter().rect_filled(rect, 0.0, LIST_SELECTED);
-            ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(3.0 * k, rect.height())), 0.0, ACCENT);
+            ui.painter().rect_filled(rect, 0.0, colors().list_selected);
+            ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(3.0 * k, rect.height())), 0.0, colors().accent);
         } else if response.hovered() {
-            ui.painter().rect_filled(rect, 0.0, LIST_HOVER);
+            ui.painter().rect_filled(rect, 0.0, colors().list_hover);
         }
         if divider {
-            ui.painter().hline(rect.x_range(), rect.bottom().round() - 0.5, Stroke::new(1.0, LIST_DIVIDER));
+            ui.painter().hline(rect.x_range(), rect.bottom().round() - 0.5, Stroke::new(1.0, colors().list_divider));
         }
         paint_focus(ui, &response, 4.0 * k);
         let alpha = if live.is_some() { 1.0 } else { 0.52 };
         let center = rect.center().y;
-        paint_icon(ui.painter(), Self::channel_icon(&row.id), pos2(rect.left() + 18.0 * k, center), 0.72 * k, if selected { ACCENT } else { TEXT_SECONDARY }.gamma_multiply(alpha));
-        let color = if error.is_some() { RED } else { TEXT.gamma_multiply(alpha) };
+        paint_icon(ui.painter(), Self::channel_icon(&row.id), pos2(rect.left() + 18.0 * k, center), 0.72 * k, if selected { colors().accent } else { colors().text_secondary }.gamma_multiply(alpha));
+        let color = if error.is_some() { if selected { colors().error_ink } else { colors().red } } else { colors().text.gamma_multiply(alpha) };
         let font = if selected { bold_font(15.0 * k) } else { FontId::proportional(15.0 * k) };
         let name = line(ui.painter(), &label, font, color, 78.0 * k);
         ui.painter().galley(pos2(rect.left() + 34.0 * k, center - name.size().y / 2.0), name, color);
@@ -644,26 +644,26 @@ impl App {
         let mut notes = Vec::new();
         for row in rows {
             if let Some(e) = self.channel_input(&row.id).and_then(|input| input.shared.error()) {
-                notes.push((format!("{}: {e}", self.channel_label(&row.id)), RED));
+                notes.push((format!("{}: {e}", self.channel_label(&row.id)), colors().red));
             }
         }
         if matches!(&self.rec, RecState::Active { mixer: Some(mixer), .. } if mixer.limiting()) {
-            notes.push((tr!("El sonido está al límite: bajá algún volumen.", "The sound is at its limit: lower a volume.").to_owned(), RED));
+            notes.push((tr!("El sonido está al límite: bajá algún volumen.", "The sound is at its limit: lower a volume.").to_owned(), colors().red));
         }
         if let Some(e) = self.monitor.as_ref().and_then(Monitor::error) {
-            notes.push((tr!("No te podés escuchar: {}", "Audio monitoring: {}", e), RED));
+            notes.push((tr!("No te podés escuchar: {}", "Audio monitoring: {}", e), colors().red));
         }
         if self.config.mic && self.telemetry.mic_warning {
-            notes.push((tr!("Estás hablando con el micrófono silenciado.", "You are talking with the microphone muted.").to_owned(), ACCENT));
+            notes.push((tr!("Estás hablando con el micrófono silenciado.", "You are talking with the microphone muted.").to_owned(), colors().warn));
         }
         let vod = self.vod_note();
         if self.apps_doubled() && vod.is_none() {
             notes.push((
                 tr!("Con dos programas aparte, uno se oye también en «Sistema». Quitá «Sistema» si no lo necesitás.", "With two programs apart, one is also heard in 'System'. Remove 'System' if you do not need it.").to_owned(),
-                ACCENT,
+                colors().warn,
             ));
         }
-        notes.extend(vod.map(|note| (note, ACCENT)));
+        notes.extend(vod.map(|note| (note, colors().warn)));
         if self.echo_risk() {
             notes.push((
                 tr!(
@@ -671,7 +671,7 @@ impl App {
                     "You are monitoring on the output being recorded: it may echo. Choose another in Settings › Audio."
                 )
                 .to_owned(),
-                ACCENT,
+                colors().warn,
             ));
         }
         notes
@@ -802,7 +802,7 @@ impl App {
                     }
                 }
             }
-            ui.add(egui::Label::new(RichText::new(origin).small().color(TEXT_SECONDARY)).truncate());
+            ui.add(egui::Label::new(RichText::new(origin).small().color(colors().text_secondary)).truncate());
             // Al cambiar de programa, el canal ya es otro.
             let Some(id) = self.audio_window.clone() else { return };
             self.vod_choice(ui, &id);
@@ -928,7 +928,7 @@ fn game_text() -> &'static str {
 /// Los números de un filtro prendido, debajo de una raya.
 fn numbers(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     let y = ui.cursor().min.y.round() + 0.5;
-    ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, RAISED));
+    ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, colors().raised));
     add(ui);
 }
 
@@ -1064,6 +1064,9 @@ mod tests {
         assert!(!config.add_app_audio("ninth.exe".into()));
         assert!(!config.add_app_audio("APP0.EXE".into()));
         assert_eq!(config.app_audios.len(), MAX_APP_AUDIO);
-        assert!(config.app_audios.iter().all(|a| *a == AppAudioConfig { exe: a.exe.clone(), ..AppAudioConfig::default() }));
+        // Lo único que no es de fábrica: «Bajar cuando hablo», prendido.
+        let mut added = AppAudioConfig::default();
+        added.channel.filters.ducking.enabled = true;
+        assert!(config.app_audios.iter().all(|a| *a == AppAudioConfig { exe: a.exe.clone(), ..added.clone() }));
     }
 }

@@ -358,7 +358,7 @@ impl StreamService {
 
     pub fn default_server(self) -> Option<&'static str> {
         match self {
-            Self::Twitch => Some("rtmp://live.twitch.tv/app"),
+            Self::Twitch => Some("rtmps://live.twitch.tv/app"),
             Self::YouTubeRtmps => Some("rtmps://a.rtmps.youtube.com/live2"),
             Self::YouTubeRtmp => Some("rtmp://a.rtmp.youtube.com/live2"),
         }
@@ -668,6 +668,7 @@ impl StreamConfig {
     /// Hand-edited settings brought within range: the delay, and extra targets few enough, with
     /// ids unique and not the main one's.
     fn within_range(&mut self) {
+        self.encrypt_twitch();
         self.delay_secs = self.delay_secs.clamp(*DELAY_RANGE.start(), *DELAY_RANGE.end());
         self.extra_targets.truncate(MAX_EXTRA_TARGETS);
         let mut seen = Vec::new();
@@ -679,6 +680,21 @@ impl StreamConfig {
                 seen.push(fresh);
             } else {
                 seen.push(id);
+            }
+        }
+    }
+
+    /// Quien tiene guardada la dirección de Twitch que venía de fábrica, sin cifrar, pasa a la
+    /// cifrada. Una dirección puesta a mano queda como está.
+    fn encrypt_twitch(&mut self) {
+        let servers = std::iter::once(&mut self.server)
+            .chain(self.profiles.values_mut().map(|p| &mut p.server))
+            .chain(self.extra_targets.iter_mut().map(|t| &mut t.server));
+        for server in servers {
+            if server.trim().trim_end_matches('/') == "rtmp://live.twitch.tv/app"
+                && let Some(encrypted) = StreamService::Twitch.default_server()
+            {
+                *server = encrypted.to_owned();
             }
         }
     }
@@ -892,9 +908,36 @@ pub struct WindowPlace {
     pub maximized: bool,
 }
 
+/// Los colores de la ventana de Mirilla. Los de cada uno están en `app::theme`, en este orden.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum ColorTheme {
+    #[default]
+    Bolita,
+    Arcade,
+    Portable,
+    Sunset,
+    LightConsole,
+}
+
+impl ColorTheme {
+    pub const ALL: [Self; 5] = [Self::Bolita, Self::Arcade, Self::Portable, Self::Sunset, Self::LightConsole];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Bolita => "Bolita",
+            Self::Arcade => "Arcade",
+            Self::Portable => tr!("Portátil", "Handheld"),
+            Self::Sunset => tr!("Atardecer", "Sunset"),
+            Self::LightConsole => tr!("Consola clara", "Light console"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    /// Los colores elegidos en Ajustes.
+    pub theme: ColorTheme,
     /// `None` follows the Windows display language.
     pub language: Option<Language>,
     /// Minimizing hides the window; the tray icon brings it back.
@@ -923,6 +966,11 @@ pub struct Config {
     pub output_dir: PathBuf,
     pub fps: u32,
     pub resolution: Resolution,
+    /// «1440p a 60 fps, solo para grabar», elegida en la pantalla grande: el vivo sale con
+    /// `stream_quality`. Cuenta mientras la resolución y los fps sigan siendo esos.
+    pub record_only_2k: bool,
+    /// La última calidad con la que se transmitió.
+    pub stream_quality: Option<(Resolution, u32)>,
     /// The codec of recordings and the replay buffer (a stream is always H.264).
     pub video_codec: VideoCodec,
     /// Which encoder makes the video.
@@ -1040,6 +1088,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            theme: ColorTheme::default(),
             language: None,
             minimize_to_tray: false,
             notifications: false,
@@ -1055,6 +1104,8 @@ impl Default for Config {
             output_dir: dirs::video_dir().or_else(dirs::home_dir).unwrap_or_else(|| PathBuf::from(".")),
             fps: 60,
             resolution: Resolution::Native,
+            record_only_2k: false,
+            stream_quality: None,
             video_codec: VideoCodec::H264,
             video_encoder: EncoderPreference::Auto,
             gpu_adapter: None,
@@ -1138,8 +1189,19 @@ fn portable(exe: &Path) -> Option<PathBuf> {
 
 impl Config {
     pub fn load() -> Self {
-        let Some(path) = path() else { return Self::default() };
+        let Some(path) = path() else { return Self::first_run() };
         Self::load_from(path)
+    }
+
+    /// Una instalación nueva: lo de fábrica que no debe aparecerle a quien actualiza.
+    pub fn first_run() -> Self {
+        let mut config = Self::default();
+        config.system_channel.filters.ducking.enabled = true;
+        // Las cinco escenas hechas, parada en la de juego.
+        let mut ids = crate::scene::IdSource::after(&config.scenes);
+        config.scenes = crate::scene::Preset::BUILT_IN.map(|preset| Scene::preset(preset, None, None, &mut ids)).into();
+        config.active_scene = 1;
+        config
     }
 
     /// Writes the settings to `target`, for a backup or another copy of Mirilla (as the
@@ -1214,6 +1276,7 @@ impl Config {
                 let _ = fs::rename(path, path.with_extension("json.bad"));
                 Self::default()
             }
+            None if load_error.is_none() => Self::first_run(),
             None => Self::default(),
         };
         config.load_error = load_error;
@@ -1273,6 +1336,8 @@ impl Config {
             return false;
         }
         let mut app = AppAudioConfig::new(exe);
+        // Prendido de fábrica en lo que se agrega; los audios ya guardados quedan como están.
+        app.channel.filters.ducking.enabled = true;
         if self.multi_track_audio {
             app.channel.tracks = TrackMask(TrackMask::APPLICATIONS);
         }
@@ -1296,6 +1361,32 @@ impl Config {
         for app in &mut self.app_audios {
             app.channel.tracks = TrackMask(TrackMask::APPLICATIONS);
         }
+    }
+
+    /// La calidad que solo sirve para grabar en 2K.
+    pub const RECORDING_2K: (Resolution, u32) = (Resolution::P1440, 60);
+
+    pub fn records_2k_only(&self) -> bool {
+        self.record_only_2k && (self.resolution, self.fps) == Self::RECORDING_2K
+    }
+
+    /// La resolución y los fps con los que arranca una sesión: los elegidos o, al transmitir con
+    /// la calidad de solo grabar, los de la última transmisión.
+    pub fn session_quality(&self, for_stream: bool) -> (Resolution, u32) {
+        if for_stream && self.records_2k_only() {
+            self.stream_quality.unwrap_or((Resolution::P1080, 60))
+        } else {
+            (self.resolution, self.fps)
+        }
+    }
+
+    /// Elige grabar en 2K, recordando con qué calidad se venía transmitiendo.
+    pub fn choose_2k_recording(&mut self) {
+        if !self.records_2k_only() {
+            self.stream_quality = self.stream_quality.or(Some((self.resolution, self.fps)));
+        }
+        (self.resolution, self.fps) = Self::RECORDING_2K;
+        self.record_only_2k = true;
     }
 
     /// Whether some enabled channel is heard on the monitor.
@@ -1355,6 +1446,7 @@ impl Config {
         self.stream.within_range();
         self.fps = self.fps.clamp(1, 240);
         self.resolution = self.resolution.clamped();
+        self.stream_quality = self.stream_quality.map(|(resolution, fps)| (resolution.clamped(), fps.clamp(1, 240)));
         self.split_mode = self.split_mode.clamped();
         if self.filename_template.chars().count() > 200 {
             self.filename_template = self.filename_template.chars().take(200).collect();
@@ -2000,7 +2092,7 @@ mod tests {
     fn with_keys() -> Config {
         let mut config = Config::default();
         config.stream.service = StreamService::Twitch;
-        config.stream.server = "rtmp://live.twitch.tv/app".into();
+        config.stream.server = "rtmps://live.twitch.tv/app".into();
         config.stream.key = "live_123_secret".into();
         config.stream.profiles.insert("youtube_rtmps".into(), SavedStreamTarget { server: "rtmps://a.rtmps.youtube.com/live2".into(), key: "yt-key-456".into() });
         config
@@ -2017,7 +2109,7 @@ mod tests {
         assert_eq!(loaded.stream.key, "live_123_secret");
         assert_eq!(loaded.stream.profiles["youtube_rtmps"].key, "yt-key-456");
         assert!(!loaded.secrets_lost && !loaded.secrets_in_plain_text);
-        assert!(text.contains("rtmp://live.twitch.tv/app"), "servers stay readable");
+        assert!(text.contains("rtmps://live.twitch.tv/app"), "servers stay readable");
         if cfg!(windows) {
             assert!(!text.contains("live_123_secret") && !text.contains("yt-key-456"), "{text}");
             assert_eq!(text.matches("\"dpapi:").count(), 2, "{text}");
@@ -2079,7 +2171,7 @@ mod tests {
         assert!(!text.contains("live_123_secret") && !text.contains("yt-key-456") && !text.contains("dpapi:"), "{text}");
         assert_eq!(exported.stream.key, "");
         assert_eq!(exported.stream.profiles["youtube_rtmps"].key, "");
-        assert_eq!(exported.stream.server, "rtmp://live.twitch.tv/app", "the server is exported");
+        assert_eq!(exported.stream.server, "rtmps://live.twitch.tv/app", "the server is exported");
         assert_eq!(exported.stream.profiles["youtube_rtmps"].server, "rtmps://a.rtmps.youtube.com/live2");
         assert_eq!(config.stream.key, "live_123_secret", "the copy in use keeps its key");
         assert_eq!(own.stream.key, "live_123_secret");
@@ -2319,6 +2411,27 @@ mod tests {
     }
 
     #[test]
+    fn recording_in_2k_leaves_the_stream_at_its_last_quality() {
+        let mut c = Config { resolution: Resolution::P720, fps: 30, ..Config::default() };
+        c.choose_2k_recording();
+        assert_eq!(c.session_quality(false), Config::RECORDING_2K);
+        assert_eq!(c.session_quality(true), (Resolution::P720, 30));
+        // Elegida otra calidad, el vivo sale como siempre.
+        c.resolution = Resolution::P1080;
+        assert_eq!(c.session_quality(true), (Resolution::P1080, 60));
+    }
+
+    #[test]
+    fn ducking_comes_on_for_new_audios_and_only_new_installs_get_it_on_the_system() {
+        let mut saved = Config::default();
+        assert!(!saved.system_channel.filters.ducking.enabled, "updating keeps what there was");
+        assert!(saved.add_app_audio("game.exe".into()));
+        assert!(saved.app_audios[0].channel.filters.ducking.enabled);
+        let new = Config::first_run();
+        assert!(new.system_channel.filters.ducking.enabled && !new.mic_channel.filters.ducking.enabled);
+    }
+
+    #[test]
     fn multi_track_starts_from_the_usual_layout_and_keeps_a_custom_one() {
         let mut c = Config::default();
         c.add_app_audio("game.exe".into());
@@ -2392,10 +2505,17 @@ mod tests {
     }
 
     #[test]
+    fn the_saved_twitch_address_of_before_is_encrypted_and_a_typed_one_stays() {
+        let c = Config::parse(r#"{"stream": {"server": "rtmp://live.twitch.tv/app/", "extra_targets": [{"id": 1, "server": "rtmp://mi.servidor/app"}]}}"#).unwrap().within_range();
+        assert_eq!(c.stream.server, "rtmps://live.twitch.tv/app");
+        assert_eq!(c.stream.extra_targets[0].server, "rtmp://mi.servidor/app");
+    }
+
+    #[test]
     fn stream_service_switch_keeps_per_service_credentials() {
         let mut s = StreamConfig::default();
         s.switch_service(StreamService::Twitch);
-        assert_eq!(s.server, "rtmp://live.twitch.tv/app");
+        assert_eq!(s.server, "rtmps://live.twitch.tv/app");
         assert_eq!(s.key, "");
         s.key = "live_twitch_123".into();
 
@@ -2406,7 +2526,7 @@ mod tests {
 
         // Switching back restores Twitch key without losing YouTube key.
         s.switch_service(StreamService::Twitch);
-        assert_eq!(s.server, "rtmp://live.twitch.tv/app");
+        assert_eq!(s.server, "rtmps://live.twitch.tv/app");
         assert_eq!(s.key, "live_twitch_123");
 
         let json = serde_json::to_string(&s).unwrap();
