@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/mirilla-icono.svg" width="112" alt="Ícono de Mirilla: un ojo con la pupila roja">
+  <img src="assets/icon.png" width="112" alt="Bolita, la mascota de Mirilla: un robotito pixelado con cabeza de cámara">
 </p>
 
 <h1 align="center">Mirilla</h1>
@@ -107,9 +107,9 @@ Andan con el juego adelante y se cambian en **Ajustes › Atajos**.
 2. Entrá con tu cuenta, fijate que el código sea el que muestra Mirilla y aceptá.
 3. En Ajustes queda «Conectado como» y tu usuario. Los mensajes y las alertas aparecen cuando transmitís a Twitch.
 
-**YouTube (solo lectura):**
+**YouTube (el chat y el título):**
 1. En **Ajustes › Transmisión › Avanzado**, pegá tu **ID propio de YouTube** (cliente OAuth de escritorio de Google Cloud; y el secreto si tu proyecto lo exige).
-2. En **Ajustes › Transmisión › Chat de YouTube**, tocá **Conectar** y aceptá el permiso de solo lectura en el navegador.
+2. En **Ajustes › Transmisión › Chat de YouTube**, tocá **Conectar** y aceptá el permiso en el navegador. Sirve para leer el chat y cambiar el título de la transmisión; Mirilla no escribe en el chat.
 
 El chat es solo para leer y unifica los mensajes de ambas plataformas en la ventanita y en la fuente «Chat en pantalla».
 

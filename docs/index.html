@@ -5,24 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mirilla — Grabá y transmití tus juegos con un solo monitor</title>
 <meta name="description" content="Grabador de pantalla y transmisor en vivo para Windows, pensado para un solo monitor. Los controles y el chat en una ventanita flotante que ves vos y tu público no.">
-<meta name="theme-color" content="#0f3b40">
-<link rel="icon" type="image/svg+xml" href="images/mirilla-icono.svg">
+<meta name="theme-color" content="#211650">
+<link rel="icon" type="image/png" href="images/bolita-apagada.png">
 <style>
+@font-face { font-family: "Jersey 15"; src: url(fuentes/jersey-15.woff2) format("woff2"); font-display: swap; }
+h1, h2 { font-family: "Jersey 15", "Segoe UI", system-ui, sans-serif; font-weight: 400 !important; letter-spacing: 0 !important; }
 :root {
-  --void: #092326;
-  --base: #0c2f33;
-  --surface: #0f3b40;
-  --raised: #15494f;
-  --overlay: #1c565d;
-  --hairline: #266269;
-  --hairline-strong: #357a82;
-  --text: #f4f8f5;
-  --secondary: #b8cccc;
-  --faint: #7e9c9e;
-  --accent: #ffd35c;
-  --accent-bright: #ffde7d;
-  --red: #e5484d;
-  --red-hover: #ef5a5f;
+  --void: #0d0726;
+  --base: #140d33;
+  --surface: #211650;
+  --raised: #33246f;
+  --overlay: #49378f;
+  --hairline: #49378f;
+  --hairline-strong: #7d63c8;
+  --text: #f4ffff;
+  --secondary: #c3b2ee;
+  --faint: #9a87c8;
+  --accent: #7be3f8;
+  --accent-bright: #c0f7ff;
+  --red: #d9142f;
+  --red-hover: #e82b45;
   --green: #43b581;
   color-scheme: dark;
 }
@@ -53,7 +55,7 @@ header.site-header {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: rgba(9, 35, 38, 0.9);
+  background: rgba(13, 7, 38, 0.9);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--hairline);
 }
@@ -98,7 +100,7 @@ header.site-header {
 
 /* Hero */
 .hero {
-  background: radial-gradient(900px 420px at 50% -80px, rgba(28, 86, 93, 0.55), transparent 70%), var(--void);
+  background: radial-gradient(900px 420px at 50% -80px, rgba(85, 49, 166, 0.55), transparent 70%), var(--void);
   padding: 64px 0 56px;
   border-bottom: 1px solid var(--hairline);
 }
@@ -124,7 +126,7 @@ header.site-header {
   height: 8px;
   border-radius: 50%;
   background: var(--red);
-  box-shadow: 0 0 8px rgba(229, 72, 77, 0.8);
+  box-shadow: 0 0 8px rgba(217, 20, 47, 0.8);
 }
 .hero h1 {
   margin: 0 0 16px;
@@ -167,7 +169,7 @@ header.site-header {
 .btn-primary:hover { background: var(--red-hover); }
 .btn-accent {
   background: var(--accent);
-  color: #13221c;
+  color: #0d0726;
 }
 .btn-accent:hover { background: var(--accent-bright); }
 .btn-ghost {
@@ -280,8 +282,8 @@ section.band.alt { background: var(--base); }
   font-size: 12px;
   font-weight: 600;
   color: var(--accent);
-  background: rgba(255, 211, 92, 0.1);
-  border: 1px solid rgba(255, 211, 92, 0.25);
+  background: rgba(123, 227, 248, 0.1);
+  border: 1px solid rgba(123, 227, 248, 0.25);
   border-radius: 6px;
   padding: 2px 8px;
   margin-bottom: 10px;
@@ -361,7 +363,7 @@ footer {
 <header class="site-header">
   <div class="wrap nav">
     <a class="brand" href="#">
-      <img src="images/mirilla-icono.svg" alt="">
+      <img src="images/bolita-apagada.png" alt="" style="image-rendering:pixelated">
       <span>Mirilla</span>
     </a>
     <nav class="nav-links" aria-label="Navegación principal">
@@ -459,7 +461,7 @@ footer {
             Transmití a Twitch y YouTube (incluso en simultáneo) y leé los dos chats juntos, sin
             fuentes de navegador. En Twitch se conecta
             <a href="https://github.com/sebasechazu/mirilla#el-chat-de-twitch-y-youtube">con un botón y un código</a>
-            y trae alertas de seguidores, subs, bits y raids, y cambiás el título y la categoría sin salir de Mirilla; el de YouTube pide un ID propio de Google.
+            y trae alertas de seguidores, subs, bits y raids, y cambiás el título y la categoría sin salir de Mirilla (el título, también en YouTube); el de YouTube pide un ID propio de Google.
           </p>
         </article>
         <article class="feature">

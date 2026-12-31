@@ -137,7 +137,7 @@ impl Stage {
 
     fn picture(&self, output: egui::FullOutput, size: Vec2, ppp: f32) -> Picture {
         let pixels = [(size.x * ppp).round() as usize, (size.y * ppp).round() as usize];
-        let mut picture = Picture::new(pixels, FIELD);
+        let mut picture = Picture::new(pixels, colors().back);
         for shape in self.ctx.tessellate(output.shapes, ppp) {
             let Primitive::Mesh(mesh) = &shape.primitive else { continue };
             let Some(texture) = self.textures.get(&mesh.texture_id) else { continue };
@@ -210,7 +210,7 @@ fn example(ctx: &egui::Context) -> App {
 fn game() -> egui::ColorImage {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/images/veloren-hunt-for-treasures.jpg");
     let (w, h) = (1280, 720);
-    let Ok(picture) = image::open(path) else { return egui::ColorImage::filled([w, h], LIT) };
+    let Ok(picture) = image::open(path) else { return egui::ColorImage::filled([w, h], colors().lit) };
     let picture = picture.resize_exact(w as u32, h as u32, image::imageops::FilterType::Triangle).to_rgb8();
     let mut out = egui::ColorImage::from_rgb([w, h], &picture);
     // Donde la pone `example`: un cuarto del ancho, abajo a la derecha.
@@ -223,7 +223,7 @@ fn game() -> egui::ColorImage {
             let (dx, dy) = (x as f32 - 160.0, y as f32 - 100.0);
             let head = (dx / 44.0).powi(2) + (dy / 53.0).powi(2) < 1.0;
             let body = (dx / 112.0).powi(2) + ((y as f32 - 240.0) / 80.0).powi(2) < 1.0;
-            out.pixels_mut()[(top + y) * w + left + x] = if head || body { CARD } else { LIT };
+            out.pixels_mut()[(top + y) * w + left + x] = if head || body { colors().card } else { colors().lit };
         }
     }
     out

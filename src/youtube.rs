@@ -1,5 +1,6 @@
-//! YouTube Live read-only chat over the official YouTube Data API v3 using OAuth 2.0 for
-//! installed desktop apps (loopback redirect + PKCE S256, scope `youtube.readonly`).
+//! YouTube Live chat and title over the official YouTube Data API v3 using OAuth 2.0 for
+//! installed desktop apps (loopback redirect + PKCE S256, scope `youtube.force-ssl`, the one
+//! that lets the title of a broadcast be changed). Mirilla writes nothing else.
 //!
 //! No client secret is embedded in the binary: users configure their own Google OAuth Desktop
 //! Client ID in Settings › Stream › Advanced (and optional Client Secret if required by their
@@ -24,7 +25,11 @@ pub const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 pub const CHANNELS_URL: &str = "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true";
 pub const BROADCASTS_URL: &str = "https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet&broadcastStatus=active&broadcastType=all";
 pub const LIVE_CHAT_URL: &str = "https://www.googleapis.com/youtube/v3/liveChatMessages";
-pub const SCOPE: &str = "https://www.googleapis.com/auth/youtube.readonly";
+pub const UPCOMING_URL: &str = "https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet&broadcastStatus=upcoming&broadcastType=all";
+const UPDATE_URL: &str = "https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet";
+pub const SCOPE: &str = "https://www.googleapis.com/auth/youtube.force-ssl";
+/// The longest title YouTube takes, in characters.
+pub const MAX_TITLE: usize = 100;
 
 /// Default polling interval when YouTube does not send `pollingIntervalMillis` (quota-friendly).
 const DEFAULT_POLL_MS: u64 = 10_000;
@@ -51,6 +56,9 @@ pub struct YouTubeConfig {
     pub access_token: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub refresh_token: String,
+    /// Connected with the permission that changes the title (accounts connected before have
+    /// only the one that reads).
+    pub can_set_title: bool,
 }
 
 impl YouTubeConfig {
@@ -63,6 +71,7 @@ impl YouTubeConfig {
         self.channel_id.clear();
         self.access_token.clear();
         self.refresh_token.clear();
+        self.can_set_title = false;
     }
 }
 
@@ -87,6 +96,11 @@ pub enum YouTubeEvent {
     SignedOut,
     AuthReady { channel_title: String, channel_id: String, access_token: String, refresh_token: String },
     AuthError(String),
+    /// The broadcast has this title now.
+    TitleSaved(String),
+    /// There is no broadcast to name yet.
+    TitleWaiting,
+    TitleError(String),
 }
 
 /// In-memory YouTube connection state used by the UI.
@@ -155,6 +169,21 @@ impl YouTubeWorker {
         Self { rx, stop }
     }
 
+    /// Changes the title of the broadcast that is live, or of the only one scheduled.
+    pub fn set_title(config: YouTubeConfig, title: String, wake: Option<eframe::egui::Context>) -> Self {
+        let (tx, rx) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let link = Link { tx, stop: stop.clone(), wake };
+        let _ = thread::Builder::new().name("youtube-title".into()).spawn(move || {
+            link.send(match change_title(config, &title, &link) {
+                Ok(true) => YouTubeEvent::TitleSaved(title),
+                Ok(false) => YouTubeEvent::TitleWaiting,
+                Err(e) => YouTubeEvent::TitleError(e),
+            });
+        });
+        Self { rx, stop }
+    }
+
     /// Starts polling YouTube Live Chat for the active broadcast.
     pub fn start_chat(config: YouTubeConfig, wake: Option<eframe::egui::Context>) -> Self {
         let (tx, rx) = mpsc::channel();
@@ -210,13 +239,13 @@ fn run_sign_in(client_id: &str, client_secret: &str, link: &Link) -> Result<(), 
                 let request = String::from_utf8_lossy(&buf[..n]);
                 match parse_callback(&request, &state) {
                     Ok(code) => {
-                        let html = "<!doctype html><meta charset=utf-8><body style='font-family:sans-serif;background:#0f3b40;color:#f4f8f5;padding:32px'><h2>Listo</h2><p>Podés cerrar esta pestaña y volver a Mirilla.</p></body>";
+                        let html = "<!doctype html><meta charset=utf-8><body style='font-family:sans-serif;background:#140d33;color:#f4ffff;padding:32px'><h2>Listo</h2><p>Podés cerrar esta pestaña y volver a Mirilla.</p></body>";
                         let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}", html.len());
                         let _ = stream.write_all(resp.as_bytes());
                         break code;
                     }
                     Err(err) => {
-                        let html = "<!doctype html><meta charset=utf-8><body style='font-family:sans-serif;background:#0f3b40;color:#f4f8f5;padding:32px'><h2>No se pudo conectar</h2><p>Podés cerrar esta pestaña y volver a Mirilla.</p></body>";
+                        let html = "<!doctype html><meta charset=utf-8><body style='font-family:sans-serif;background:#140d33;color:#f4ffff;padding:32px'><h2>No se pudo conectar</h2><p>Podés cerrar esta pestaña y volver a Mirilla.</p></body>";
                         let resp = format!("HTTP/1.1 400 Bad Request\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}", html.len());
                         let _ = stream.write_all(resp.as_bytes());
                         return Err(err);
@@ -379,6 +408,71 @@ fn run_chat(mut config: YouTubeConfig, link: &Link) {
             }
         }
     }
+}
+
+/// Whether there was a broadcast to name. A 401 renews the access token once.
+fn change_title(mut config: YouTubeConfig, title: &str, link: &Link) -> Result<bool, String> {
+    let call = |config: &mut YouTubeConfig, url: &str, method: &str, body: Option<&str>| -> Result<String, String> {
+        let mut renewed = false;
+        loop {
+            let bearer = format!("Bearer {}", config.access_token);
+            let (code, text) = crate::platform::sys::http_request_json(url, method, &[("Authorization", &bearer)], body)?;
+            match code {
+                200 => return Ok(text),
+                401 if !renewed => {
+                    let (access, refresh, _) = refresh_access_token(config).map_err(|e| match e {
+                        TokenError::Revoked => tr!("conectá tu cuenta de nuevo", "connect your account again").to_owned(),
+                        TokenError::Transient(e) => e,
+                    })?;
+                    config.access_token = access;
+                    if !refresh.is_empty() {
+                        config.refresh_token = refresh;
+                    }
+                    link.send(YouTubeEvent::Renewed { access_token: config.access_token.clone(), refresh_token: config.refresh_token.clone() });
+                    renewed = true;
+                }
+                _ => return Err(api_error(code, &text)),
+            }
+        }
+    };
+    let mut target = parse_broadcasts(&call(&mut config, BROADCASTS_URL, "GET", None)?).into_iter().next();
+    if target.is_none() {
+        // Con más de una programada no se sabe cuál: se espera a que alguna esté en vivo.
+        let upcoming = parse_broadcasts(&call(&mut config, UPCOMING_URL, "GET", None)?);
+        target = <[Broadcast; 1]>::try_from(upcoming).ok().map(|[only]| only);
+    }
+    let Some(broadcast) = target else { return Ok(false) };
+    call(&mut config, UPDATE_URL, "PUT", Some(&title_update(&broadcast, title)))?;
+    Ok(true)
+}
+
+struct Broadcast {
+    id: String,
+    scheduled_start: String,
+}
+
+fn parse_broadcasts(body: &str) -> Vec<Broadcast> {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(body) else { return Vec::new() };
+    let items = val.get("items").and_then(|v| v.as_array()).into_iter().flatten();
+    items
+        .filter_map(|item| {
+            Some(Broadcast {
+                id: item.get("id")?.as_str()?.to_owned(),
+                scheduled_start: item.get("snippet")?.get("scheduledStartTime")?.as_str()?.to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// What `liveBroadcasts.update` is sent: the start time is required, and what is left out
+/// (description, end time) stays as it was.
+fn title_update(broadcast: &Broadcast, title: &str) -> String {
+    serde_json::json!({ "id": broadcast.id, "snippet": { "title": title, "scheduledStartTime": broadcast.scheduled_start } }).to_string()
+}
+
+fn api_error(code: u16, body: &str) -> String {
+    let said = serde_json::from_str::<serde_json::Value>(body).ok().and_then(|v| v.get("error")?.get("message")?.as_str().map(str::to_owned));
+    said.map_or_else(|| format!("HTTP {code}"), |said| format!("HTTP {code}: {said}"))
 }
 
 enum TokenError {
@@ -633,6 +727,16 @@ fn percent_decode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_title_goes_with_the_start_time_youtube_asks_for() {
+        let body = r#"{"items": [{"id": "abc", "snippet": {"title": "viejo", "scheduledStartTime": "2026-12-30T20:00:00Z"}}, {"id": "sin fecha", "snippet": {}}]}"#;
+        let found = parse_broadcasts(body);
+        assert_eq!(found.len(), 1);
+        let sent: serde_json::Value = serde_json::from_str(&title_update(&found[0], "nuevo")).unwrap();
+        assert_eq!(sent, serde_json::json!({ "id": "abc", "snippet": { "title": "nuevo", "scheduledStartTime": "2026-12-30T20:00:00Z" } }));
+        assert_eq!(api_error(403, r#"{"error": {"message": "quota"}}"#), "HTTP 403: quota");
+    }
 
     #[test]
     fn sha256_and_pkce_match_rfc_7636_vector() {

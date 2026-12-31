@@ -467,7 +467,7 @@ impl Draw<'_> {
 
     fn card(&self, rect: Rect) {
         let edge = rect.shrink(self.k);
-        self.ui.painter().rect(edge, 16.0 * self.k, CARD, Stroke::new(2.0 * self.k, ACCENT), StrokeKind::Middle);
+        self.ui.painter().rect(edge, 16.0 * self.k, colors().card, Stroke::new(2.0 * self.k, colors().frame), StrokeKind::Middle);
     }
 }
 
@@ -477,7 +477,7 @@ pub(super) fn draw_overlay(ui: &mut egui::Ui, state: &mut OverlayState, view: &B
     let mut action = None;
     let k = state.unit / ppp;
     let points = |r: Rect| Rect::from_min_max(pos2(r.min.x / ppp, r.min.y / ppp), pos2(r.max.x / ppp, r.max.y / ppp));
-    egui::CentralPanel::default().frame(egui::Frame::new().fill(CARD)).show(ui, |ui| {
+    egui::CentralPanel::default().frame(egui::Frame::new().fill(colors().card)).show(ui, |ui| {
         // Se arrastra desde cualquier parte; hasta moverla un poco, cuenta como un toque.
         let whole = ui.interact(ui.max_rect(), egui::Id::unique("mirilla overlay drag"), Sense::drag());
         if whole.drag_started() {
@@ -510,9 +510,9 @@ fn draw_toast(ui: &egui::Ui, state: &mut OverlayState, rect: Rect, k: f32) {
     let d = Draw { ui, at: rect.min, k };
     let response = d.touch("chat toast", rect, &text);
     let edge = rect.shrink(k);
-    let fill = if response.hovered() { RAISED } else { CARD };
-    ui.painter().rect(edge, 12.0 * k, fill, Stroke::new(1.5 * k, ACCENT), StrokeKind::Middle);
-    d.text((14.0, TOAST_HEIGHT / 2.0), Align2::LEFT_CENTER, &text, FontId::proportional(14.0), TEXT, TOAST_WIDTH - 28.0);
+    let fill = if response.hovered() { colors().raised } else { colors().card };
+    ui.painter().rect(edge, 12.0 * k, fill, Stroke::new(1.5 * k, colors().frame), StrokeKind::Middle);
+    d.text((14.0, TOAST_HEIGHT / 2.0), Align2::LEFT_CENTER, &text, FontId::proportional(14.0), colors().text, TOAST_WIDTH - 28.0);
     if response.clicked() {
         state.toggle_chat(true);
     }
@@ -533,19 +533,19 @@ fn draw_strip(ui: &egui::Ui, state: &mut OverlayState, view: &BarView<'_>, rect:
     // Lo abierto queda encendido, con una raya del lado para el que se abre.
     let lit = |x: f32, width: f32, open: bool, hovered: bool| {
         if open || hovered {
-            d.fill(d.rect(x + 4.0, 4.0, width - 8.0, 36.0), 12.0, if open { LIT } else { RAISED });
+            d.fill(d.rect(x + 4.0, 4.0, width - 8.0, 36.0), 12.0, if open { colors().lit } else { colors().raised });
         }
         if open {
-            d.fill(d.rect(x + 16.0, if down { 36.0 } else { 5.0 }, width - 32.0, 3.0), 1.5, ACCENT);
+            d.fill(d.rect(x + 16.0, if down { 36.0 } else { 5.0 }, width - 32.0, 3.0), 1.5, colors().accent);
         }
     };
     lit(0.0, zone, state.controls_open, left.hovered());
 
     let resting = !view.streaming && view.paused;
-    ui.painter().circle_filled(d.p(20.0, 22.0), 7.0 * k, if resting { TEXT_SECONDARY } else { LIVE });
-    d.text((36.0, 22.0), Align2::LEFT_CENTER, &clock(view.elapsed_secs), bold_font(20.0), TEXT, 104.0);
+    ui.painter().circle_filled(d.p(20.0, 22.0), 7.0 * k, if resting { colors().text_secondary } else { LIVE });
+    d.text((36.0, 22.0), Align2::LEFT_CENTER, &clock(view.elapsed_secs), bold_font(20.0), colors().text, 104.0);
     for (i, icon) in view.signs.icons().enumerate() {
-        paint_icon(ui.painter(), icon, d.p(138.0 + 14.0 + SIGN * i as f32, 22.0), k, ACCENT);
+        paint_icon(ui.painter(), icon, d.p(138.0 + 14.0 + SIGN * i as f32, 22.0), k, colors().accent);
     }
     if view.signs != Signs::default() {
         left.on_hover_text(view.signs.summary());
@@ -553,13 +553,13 @@ fn draw_strip(ui: &egui::Ui, state: &mut OverlayState, view: &BarView<'_>, rect:
 
     let Some(right) = right else { return };
     lit(zone, CHAT_ZONE, state.chat_open, right.hovered());
-    ui.painter().vline(d.p(zone, 0.0).x, d.p(0.0, 11.0).y..=d.p(0.0, 33.0).y, Stroke::new(2.0 * k, BORDER));
+    ui.painter().vline(d.p(zone, 0.0).x, d.p(0.0, 11.0).y..=d.p(0.0, 33.0).y, Stroke::new(2.0 * k, colors().border));
     let bell = d.p(zone + if state.unread_chat > 0 { 24.0 } else { 45.0 }, 21.0);
-    paint_bell(ui.painter(), bell, k, ACCENT, swing(ui, state));
+    paint_bell(ui.painter(), bell, k, colors().accent, swing(ui, state));
     if state.unread_chat > 0 {
-        d.fill(d.rect(zone + 42.0, 10.0, 38.0, 24.0), 12.0, ACCENT);
+        d.fill(d.rect(zone + 42.0, 10.0, 38.0, 24.0), 12.0, colors().accent);
         let count = if state.unread_chat > 99 { "99+".to_owned() } else { state.unread_chat.to_string() };
-        d.text((zone + 61.0, 22.0), Align2::CENTER_CENTER, &count, bold_font(16.0), INK, 38.0);
+        d.text((zone + 61.0, 22.0), Align2::CENTER_CENTER, &count, bold_font(16.0), colors().ink, 38.0);
     }
 }
 
@@ -589,26 +589,26 @@ fn draw_controls(ui: &egui::Ui, state: &mut OverlayState, view: &BarView<'_>, re
     }
 
     let (dot, text) = if !view.recording {
-        (BORDER, tr!("Sin grabar", "Not recording").to_owned())
+        (colors().border, tr!("Sin grabar", "Not recording").to_owned())
     } else if view.paused {
-        (BORDER, tr!("En pausa", "Paused").to_owned())
+        (colors().border, tr!("En pausa", "Paused").to_owned())
     } else {
         (LIVE, format!("REC {}", clock(view.recorded_secs)))
     };
     ui.painter().circle_filled(base.p(31.0, 121.0), 6.0 * k, dot);
-    let rec = base.text((44.0, 120.5), Align2::LEFT_CENTER, &text, bold_font(16.0), TEXT, 150.0);
+    let rec = base.text((44.0, 120.5), Align2::LEFT_CENTER, &text, bold_font(16.0), colors().text, 150.0);
     let room = (base.p(396.0, 0.0).x - rec.right()) / k - 10.0;
-    base.text((396.0, 120.5), Align2::RIGHT_CENTER, &view.figures, FontId::proportional(15.0), TEXT_SECONDARY, room);
+    base.text((396.0, 120.5), Align2::RIGHT_CENTER, &view.figures, FontId::proportional(15.0), colors().text_secondary, room);
 
     if let Some(text) = &notice {
-        ui.painter().hline(base.p(24.0, 0.0).x..=base.p(396.0, 0.0).x, base.p(0.0, 142.0).y, Stroke::new(2.0 * k, RAISED));
-        base.text((24.0, 162.0), Align2::LEFT_CENTER, text, FontId::proportional(16.0), ACCENT, 336.0);
+        ui.painter().hline(base.p(24.0, 0.0).x..=base.p(396.0, 0.0).x, base.p(0.0, 142.0).y, Stroke::new(2.0 * k, colors().raised));
+        base.text((24.0, 162.0), Align2::LEFT_CENTER, text, FontId::proportional(16.0), colors().accent, 336.0);
         base.touch("notice", base.rect(24.0, 143.0, 336.0, 38.0), text).on_hover_text(text);
         let close = base.touch("close notice", base.rect(364.0, 143.0, 44.0, 38.0), tr!("Cerrar el aviso", "Close the notice"));
         if close.hovered() {
-            base.fill(close.rect, 10.0, RAISED);
+            base.fill(close.rect, 10.0, colors().raised);
         }
-        paint_icon(ui.painter(), Icon::Close, close.rect.center(), k, TEXT);
+        paint_icon(ui.painter(), Icon::Close, close.rect.center(), k, colors().text);
         if close.clicked() {
             state.closed_notice = Some(text.clone());
         }
@@ -640,10 +640,10 @@ fn buttons(d: &Draw<'_>, state: &mut OverlayState, view: &BarView<'_>, action: &
         let on = !matches!(icon, Icon::Pause | Icon::Play) || view.recording;
         let button = d.touch(name, place, name);
         let lit = on && (button.hovered() || (icon == Icon::Scenes && state.scenes_open));
-        d.fill(place, 10.0, if lit { LIT } else { RAISED });
-        let color = if on { TEXT } else { RAISED.lerp_to_gamma(TEXT, 0.35) };
+        d.fill(place, 10.0, if lit { colors().lit } else { colors().raised });
+        let color = if on { colors().text } else { colors().raised.lerp_to_gamma(colors().text, 0.35) };
         paint_icon(d.ui.painter(), icon, d.p(x, 44.0), d.k, color);
-        d.text((x, 82.5), Align2::CENTER_CENTER, name, FontId::proportional(13.0), if on { TEXT } else { color }, width);
+        d.text((x, 82.5), Align2::CENTER_CENTER, name, FontId::proportional(13.0), if on { colors().text } else { color }, width);
         if !button.clicked() || !on {
             continue;
         }
@@ -664,17 +664,17 @@ fn buttons(d: &Draw<'_>, state: &mut OverlayState, view: &BarView<'_>, action: &
 
 /// La pregunta de antes de terminar, en el lugar de los botones.
 fn ask_to_end(d: &Draw<'_>, state: &mut OverlayState, action: &mut Option<OverlayAction>) {
-    d.text((PANEL / 2.0, 34.0), Align2::CENTER_CENTER, tr!("¿Terminar la transmisión?", "End the stream?"), bold_font(19.0), TEXT, 380.0);
+    d.text((PANEL / 2.0, 34.0), Align2::CENTER_CENTER, tr!("¿Terminar la transmisión?", "End the stream?"), bold_font(19.0), colors().text, 380.0);
     for (x, name, end) in [(14.0, tr!("Cancelar", "Cancel"), false), (215.0, tr!("Terminar", "End"), true)] {
         let place = d.rect(x, 58.0, 191.0, 44.0);
         let button = d.touch(name, place, name);
         if end {
             d.fill(place, 12.0, if button.hovered() { LIVE.gamma_multiply(0.85) } else { LIVE });
         } else {
-            let fill = if button.hovered() { RAISED } else { Color32::TRANSPARENT };
-            d.ui.painter().rect(place, 12.0 * d.k, fill, Stroke::new(d.k, BORDER), StrokeKind::Inside);
+            let fill = if button.hovered() { colors().raised } else { Color32::TRANSPARENT };
+            d.ui.painter().rect(place, 12.0 * d.k, fill, Stroke::new(d.k, colors().border), StrokeKind::Inside);
         }
-        d.text((x + 95.5, 80.0), Align2::CENTER_CENTER, name, bold_font(16.0), TEXT, 180.0);
+        d.text((x + 95.5, 80.0), Align2::CENTER_CENTER, name, bold_font(16.0), if end { Color32::WHITE } else { colors().text }, 180.0);
         if button.clicked() {
             state.asking_to_end = false;
             if end {
@@ -691,8 +691,8 @@ fn scene_list(d: &Draw<'_>, state: &mut OverlayState, view: &BarView<'_>, action
         let on = cell == Some(view.active_scene);
         let place = d.rect(x, y, 193.0, 46.0);
         let button = d.touch(&format!("scene {i}"), place, name);
-        d.fill(place, 10.0, if on { ACCENT } else if button.hovered() { LIT } else { RAISED });
-        let (font, color) = if on { (bold_font(17.0), INK) } else { (FontId::proportional(17.0), TEXT) };
+        d.fill(place, 10.0, if on { colors().accent } else if button.hovered() { colors().lit } else { colors().raised });
+        let (font, color) = if on { (bold_font(17.0), colors().ink) } else { (FontId::proportional(17.0), colors().text) };
         d.text((x + 96.5, y + 23.0), Align2::CENTER_CENTER, name, font, color, 177.0);
         if !button.clicked() {
             continue;
@@ -713,10 +713,10 @@ fn draw_chat(ui: &mut egui::Ui, view: &BarView<'_>, rect: Rect, k: f32, action: 
     let mut top = 14.0;
     if let Some(alert) = view.current_alert {
         let (title, body) = alert.title_and_body();
-        d.fill(d.rect(14.0, top, PANEL - 28.0, 52.0), 10.0, RAISED);
+        d.fill(d.rect(14.0, top, PANEL - 28.0, 52.0), 10.0, colors().raised);
         paint_heart(ui.painter(), d.p(40.0, top + 26.0), 1.5 * k, LIVE);
-        d.text((64.0, top + 16.0), Align2::LEFT_CENTER, title, FontId::proportional(14.0), TEXT_SECONDARY, 330.0);
-        d.text((64.0, top + 35.0), Align2::LEFT_CENTER, &body, bold_font(17.0), TEXT, 330.0);
+        d.text((64.0, top + 16.0), Align2::LEFT_CENTER, title, FontId::proportional(14.0), colors().text_secondary, 330.0);
+        d.text((64.0, top + 35.0), Align2::LEFT_CENTER, &body, bold_font(17.0), colors().text, 330.0);
         top += ALERT_HEIGHT;
     }
     let room = Rect::from_min_max(d.p(24.0, top), rect.max - vec2(24.0, 6.0) * k);
@@ -725,22 +725,22 @@ fn draw_chat(ui: &mut egui::Ui, view: &BarView<'_>, rect: Rect, k: f32, action: 
         let roomy = room.height() > 100.0 * k;
         if roomy {
             let at = room.center() - vec2(0.0, 32.0 * k);
-            ui.painter().text(at, Align2::CENTER_CENTER, view.chat_hint, FontId::proportional(17.0 * k), TEXT_SECONDARY);
+            ui.painter().text(at, Align2::CENTER_CENTER, view.chat_hint, FontId::proportional(17.0 * k), colors().text_secondary);
         }
         let name = tr!("Conectar el chat de Twitch", "Connect the Twitch chat");
         let place = Rect::from_center_size(room.center() + vec2(0.0, if roomy { 14.0 * k } else { 0.0 }), vec2(264.0, 44.0) * k);
         let button = d.touch("connect chat", place, name);
-        d.fill(place, 12.0, if button.hovered() { ACCENT.gamma_multiply(0.88) } else { ACCENT });
-        ui.painter().text(place.center(), Align2::CENTER_CENTER, name, bold_font(16.0 * k), INK);
+        d.fill(place, 12.0, if button.hovered() { colors().accent.gamma_multiply(0.88) } else { colors().accent });
+        ui.painter().text(place.center(), Align2::CENTER_CENTER, name, bold_font(16.0 * k), colors().ink);
         if button.clicked() {
             *action = Some(OverlayAction::ConnectChat);
         }
         return;
     }
     if view.chat_messages.is_empty() {
-        ui.painter().text(room.center(), Align2::CENTER_CENTER, tr!("Todavía no hay mensajes", "No messages yet"), FontId::proportional(17.0 * k), TEXT_SECONDARY);
+        ui.painter().text(room.center(), Align2::CENTER_CENTER, tr!("Todavía no hay mensajes", "No messages yet"), FontId::proportional(17.0 * k), colors().text_secondary);
         if room.height() > 70.0 * k {
-            ui.painter().text(room.center() + vec2(0.0, 26.0 * k), Align2::CENTER_CENTER, view.chat_hint, FontId::proportional(14.0 * k), TEXT_FAINT);
+            ui.painter().text(room.center() + vec2(0.0, 26.0 * k), Align2::CENTER_CENTER, view.chat_hint, FontId::proportional(14.0 * k), colors().text_faint);
         }
         return;
     }
@@ -757,13 +757,13 @@ fn draw_chat(ui: &mut egui::Ui, view: &BarView<'_>, rect: Rect, k: f32, action: 
                 let (row, _) = ui.allocate_exact_size(vec2(room.width(), 22.0 * k), Sense::hover());
                 let d = Draw { ui, at: row.min, k };
                 let color = match message.platform {
-                    crate::twitch::ChatPlatform::Twitch => TWITCH,
-                    crate::twitch::ChatPlatform::YouTube => YOUTUBE,
+                    crate::twitch::ChatPlatform::Twitch => colors().twitch,
+                    crate::twitch::ChatPlatform::YouTube => colors().youtube,
                 };
                 d.text((0.0, 11.0), Align2::LEFT_CENTER, &message.user, bold_font(16.0), color, 372.0);
                 ui.add(
                     egui::Label::new(
-                        RichText::new(&message.text).size(18.0 * k).color(TEXT).line_height(Some(26.0 * k)).extra_letter_spacing(0.4 * k),
+                        RichText::new(&message.text).size(18.0 * k).color(colors().text).line_height(Some(26.0 * k)).extra_letter_spacing(0.4 * k),
                     )
                     .wrap()
                     .selectable(false),

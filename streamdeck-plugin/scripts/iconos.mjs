@@ -5,27 +5,32 @@
 //   node scripts/iconos.mjs
 //
 // Medidas y colores de cada tipo: https://docs.elgato.com/streamdeck/sdk/references/manifest/
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Resvg } from "@resvg/resvg-js";
 
 const imgs = join(dirname(fileURLToPath(import.meta.url)), "../com.sebasechazu.mirilla.sdPlugin/imgs");
 
-// Los colores de DESIGN.md.
-const field = "#0f3b40";
-const card = "#0b2226";
-const faint = "#4f7d7f";
-const text = "#f4f8f5";
-const ink = "#1b2a22";
-const accent = "#ffd35c";
-const live = "#e5484d";
+// Los colores del tema Bolita (DESIGN.md).
+const field = "#211650";
+const card = "#140d33";
+const faint = "#7d63c8";
+const text = "#f4ffff";
+const ink = "#0d0726";
+const accent = "#7be3f8";
+const live = "#d9142f";
 
 // Cada dibujo ocupa un cuadro de 24 × 24. `c` es el color, y `lleno`, si va relleno.
 const dibujos = {
-  ojo: (c, lleno) =>
-    `<path d="M1.8 12Q12 1.6 22.2 12Q12 22.4 1.8 12Z" fill="none" stroke="${c}" stroke-width="2.2" stroke-linejoin="round"/>` +
-    (lleno ? `<circle cx="12" cy="12" r="3.9" fill="${c}"/>` : `<circle cx="12" cy="12" r="2.9" fill="none" stroke="${c}" stroke-width="1.8"/>`),
+  punto: (c, lleno) =>
+    lleno
+      ? `<circle cx="12" cy="12" r="8" fill="${c}"/>`
+      : `<circle cx="12" cy="12" r="8.9" fill="none" stroke="${c}" stroke-width="2.2"/><circle cx="12" cy="12" r="4" fill="${c}"/>`,
+  // La cara de Bolita, de un solo color.
+  bolita: (c) =>
+    `<rect x="7" y="2" width="10" height="4" rx="2" fill="${c}"/><circle cx="12" cy="13" r="7.9" fill="none" stroke="${c}" stroke-width="2.2"/>` +
+    [9, 13.6].map((x) => `<rect x="${x}" y="10.5" width="1.6" height="3.5" fill="${c}"/>`).join(""),
   antena: (c, lleno) =>
     `<g fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round">` +
     `<path d="M8.1 15.9a5.5 5.5 0 0 1 0-7.8M15.9 8.1a5.5 5.5 0 0 1 0 7.8M4.6 19.4a10.4 10.4 0 0 1 0-14.8M19.4 4.6a10.4 10.4 0 0 1 0 14.8"/></g>` +
@@ -81,26 +86,23 @@ const dosTamanos = (nombre, dibujo, lado) => {
 
 rmSync(imgs, { recursive: true, force: true });
 
-// El ícono de Mirilla (docs/images/mirilla-icono.svg), en las preferencias de Stream Deck.
+// Bolita (assets/icon.png), en las preferencias de Stream Deck.
+const cara = readFileSync(new URL("../../assets/icon.png", import.meta.url)).toString("base64");
 dosTamanos(
   "plugin",
-  svg(
-    256,
-    `<rect width="256" height="256" rx="56" fill="${field}"/><path d="M28 128Q128 26 228 128Q128 230 28 128Z" fill="none" stroke="${accent}" stroke-width="20" stroke-linejoin="round"/>` +
-      `<circle cx="128" cy="128" r="34" fill="${live}"/><circle cx="140" cy="116" r="9" fill="${text}"/>`,
-  ),
+  svg(256, `<rect width="256" height="256" rx="56" fill="${field}"/><image x="16" y="16" width="224" height="224" image-rendering="optimizeSpeed" href="data:image/png;base64,${cara}"/>`),
   256,
 );
 
 // En la lista de acciones van en blanco y sin fondo.
-dosTamanos("category", svg(24, dibujos.ojo("#ffffff", true)), 28);
+dosTamanos("category", svg(24, dibujos.bolita("#ffffff")), 28);
 
 // Cada acción lleva el nombre con el que termina su UUID:
 //   record.png      el de la lista
 //   record-0, -1    los dos estados: cambian la forma y el fondo, no solo el color
 //   record-off      sin conexión; lo pone el plugin (`setImage`), en un solo tamaño, el grande
 const acciones = {
-  record: ["ojo", live, text],
+  record: ["punto", live, text],
   pause: ["pausa", accent, ink],
   stream: ["antena", live, text],
   mic: ["mic", accent, ink],

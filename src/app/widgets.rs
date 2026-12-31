@@ -23,12 +23,12 @@ pub(super) fn icon_button_sized(ui: &mut egui::Ui, icon: Icon, framed: bool, ena
     let rect = crisp(rect);
     let on = enabled && ui.is_enabled();
     if on && (response.hovered() || response.is_pointer_button_down_on()) {
-        ui.painter().rect_filled(rect, 12.0 * k, RAISED);
+        ui.painter().rect_filled(rect, 12.0 * k, colors().raised);
     }
     if framed {
-        ui.painter().rect_stroke(rect, 12.0 * k, Stroke::new(1.0, BORDER), StrokeKind::Inside);
+        ui.painter().rect_stroke(rect, 12.0 * k, Stroke::new(1.0, colors().border), StrokeKind::Inside);
     }
-    let color = if on { TEXT } else { CARD.lerp_to_gamma(TEXT, 0.35) };
+    let color = if on { colors().text } else { colors().card.lerp_to_gamma(colors().text, 0.35) };
     paint_icon(ui.painter(), icon, rect.center(), k, color);
     paint_focus(ui, &response, 12.0 * k);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, tip));
@@ -47,12 +47,12 @@ pub(super) fn pill_button(ui: &mut egui::Ui, text: &str, on: bool, size: egui::V
 pub(super) fn paint_pill(ui: &egui::Ui, rect: Rect, response: &egui::Response, text: &str, on: bool) {
     let k = scale(ui);
     let radius = rect.height() / 2.0;
-    let (font, color) = if on { (bold_font(16.0 * k), INK) } else { (egui::FontId::proportional(16.0 * k), TEXT) };
+    let (font, color) = if on { (bold_font(16.0 * k), colors().ink) } else { (egui::FontId::proportional(16.0 * k), colors().text) };
     if on {
-        ui.painter().rect_filled(rect, radius, ACCENT);
+        ui.painter().rect_filled(rect, radius, colors().accent);
     } else {
-        let fill = if response.hovered() { RAISED } else { Color32::TRANSPARENT };
-        ui.painter().rect(rect, radius, fill, Stroke::new(1.0, BORDER), StrokeKind::Inside);
+        let fill = if response.hovered() { colors().raised } else { Color32::TRANSPARENT };
+        ui.painter().rect(rect, radius, fill, Stroke::new(1.0, colors().border), StrokeKind::Inside);
     }
     paint_focus(ui, response, radius);
     let galley = line(ui.painter(), text, font, color, rect.width() - 24.0 * k);
@@ -112,9 +112,9 @@ pub(super) fn tool_window(ctx: &egui::Context, id: &str, title: &str, width: f32
             ui.set_width(width);
             let (bar, _) = ui.allocate_exact_size(vec2(width, 58.0 * k), Sense::hover());
             let close = Rect::from_center_size(pos2(bar.right() - 32.0 * k, bar.center().y), egui::Vec2::splat(44.0 * k));
-            let name = line(ui.painter(), title, bold_font(20.0 * k), TEXT, width - 84.0 * k);
-            ui.painter().galley(pos2(bar.left() + 18.0 * k, bar.center().y - name.size().y / 2.0), name, TEXT);
-            ui.painter().hline(bar.x_range(), bar.bottom().round() - 0.5, Stroke::new(1.0, LINE));
+            let name = line(ui.painter(), title, title_font(20.0 * k), colors().title, width - 84.0 * k);
+            ui.painter().galley(pos2(bar.left() + 18.0 * k, bar.center().y - name.size().y / 2.0), name, colors().title);
+            ui.painter().hline(bar.x_range(), bar.bottom().round() - 0.5, Stroke::new(1.0, colors().line));
             open = !ui.scope_builder(egui::UiBuilder::new().max_rect(close), |ui| icon_button(ui, Icon::Close, false, true, tr!("Cerrar", "Close")).clicked()).inner;
             egui::ScrollArea::vertical().max_height(ctx.content_rect().height() * 0.78).show(ui, |ui| {
                 egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 10)).show(ui, |ui| {
@@ -134,7 +134,7 @@ pub(super) fn check(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Respo
     let font = egui::TextStyle::Body.resolve(ui.style());
     let room = (ui.available_width() - 30.0 * k).max(0.0);
     // Un texto que no entra sigue en otra línea en lugar de cortarse.
-    let galley = ui.painter().layout(text.to_owned(), font, TEXT, if text_width(ui, text, egui::TextStyle::Body.resolve(ui.style())) > room { room } else { f32::INFINITY });
+    let galley = ui.painter().layout(text.to_owned(), font, colors().text, if text_width(ui, text, egui::TextStyle::Body.resolve(ui.style())) > room { room } else { f32::INFINITY });
     let gap = if text.is_empty() { 0.0 } else { 8.0 * k };
     // En el renglón de una lista, no más alto que él.
     let height = if text.is_empty() { (44.0 * k).min(ui.max_rect().height()) } else { (44.0 * k).max(galley.size().y) };
@@ -147,13 +147,13 @@ pub(super) fn check(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Respo
     let square = crisp(Rect::from_min_size(pos2(rect.left(), rect.center().y - side / 2.0), vec2(side, side)));
     let lit = enabled && response.hovered();
     if *on {
-        ui.painter().rect_filled(square, 3.0 * k, if lit { ACCENT.gamma_multiply(0.9) } else { ACCENT });
+        ui.painter().rect_filled(square, 3.0 * k, if lit { colors().accent.gamma_multiply(0.9) } else { colors().accent });
         let p = |x: f32, y: f32| square.min + vec2(x, y) * (side / 22.0);
-        ui.painter().add(Shape::line(vec![p(4.5, 11.5), p(9.0, 16.0), p(17.5, 6.0)], Stroke::new(3.0 * k, INK)));
+        ui.painter().add(Shape::line(vec![p(4.5, 11.5), p(9.0, 16.0), p(17.5, 6.0)], Stroke::new(3.0 * k, colors().ink)));
     } else {
-        ui.painter().rect(square, 3.0 * k, RAIL, Stroke::new(1.0, if lit { ACCENT } else { RAIL_BORDER }), StrokeKind::Inside);
+        ui.painter().rect(square, 3.0 * k, colors().rail, Stroke::new(1.0, if lit { colors().accent } else { colors().rail_border }), StrokeKind::Inside);
     }
-    ui.painter().galley(pos2(square.right() + gap, rect.center().y - galley.size().y / 2.0), galley, TEXT);
+    ui.painter().galley(pos2(square.right() + gap, rect.center().y - galley.size().y / 2.0), galley, colors().text);
     paint_focus(ui, &response, 4.0 * k);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, *on, text));
     response
@@ -167,9 +167,9 @@ pub(super) fn field_look<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -
     ui.scope(|ui| {
         let corner = egui::CornerRadius::same(whole(10.0 * scale(ui)));
         let w = &mut ui.visuals_mut().widgets;
-        for (w, stroke) in [(&mut w.inactive, BORDER), (&mut w.hovered, TEXT_SECONDARY), (&mut w.active, ACCENT), (&mut w.open, ACCENT)] {
-            w.bg_fill = FIELD;
-            w.weak_bg_fill = FIELD;
+        for (w, stroke) in [(&mut w.inactive, colors().border), (&mut w.hovered, colors().text_secondary), (&mut w.active, colors().accent), (&mut w.open, colors().accent)] {
+            w.bg_fill = colors().field;
+            w.weak_bg_fill = colors().field;
             w.bg_stroke = Stroke::new(1.0, stroke);
             w.corner_radius = corner;
         }
@@ -198,7 +198,7 @@ pub(super) fn select_sized<R>(ui: &mut egui::Ui, id: &str, size: egui::Vec2, sho
                 let c = rect.center();
                 let s = rect.width() * 0.42;
                 let points = vec![c + vec2(-s, -s * 0.5), c + vec2(0.0, s * 0.5), c + vec2(s, -s * 0.5)];
-                ui.painter().add(Shape::line(points, Stroke::new((rect.width() * 0.16).max(1.5), TEXT)));
+                ui.painter().add(Shape::line(points, Stroke::new((rect.width() * 0.16).max(1.5), colors().text)));
             })
             .show_ui(ui, |ui| {
                 menu_look(ui, k * 0.86);
@@ -252,8 +252,8 @@ fn paint_rail(ui: &egui::Ui, rect: Rect, x: f32, muted: bool, lit: bool) {
     let painter = ui.painter();
     let rail = crisp(Rect::from_center_size(rect.center(), vec2(rect.width(), 8.0 * k)));
     let radius = rail.height() / 2.0;
-    let color = if muted || !ui.is_enabled() { TEXT_FAINT } else { ACCENT };
-    painter.rect(rail, radius, RAIL, Stroke::new(1.0, RAIL_BORDER), StrokeKind::Inside);
+    let color = if muted || !ui.is_enabled() { colors().text_faint } else { colors().accent };
+    painter.rect(rail, radius, colors().rail, Stroke::new(1.0, colors().rail_border), StrokeKind::Inside);
     painter.rect_filled(Rect::from_min_max(rail.min, pos2(x.max(rail.left() + radius * 2.0), rail.max.y)), radius, color);
     let c = pos2(x, rail.center().y);
     if lit {
@@ -336,7 +336,7 @@ fn drag_slider(ui: &mut egui::Ui, value: &mut f32, how: &Track, muted: bool, wid
         // La marca asoma arriba y abajo del riel; la manija la tapa.
         if let Some(home) = how.home {
             let y = rect.center().y;
-            ui.painter().vline(handle_x(home), y - radius..=y + radius, Stroke::new(1.0, BORDER));
+            ui.painter().vline(handle_x(home), y - radius..=y + radius, Stroke::new(1.0, colors().border));
         }
         paint_rail(ui, rect, x, muted, grab.is_some() || on_handle || response.has_focus());
     }
@@ -352,10 +352,10 @@ pub(super) fn meter(ui: &egui::Ui, rect: Rect, db: [f32; 2], muted: bool) {
     }
     let x_of = |db: f32| rect.left() + rect.width() * ((db + 60.0) / 60.0).clamp(0.0, 1.0);
     let radius = rect.height() / 2.0;
-    for (from, to, color) in [(-60.0, -20.0, GREEN), (-20.0, -9.0, ACCENT), (-9.0, 0.0, LIVE)] {
+    for (from, to, color) in [(-60.0, -20.0, colors().green), (-20.0, -9.0, colors().warn), (-9.0, 0.0, LIVE)] {
         if level > from {
             let part = Rect::from_x_y_ranges(x_of(from)..=x_of(level.min(to)), rect.y_range());
-            ui.painter().rect_filled(part, radius, if muted { TEXT_FAINT } else { color });
+            ui.painter().rect_filled(part, radius, if muted { colors().text_faint } else { color });
         }
     }
 }

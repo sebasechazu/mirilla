@@ -1,6 +1,7 @@
-//! Turns the app icon, `assets/icon.png`, into what the executable and the window need.
+//! Turns the app icon, `assets/icon.png` (Bolita with the red light off), and the one with the
+//! light on, `assets/icon-live.png`, into what the executable, the window and the tray need.
 //!
-//! The one source picture is written as a multi-size .ico (for Explorer and the taskbar), as raw
+//! The source picture is written as a multi-size .ico (for Explorer and the taskbar), as raw
 //! RGBA at 64 px (for the window icon) and 32 px (for the tray), and as a 256 px PNG (for the
 //! Linux desktop entry), so there is a single source of truth. Each size is an area (box) average
 //! of the source, in premultiplied alpha, which keeps the small sizes sharp and free of dark
@@ -12,6 +13,7 @@ use std::io::BufReader;
 use std::path::PathBuf;
 
 const SOURCE: &str = "assets/icon.png";
+const LIVE_SOURCE: &str = "assets/icon-live.png";
 
 /// A square-or-not straight-alpha RGBA picture.
 struct Image {
@@ -155,10 +157,14 @@ fn bmp_entry(size: u32, rgba: &[u8]) -> Vec<u8> {
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed={SOURCE}");
+    println!("cargo:rerun-if-changed={LIVE_SOURCE}");
     let image = load(SOURCE);
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
     fs::write(out.join("icon64.rgba"), render(&image, 64)).unwrap();
     fs::write(out.join("icon32.rgba"), render(&image, 32)).unwrap();
+    let live = load(LIVE_SOURCE);
+    fs::write(out.join("icon64-live.rgba"), render(&live, 64)).unwrap();
+    fs::write(out.join("icon32-live.rgba"), render(&live, 32)).unwrap();
     let ico_path = out.join("icon.ico");
     fs::write(&ico_path, ico(&image, &[16, 24, 32, 48, 64, 256])).unwrap();
     let png = fs::File::create(out.join("icon256.png")).unwrap();

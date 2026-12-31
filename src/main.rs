@@ -3,6 +3,7 @@
 mod i18n;
 
 mod app;
+mod art;
 mod audio;
 mod camera;
 mod capture;
@@ -31,8 +32,11 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 const ICON_RGBA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/icon64.rgba"));
+/// The same with the red light on, for while recording or streaming.
+const LIVE_ICON_RGBA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/icon64-live.rgba"));
 /// The icon at 32 px for the tray: an exact double of the 16 px the taskbar shows at 100 %.
 const TRAY_ICON_RGBA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/icon32.rgba"));
+const LIVE_TRAY_ICON_RGBA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/icon32-live.rgba"));
 
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().collect();
