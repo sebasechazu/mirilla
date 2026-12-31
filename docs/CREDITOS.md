@@ -10,10 +10,9 @@ Veloren, de los colaboradores de Veloren.
 `images/mirilla-pantalla-grande.png` e `images/mirilla-ventanita.png`, las imágenes del README y del sitio, incluyen esa
 misma imagen, así que también quedan bajo GPL-3.0.
 
-La primera la dibuja el programa (la prueba `captura_del_titulo_y_la_categoria` la guarda como `portada.png`) y la segunda
-es una captura de la [maqueta](https://sebasechazu.github.io/mirilla/maqueta.html). Las dos son del 26/12/2026 y tienen
-datos de ejemplo: no son de una transmisión real. Los mensajes y los números son inventados, y la cámara es un dibujo. Veloren no tiene relación con
-Mirilla.
+Las dos son capturas de la [maqueta](https://sebasechazu.github.io/mirilla/maqueta.html), del 30/12/2026, y tienen datos de
+ejemplo: no son de una transmisión real. Los mensajes y los números son inventados, y la cámara es un dibujo. Veloren no
+tiene relación con Mirilla.
 
 La licencia MIT del resto del repositorio no se aplica a esas tres imágenes.
 

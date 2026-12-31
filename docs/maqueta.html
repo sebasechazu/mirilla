@@ -1601,7 +1601,7 @@ footer{padding:12px 16px;text-align:center;font-size:13px;line-height:20px}foote
     fija.addEventListener("change", e => { f.trabada = e.target.checked; dibujarSalida(); abrirFuente(); });
     const acomodar = (texto, hacer) => { const b = nuevo("button", { type: "button", textContent: texto }); b.addEventListener("click", hacer); return b; };
     const [, , ancho, alto] = TIPOS[f.tipo], hoja = [renglon("p-nombre", "Nombre", nombre), ve, fija, numero2("p-opacidad", "Opacidad", "%", 100, 0, 100)];
-    if (!trabada(f)) hoja.push(renglon("p-llenar", "Acomodar", Object.assign(acomodar("Llenar la pantalla", () => { f.t = tope(f); ubicar((1920 - ancho * f.t) / 2, (1080 - alto * f.t) / 2); }), { id: "p-llenar" }), acomodar("Centrar", () => ubicar((1920 - ancho * f.t) / 2, (1080 - alto * f.t) / 2))));
+    if (!trabada(f)) hoja.push(renglon("p-lugar", "Acomodar", Object.assign(acomodar("Volver a su lugar", () => { const camara = f.tipo === "camara"; f.t = camara ? 1.2 : ancho === 1920 ? tope(f) : 1; ubicar(camara ? 1920 : 0, camara ? 1080 : 0); }), { id: "p-lugar" }), Object.assign(acomodar("Llenar la pantalla", () => { f.t = tope(f); ubicar((1920 - ancho * f.t) / 2, (1080 - alto * f.t) / 2); }), { id: "p-llenar" }), acomodar("Centrar", () => ubicar((1920 - ancho * f.t) / 2, (1080 - alto * f.t) / 2))));
     $("propiedades-titulo").textContent = "Propiedades: " + f.nombre;
     $("propiedades-hoja").replaceChildren(...hoja);
     if (!$("propiedades").open) $("propiedades").showModal();
