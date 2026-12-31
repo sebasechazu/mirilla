@@ -23,6 +23,13 @@ Estados: **decidido** y **por definir**.
 | 30/12/2026 | Las imágenes de las cinco escenas: las de Bolita, ya terminadas. En Juego se asoma apenas detrás de la cámara, para que se vea limpio | Decidido |
 | 30/12/2026 | Poder elegir 1440p a 60 fps en la pantalla grande, solo para grabar y sin cambiar la calidad del vivo. [Detalle](#grabar-en-2k) | Decidido |
 
+## Ideas para más adelante
+
+| Fecha | Qué | Estado |
+| --- | --- | --- |
+| 30/12/2026 | Conectar YouTube tan fácil como en OBS: tocar **Conectar** y que quede todo configurado, o sea la clave, el título, el chat y terminar la emisión al cortar. **Propuesta:** que Mirilla traiga su propio ID de Google, para que nadie tenga que crear uno. Implica repartir el cupo entre todos y pasar la verificación de Google, como cuenta [PRODUCT.md](PRODUCT.md) | Por definir |
+| 30/12/2026 | Sumar el chat de TikTok a la misma conversación que Twitch y YouTube. Es solo leer el chat, no transmitir a TikTok. No ofrece una forma oficial de leerlo en vivo: hay programas no oficiales, que se pueden romper cuando TikTok cambie algo | Por definir |
+
 ## Mejoras
 
 | Fecha | Qué | Estado |
