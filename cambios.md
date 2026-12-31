@@ -9,11 +9,11 @@ Estados: **decidido** y **por definir**.
 | Fecha | Qué | Estado |
 | --- | --- | --- |
 | 25/12/2026 | Probar las cuatro alertas de Twitch con una cuenta real. Queda para más adelante | Decidido |
-| 26/12/2026 | Probar en Windows lo que trajo la 0.1.3: las correcciones de la revisión, la pantalla grande nueva y el control local. Las grabaciones, la transmisión a Twitch y las dos a la vez ya se probaron y andan bien. Por ahora se prueba todo en Twitch: el chat de YouTube espera a que la transmisión a YouTube esté configurada. Falta precisar qué queda sin probar: el control local quizás ya esté cubierto en parte, porque el Stream Deck se probó con uno real | Decidido |
+| 26/12/2026 | Probar en Windows lo que trajo la 0.1.3: las correcciones de la revisión, la pantalla grande nueva y el control local. Las grabaciones, la transmisión a Twitch y las dos a la vez ya se probaron y andan bien. Por ahora se prueba todo en Twitch: el chat de YouTube queda sin probar hasta tener el ID propio de Google. Falta precisar qué queda sin probar: el control local quizás ya esté cubierto en parte, porque el Stream Deck se probó con uno real | Decidido |
 | 27/12/2026 | Ver que el título quede también en el video guardado de Twitch. Ponerlo desde Mirilla ya se probó y anda bien | Decidido |
 | 29/12/2026 | Mirar en un video guardado de Twitch que la música marcada «Sin VOD» no haya quedado. La tarjeta de Audio nueva ya se probó y anda bien | Decidido |
-| 30/12/2026 | Probar la 0.2.0 antes de unirla a `main`: transmitir a Twitch cifrado (RTMPS), los cinco temas, las cinco escenas (también en vertical), el ícono y la bandeja, y el Stream Deck | Decidido |
-| 30/12/2026 | Probar el título en YouTube. Hace falta tener la transmisión a YouTube configurada y conectar la cuenta de nuevo | Decidido |
+| 30/12/2026 | Terminar de probar la 0.2.0. La portable ya se probó y anduvo, y la transmisión a YouTube también. Falta confirmar, una por una: transmitir a Twitch cifrado (RTMPS), los cinco temas, las cinco escenas (también en vertical), el ícono y la bandeja, y el Stream Deck | Decidido |
+| 30/12/2026 | Probar el título en YouTube. La transmisión ya está configurada y la cuenta, conectada; falta ver que el título cambie | Decidido |
 | 30/12/2026 | Ver que una placa integrada llegue a grabar 1440p a 60 sin perder cuadros | Decidido |
 | 30/12/2026 | Rehacer las capturas del README y de la maqueta con los colores nuevos, con las imágenes que genera la CI | Decidido |
 
