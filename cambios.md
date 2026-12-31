@@ -15,7 +15,6 @@ Estados: **decidido** y **por definir**.
 | 30/12/2026 | Terminar de probar la 0.2.0. La portable ya se probó y anduvo, y la transmisión a YouTube también. Falta confirmar, una por una: transmitir a Twitch cifrado (RTMPS), los cinco temas, las cinco escenas (también en vertical), el ícono y la bandeja, y el Stream Deck | Decidido |
 | 30/12/2026 | Probar el título en YouTube. La transmisión ya está configurada y la cuenta, conectada; falta ver que el título cambie | Decidido |
 | 30/12/2026 | Ver que una placa integrada llegue a grabar 1440p a 60 sin perder cuadros | Decidido |
-| 30/12/2026 | Rehacer las capturas del README y de la maqueta con los colores nuevos, con las imágenes que genera la CI | Decidido |
 
 ## Ideas para más adelante
 
